@@ -445,12 +445,9 @@ public final class TimesheetApp {
             boolean falta = fl.contains(d);
             boolean normal = nm.contains(d);
             String off = calendar.off(d, extraOff);
-            String kind = falta ? "falta"
-                       : off.isEmpty() || normal ? "work"
-                       : off.startsWith("weekend") ? "weekend"
-                       : off.startsWith("holiday:") ? "holiday"
-                       : off.startsWith("optional:") ? "optional" : "off";
-            out.add(new Service.BankDay(d, mins.getOrDefault(d, 0L), falta, normal, kind));
+            ponto.model.Holidays.Off offRec = calendar.offRecord(d, extraOff);
+            ponto.model.DayClassification dc = ponto.model.DayClassification.of(offRec, falta, normal);
+            out.add(new Service.BankDay(d, mins.getOrDefault(d, 0L), falta, normal, dc));
         }
         return List.copyOf(out);
     }

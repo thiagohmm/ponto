@@ -39,7 +39,6 @@ public final class Holidays {
 
     /** One year, built once and kept: date -> the day off on it. */
     private static final ConcurrentHashMap<Integer, Map<LocalDate, Off>> YEARS = new ConcurrentHashMap<>();
-    private static final Off OWN_OFF = new Off("sua folga", false);
 
     /** Days the user calls off too (`c config`, key `off`). */
     private final java.util.function.Supplier<List<LocalDate>> extras;
@@ -62,10 +61,22 @@ public final class Holidays {
         return list.isEmpty() ? Set.of() : new HashSet<>(list);
     }
 
-    /** One day off: what it is called, and whether the whole day is off. */
-    record Off(String label, boolean optional) {
-        String text() { return (optional ? "facultativo: " : "feriado: ") + label; }
+    /** One day off: what kind of off it is, what it is called and if it is optional. */
+    public record Off(Kind kind, String label, boolean optional) {
+        public enum Kind { FERIADO, FACULTATIVO, FIM_DE_SEMANA, SUA_FOLGA }
+
+        public String text() {
+            return switch (kind) {
+                case FERIADO -> "feriado: " + label;
+                case FACULTATIVO -> "facultativo: " + label;
+                case FIM_DE_SEMANA -> "fim de semana";
+                case SUA_FOLGA -> "sua folga";
+            };
+        }
     }
+
+    private static final Off OWN_OFF = new Off(Off.Kind.SUA_FOLGA, "sua folga", false);
+    private static final Off WEEKEND_OFF = new Off(Off.Kind.FIM_DE_SEMANA, "fim de semana", false);
 
     /** A fixed date the calendar has to be patched with: the date, the name, the tier. */
     private record Fix(int month, int day, String label, boolean optional) {
@@ -89,8 +100,15 @@ public final class Holidays {
     /** Zero-allocation lookup for hot loops that already hold the extraDays set. */
     public String off(LocalDate d, Set<LocalDate> extraDays) {
         Off o = (extraDays != null && extraDays.contains(d)) ? OWN_OFF : of(d.getYear()).get(d);
-        if (o == null) return weekend(d) ? "fim de semana" : "";
-        return o.text() + (weekend(d) ? "   ·   fim de semana" : "");
+        if (o == null) return weekend(d) ? WEEKEND_OFF.text() : "";
+        return o.text() + (weekend(d) && o.kind() != Off.Kind.FIM_DE_SEMANA ? "   ·   fim de semana" : "");
+    }
+
+    /** Structured day off for the day, or null on a working day. */
+    public Off offRecord(LocalDate d, Set<LocalDate> extraDays) {
+        Off o = (extraDays != null && extraDays.contains(d)) ? OWN_OFF : of(d.getYear()).get(d);
+        if (o != null) return o;
+        return weekend(d) ? WEEKEND_OFF : null;
     }
 
     public static boolean weekend(LocalDate d) {
@@ -149,7 +167,7 @@ public final class Holidays {
         put(t, easter.minusDays(2), "Sexta-feira Santa", false);
         put(t, easter.plusDays(60), "Corpus Christi", false);
 
-        for (Fix f : MISSING) t.putIfAbsent(f.in(year), new Off(f.label(), f.optional()));
+        for (Fix f : MISSING) t.putIfAbsent(f.in(year), new Off(f.optional() ? Off.Kind.FACULTATIVO : Off.Kind.FERIADO, f.label(), f.optional()));
         Map<LocalDate, Off> made = Collections.unmodifiableSortedMap(t);
         YEARS.put(year, made);
         return made;
@@ -161,7 +179,7 @@ public final class Holidays {
 
     /** First name wins: the national label beats the state one on the same date. */
     private static void put(Map<LocalDate, Off> t, LocalDate d, String label, boolean optional) {
-        t.putIfAbsent(d, new Off(label, optional));
+        t.putIfAbsent(d, new Off(optional ? Off.Kind.FACULTATIVO : Off.Kind.FERIADO, label, optional));
     }
 
     /**

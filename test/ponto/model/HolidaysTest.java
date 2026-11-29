@@ -67,7 +67,7 @@ class HolidaysTest {
 
     @Test void usersOwnDaysOffWinAndAreListed() {
         var own = new Holidays(() -> List.of(LocalDate.of(2026, 10, 27)));
-        assertEquals("feriado: sua folga", own.off(LocalDate.of(2026, 10, 27)));
+        assertEquals("sua folga", own.off(LocalDate.of(2026, 10, 27)));
         assertTrue(own.next(3).size() > 0);
     }
 }

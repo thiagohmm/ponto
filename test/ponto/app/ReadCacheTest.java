@@ -69,7 +69,7 @@ class ReadCacheTest {
             // Prime caches
             assertEquals(0, sa.home().records());
             assertEquals(0, sa.bankSnapshot(YearMonth.of(2026, 5), 12).bank().saldoMins());
-            assertEquals("feriado: sua folga", sb.holiday(LocalDate.of(2026, 5, 20)));
+            assertEquals("sua folga", sb.holiday(LocalDate.of(2026, 5, 20)));
 
             // Write invalidates timesheet cache immediately
             sa.create(LocalDate.of(2026, 5, 20), LocalTime.of(8, 0), LocalTime.of(17, 0), "extra", false, false, false);

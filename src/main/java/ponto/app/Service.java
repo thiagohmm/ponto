@@ -43,7 +43,11 @@ public final class Service {
     public record Bank(YearMonth ym, long saldoMins, String saldoLabel, int dailyMins,
                        int remaining, int planMins, String planLabel, boolean neg) { }
 
-    public record BankDay(LocalDate dia, long mins, boolean falta, boolean normal, String kind) { }
+    public record BankDay(LocalDate dia, long mins, boolean falta, boolean normal,
+                          ponto.model.DayClassification classification) {
+        /** Wire name of the day kind, kept stable for the HTTP/UI contract. */
+        public String kind() { return classification.wire(); }
+    }
 
     public record MonthSaldo(YearMonth ym, long saldoMins) { }
 
