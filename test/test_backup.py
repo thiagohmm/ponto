@@ -4,6 +4,7 @@ backup, verify, restore (dry-run + apply), and corruption detection.
 Uses the same ponto-test-pg container the Java tests use (auto-booted here in
 Python so this suite does not depend on the Maven build).
 """
+import hashlib
 import json
 import os
 import re
@@ -159,9 +160,37 @@ class BackupTest(unittest.TestCase):
             body = query('SELECT body FROM note')
             self.assertEqual(NOTE_BODY, body)
             version = query('SELECT version FROM schema_migrations')
-            self.assertEqual('9', version)
+            self.assertEqual('10', version)
 
-            # 5) corruption detection: a broken archive aborts the restore
+            # 5) rollback: a dump that passes verify but cannot be restored
+            # must leave the system exactly as it was — previous directories
+            # restored and the database untouched.
+            dump = snapshot / 'ponto.dump'
+            original_dump = dump.read_bytes()
+            dump.write_bytes(b'not a valid custom-format dump')
+            manifest = json.loads((snapshot / 'manifest.json').read_text())
+            manifest['sha256']['ponto.dump'] = hashlib.sha256(b'not a valid custom-format dump').hexdigest()
+            (snapshot / 'manifest.json').write_text(json.dumps(manifest, indent=2) + '\n')
+            out = subprocess.run(backup_cli('restore', '--snapshot', str(snapshot),
+                                            '--data', str(restored_data),
+                                            '--objects', str(restored_objects), '--apply'),
+                                 env=env, capture_output=True, text=True)
+            self.assertNotEqual(0, out.returncode, out.stdout + out.stderr)
+            self.assertEqual(b'attachment bytes', (restored_objects / 'attachment').read_bytes())
+            self.assertEqual(b'pending upload', (restored_data / 'uploads' / 'pending').read_bytes())
+            self.assertEqual(NOTE_BODY, query('SELECT body FROM note'))
+            dump.write_bytes(original_dump)
+            manifest['sha256']['ponto.dump'] = hashlib.sha256(original_dump).hexdigest()
+            (snapshot / 'manifest.json').write_text(json.dumps(manifest, indent=2) + '\n')
+
+            # 5b) the previous database is preserved before the promote, and
+            # the temporary database is gone after the restore.
+            pre_restore = list((backups / 'pre-restore').glob('*.before-restore-*.dump'))
+            self.assertGreaterEqual(len(pre_restore), 1, 'previous database backup missing')
+            tables = query("SELECT count(*) FROM pg_database WHERE datname LIKE 'ponto_restore_%'")
+            self.assertEqual('0', tables)
+
+            # 6) corruption detection: a broken archive aborts the restore
             (snapshot / 'minio.tar.gz').write_bytes(b'corrupted')
             out = subprocess.run(backup_cli('restore', '--snapshot', str(snapshot),
                                             '--data', str(restored_data),

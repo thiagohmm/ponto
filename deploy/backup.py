@@ -238,6 +238,95 @@ def extract(snapshot, name, destination):
                     shutil.copyfileobj(source, output)
 
 
+def pg_query(db, query):
+    """Run psql against the database `db`; return text output."""
+    if in_container():
+        return subprocess.run(['docker', 'exec', CONTAINER,
+                               'psql', '-U', SUPERUSER, '-d', db,
+                               '-v', 'ON_ERROR_STOP=1', '-t', '-A', '-c', query],
+                              check=True, capture_output=True, text=True).stdout.strip()
+    url = PG_URL.rsplit('/', 1)[0] + '/' + db
+    return subprocess.run(['psql', '--dbname=' + url,
+                           '-v', 'ON_ERROR_STOP=1', '-t', '-A', '-c', query],
+                          check=True, capture_output=True, text=True).stdout.strip()
+
+
+def create_database(name):
+    if in_container():
+        subprocess.run(['docker', 'exec', CONTAINER,
+                        'psql', '-U', SUPERUSER, '-d', 'postgres', '-v', 'ON_ERROR_STOP=1',
+                        '-c', 'DROP DATABASE IF EXISTS ' + name + ' WITH (FORCE);',
+                        '-c', 'CREATE DATABASE ' + name + ' OWNER ' + OWNER + ';'],
+                       check=True, capture_output=True)
+    else:
+        pg_maintenance('DROP DATABASE IF EXISTS ' + name + ' WITH (FORCE)')
+        pg_maintenance('CREATE DATABASE ' + name + ' OWNER ' + OWNER)
+
+
+def pg_restore_into(dump, db):
+    """pg_restore a custom-format dump into `db`."""
+    if in_container():
+        subprocess.run(['docker', 'cp', str(dump), CONTAINER + ':/tmp/' + DUMP_NAME],
+                       check=True, capture_output=True)
+        try:
+            subprocess.run(['docker', 'exec', CONTAINER,
+                            'pg_restore', '-U', SUPERUSER, '-d', db, '--no-owner',
+                            '--role=' + OWNER, '/tmp/' + DUMP_NAME],
+                           check=True, capture_output=True)
+        finally:
+            subprocess.run(['docker', 'exec', CONTAINER, 'rm', '-f', '/tmp/' + DUMP_NAME], check=False)
+    else:
+        url = PG_URL.rsplit('/', 1)[0] + '/' + db
+        subprocess.run(['pg_restore', '--dbname=' + url, '--no-owner',
+                        '--role=' + OWNER, str(dump)],
+                       check=True, capture_output=True)
+
+
+def verify_restored(db):
+    """A restored copy must carry the core tables; anything less is not a restore."""
+    tables = set(pg_query(db, "SELECT tablename FROM pg_tables WHERE schemaname = 'public'").splitlines())
+    for table in ('ponto', 'note', 'company', 'cfg', 'schema_migrations'):
+        if table not in tables:
+            raise RuntimeError('Restored database missing table: ' + table)
+
+
+def pg_dump_to(db, target):
+    """pg_dump a database to a custom-format file on the host."""
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if in_container():
+        name = target.name
+        subprocess.run(['docker', 'exec', CONTAINER,
+                        'pg_dump', '-U', SUPERUSER, '-d', db, '-Fc', '-f', '/tmp/' + name],
+                       check=True, capture_output=True)
+        subprocess.run(['docker', 'cp', CONTAINER + ':/tmp/' + name, str(target)],
+                       check=True, capture_output=True)
+        subprocess.run(['docker', 'exec', CONTAINER, 'rm', '-f', '/tmp/' + name], check=False)
+    else:
+        url = PG_URL.rsplit('/', 1)[0] + '/' + db
+        subprocess.run(['pg_dump', '--dbname=' + url, '-Fc', '-f', str(target)],
+                       check=True, capture_output=True)
+
+
+def drop_database(db):
+    if in_container():
+        subprocess.run(['docker', 'exec', CONTAINER,
+                        'psql', '-U', SUPERUSER, '-d', 'postgres', '-v', 'ON_ERROR_STOP=1',
+                        '-c', 'DROP DATABASE IF EXISTS ' + db + ' WITH (FORCE);'],
+                       check=True, capture_output=True)
+    else:
+        pg_maintenance('DROP DATABASE IF EXISTS ' + db + ' WITH (FORCE)')
+
+
+def rename_database(db, target):
+    if in_container():
+        subprocess.run(['docker', 'exec', CONTAINER,
+                        'psql', '-U', SUPERUSER, '-d', 'postgres', '-v', 'ON_ERROR_STOP=1',
+                        '-c', 'ALTER DATABASE ' + db + ' RENAME TO ' + target + ';'],
+                       check=True, capture_output=True)
+    else:
+        pg_maintenance('ALTER DATABASE ' + db + ' RENAME TO ' + target)
+
+
 def restore(args, project, data, objects, root):
     snapshot = Path(args.snapshot).resolve()
     verify(snapshot)
@@ -251,39 +340,36 @@ def restore(args, project, data, objects, root):
     moved = []
     services = [] if args.offline else running(project)
     stamp = dt.datetime.now().strftime('%Y%m%d%H%M%S%f')
+    temp_db = DATABASE + '_restore_' + stamp
+    prev_backup = root / 'pre-restore' / (DATABASE + '.before-restore-' + stamp + '.dump')
+    db_dropped = False
     try:
         extract(snapshot, 'uploads.tar.gz', stage_data / 'uploads')
         extract(snapshot, 'minio.tar.gz', stage_objects)
         if services:
             command(['docker', 'compose', 'stop', '-t', '45', *services], project, stdout=subprocess.DEVNULL)
+        # Database: restore into a temporary database first, verify it, and only then
+        # promote. A partially-restored database must never replace the live one.
+        create_database(temp_db)
+        try:
+            pg_restore_into(snapshot / DUMP_NAME, temp_db)
+            verify_restored(temp_db)
+        except Exception:
+            drop_database(temp_db)
+            raise
+        # Preserve a backup of the previous database before dropping it.
+        pg_dump_to(DATABASE, prev_backup)
+        # Move the object directories into place (rollback restores them).
         for destination, stage in ((data, stage_data), (objects, stage_objects)):
             old = destination.with_name(destination.name + '.before-restore-' + stamp)
             if destination.exists():
                 destination.rename(old)
                 moved.append((destination, old))
             stage.rename(destination)
-        # Database: drop & recreate from the custom-format dump.
-        if in_container():
-            subprocess.run(['docker', 'cp', str(snapshot / DUMP_NAME), CONTAINER + ':/tmp/' + DUMP_NAME],
-                           check=True, capture_output=True)
-            try:
-                subprocess.run(['docker', 'exec', CONTAINER,
-                                'psql', '-U', SUPERUSER, '-d', 'postgres', '-v', 'ON_ERROR_STOP=1',
-                                '-c', 'DROP DATABASE IF EXISTS ' + DATABASE + ' WITH (FORCE);',
-                                '-c', 'CREATE DATABASE ' + DATABASE + ' OWNER ' + OWNER + ';'],
-                               check=True, capture_output=True)
-                subprocess.run(['docker', 'exec', CONTAINER,
-                                'pg_restore', '-U', SUPERUSER, '-d', DATABASE, '--no-owner',
-                                '--role=' + OWNER, '/tmp/' + DUMP_NAME],
-                               check=True, capture_output=True)
-            finally:
-                subprocess.run(['docker', 'exec', CONTAINER, 'rm', '-f', '/tmp/' + DUMP_NAME], check=False)
-        else:
-            pg_maintenance('DROP DATABASE IF EXISTS ' + DATABASE + ' WITH (FORCE)')
-            pg_maintenance('CREATE DATABASE ' + DATABASE + ' OWNER ' + OWNER)
-            subprocess.run(['pg_restore', '--dbname=' + PG_URL, '--no-owner',
-                            '--role=' + OWNER, str(snapshot / DUMP_NAME)],
-                           check=True, capture_output=True)
+        # Promote the verified copy: drop the original, rename temp into its place.
+        drop_database(DATABASE)
+        db_dropped = True
+        rename_database(temp_db, DATABASE)
         if args.restore_config:
             for original in (snapshot / 'config').rglob('*'):
                 if original.is_file():
@@ -295,7 +381,17 @@ def restore(args, project, data, objects, root):
         if not args.offline:
             command(['docker', 'compose', 'up', '-d', '--force-recreate', 'minio', 'ponto'], project, stdout=subprocess.DEVNULL)
         print('Restored ' + str(snapshot) + '; previous directories retained with .before-restore-' + stamp)
+        print('Previous database retained at ' + str(prev_backup))
     except Exception:
+        # Roll back every resource we touched: database from its backup, then the
+        # directories. A failed restore leaves the system exactly as it was.
+        if db_dropped:
+            try:
+                create_database(DATABASE)
+                pg_restore_into(prev_backup, DATABASE)
+            except Exception:
+                print('WARNING: rollback failed to restore the previous database from ' + str(prev_backup), flush=True)
+        drop_database(temp_db)
         for destination, old in reversed(moved):
             if destination.exists():
                 shutil.rmtree(destination)
