@@ -32,7 +32,7 @@ class NoteSearchTest {
             s.createNote("Ponto", "folha de pagamento", null, List.of(tag.id()));
             // "reunião" in the title, "contrato" only in the attachment name
             var n2 = s.createNote("reunião", "agenda", null, null);
-            files.add(n2.id(), "contrato.pdf", "application/pdf", new byte[] { 1 });
+            files.add(db.company(), n2.id(), "contrato.pdf", "application/pdf", new byte[] { 1 });
             // control note with none of the searched words
             s.createNote("outro", "nada aqui", null, null);
 

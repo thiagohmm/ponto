@@ -152,7 +152,7 @@ public final class Service {
     public void deleteNote(int id) {
         db.transaction(() -> {
             notes.byId(id);
-            files.scheduleNoteDeletion(id);
+            files.scheduleNoteDeletion(companyId(), id);
             notes.delete(id);
             return null;
         });
@@ -163,7 +163,7 @@ public final class Service {
     public void deleteKanbanCard(int id) {
         db.transaction(() -> {
             kanban.byId(id);
-            files.scheduleCardDeletion(id);
+            files.scheduleCardDeletion(companyId(), id);
             kanban.deleteCard(id);
             return null;
         });
@@ -174,7 +174,7 @@ public final class Service {
     public void deleteKanbanColumn(int id) {
         db.transaction(() -> {
             for (KanbanCard card : kanban.cards()) {
-                if (card.columnId() == id) files.scheduleCardDeletion(card.id());
+                if (card.columnId() == id) files.scheduleCardDeletion(companyId(), card.id());
             }
             kanban.deleteColumn(id);
             return null;
@@ -270,30 +270,30 @@ public final class Service {
     }
 
     // ---- note / card files -----------------------------------------------------
-    public Map<Integer, List<String>> noteFileNames(List<Integer> noteIds) { return files.namesByNotes(noteIds); }
-    public List<NoteFile> listNoteFiles(int noteId) { return files.list(noteId); }
-    public Map<Integer, String> noteFileStates(int noteId) { return files.statesForNote(noteId); }
+    public Map<Integer, List<String>> noteFileNames(List<Integer> noteIds) { return files.namesByNotes(companyId(), noteIds); }
+    public List<NoteFile> listNoteFiles(int noteId) { return files.list(companyId(), noteId); }
+    public Map<Integer, String> noteFileStates(int noteId) { return files.statesForNote(companyId(), noteId); }
     public NoteFile addNoteFile(int noteId, String name, String ctype, byte[] data) {
-        NoteFile f = files.add(noteId, name, ctype, data);
+        NoteFile f = files.add(companyId(), noteId, name, ctype, data);
         cache.invalidate(companyId(), ReadCache.Domain.NOTES);
         return f;
     }
-    public NoteFile mustNoteFile(int id) { return files.must(id); }
-    public byte[] downloadNoteFile(int id) { return files.download(id); }
+    public NoteFile mustNoteFile(int id) { return files.must(companyId(), id); }
+    public byte[] downloadNoteFile(int id) { return files.download(companyId(), id); }
     public void removeNoteFile(int id) {
-        files.remove(id);
+        files.remove(companyId(), id);
         cache.invalidate(companyId(), ReadCache.Domain.NOTES);
     }
-    public String noteFileState(int id) { return files.state(id); }
-    public List<KanbanCardFile> listCardFiles(int cardId) { return files.listForCard(cardId); }
-    public Map<Integer, String> cardFileStates(int cardId) { return files.statesForCard(cardId); }
+    public String noteFileState(int id) { return files.state(companyId(), id); }
+    public List<KanbanCardFile> listCardFiles(int cardId) { return files.listForCard(companyId(), cardId); }
+    public Map<Integer, String> cardFileStates(int cardId) { return files.statesForCard(companyId(), cardId); }
     public KanbanCardFile addCardFile(int cardId, String name, String ctype, byte[] data) {
-        return files.addForCard(cardId, name, ctype, data);
+        return files.addForCard(companyId(), cardId, name, ctype, data);
     }
-    public KanbanCardFile mustCardFile(int id) { return files.mustCardFile(id); }
-    public byte[] downloadCardFile(int id) { return files.downloadCardFile(id); }
-    public void removeCardFile(int id) { files.removeCardFile(id); }
-    public String cardFileState(int id) { return files.cardState(id); }
+    public KanbanCardFile mustCardFile(int id) { return files.mustCardFile(companyId(), id); }
+    public byte[] downloadCardFile(int id) { return files.downloadCardFile(companyId(), id); }
+    public void removeCardFile(int id) { files.removeCardFile(companyId(), id); }
+    public String cardFileState(int id) { return files.cardState(companyId(), id); }
 
     /** Test hook: inject object store before first files use. */
     public Files filesForTest(ponto.model.ObjectStore store) {

@@ -51,9 +51,13 @@ de dia (entrada do dia anterior que atravessa meia-noite e batida do dia).
 A17: restaurar em banco temporário, verificar e só então promover; preservar
 backup do banco anterior.
 
-## Bloco H — Anexos: CompanyId obrigatório (Média)
+## Bloco H — Anexos: CompanyId obrigatório (Média) ✅
 
-A9: exigência de CompanyId no serviço de anexos e consulta de vínculo por join.
+A9 feito: `Files` agora exige `companyId` em todas as operações por ID e de
+pai (`must`, `download`, `remove`, `state`, `list`, `statesForNote`,
+`namesByNotes`, `add`, `addForCard`, `scheduleNoteDeletion`...) e valida o
+vínculo por join (`note_file` → `note`, `kanban_card_file` → `kanban_card`).
+Testado por `AttachmentCompanyScopeTest` (acesso cruzado recusado).
 
 ## Bloco I — Modo aberto explícito (Média)
 

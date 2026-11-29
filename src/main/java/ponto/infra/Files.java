@@ -67,18 +67,22 @@ public final class Files implements AutoCloseable {
 
     public boolean configured() { return s3 != null; }
 
-    public List<NoteFile> list(int noteId) {
-        return db.transaction(() -> { return rows("SELECT " + COLS + " FROM note_file WHERE note_id=? ORDER BY id", noteId); });
+    public List<NoteFile> list(int companyId, int noteId) {
+        return db.transaction(() -> rows(
+                "SELECT " + COLS + " FROM note_file WHERE note_id=? AND note_id IN (SELECT id FROM note WHERE company_id=?) ORDER BY id",
+                noteId, companyId));
     }
 
     /** Attachment names for many notes in a single query, keyed by note id. */
-    public Map<Integer, List<String>> namesByNotes(Collection<Integer> noteIds) {
+    public Map<Integer, List<String>> namesByNotes(int companyId, Collection<Integer> noteIds) {
         if (noteIds.isEmpty()) return Map.of();
         return db.transaction(() -> {
             String in = String.join(",", noteIds.stream().map(n -> "?").toList());
-            try (var q = db.conn().prepareStatement("SELECT note_id, name FROM note_file WHERE note_id IN (" + in + ") ORDER BY id")) {
+            try (var q = db.conn().prepareStatement("SELECT note_id, name FROM note_file WHERE note_id IN (" + in
+                    + ") AND note_id IN (SELECT id FROM note WHERE company_id=?) ORDER BY id")) {
                 int i = 1;
                 for (Integer id : noteIds) q.setInt(i++, id);
+                q.setInt(i, companyId);
                 Map<Integer, List<String>> out = new LinkedHashMap<>();
                 try (var rs = q.executeQuery()) {
                     while (rs.next()) {
@@ -91,17 +95,50 @@ public final class Files implements AutoCloseable {
         });
     }
 
-    public Map<Integer, String> statesForNote(int noteId) {
-        return db.transaction(() -> { return states("SELECT id, state FROM note_file WHERE note_id=?", noteId); });
+    public Map<Integer, String> statesForNote(int companyId, int noteId) {
+        return db.transaction(() -> states(
+                "SELECT id, state FROM note_file WHERE note_id=? AND note_id IN (SELECT id FROM note WHERE company_id=?)", noteId, companyId));
     }
 
-    public Map<Integer, String> statesForCard(int cardId) {
-        return db.transaction(() -> { return states("SELECT id, state FROM kanban_card_file WHERE card_id=?", cardId); });
+    public Map<Integer, String> statesForCard(int companyId, int cardId) {
+        return db.transaction(() -> states(
+                "SELECT id, state FROM kanban_card_file WHERE card_id=? AND card_id IN (SELECT id FROM kanban_card WHERE company_id=?)", cardId, companyId));
     }
 
-    private Map<Integer, String> states(String sql, int ownerId) {
+    private void requireNoteInCompany(int companyId, int noteId) {
+        requireParentInCompany(companyId, "SELECT 1 FROM note WHERE id=? AND company_id=?", "nota " + noteId, noteId);
+    }
+
+    private void requireNotesInCompany(int companyId, Collection<Integer> noteIds) {
+        String in = String.join(",", noteIds.stream().map(n -> "?").toList());
+        try (var q = db.conn().prepareStatement("SELECT count(*) FROM note WHERE id IN (" + in + ") AND company_id=?")) {
+            int i = 1;
+            for (Integer id : noteIds) q.setInt(i++, id);
+            q.setInt(i, companyId);
+            try (var rs = q.executeQuery()) {
+                rs.next();
+                if (rs.getInt(1) != noteIds.size()) throw new NotFound("nota não existe");
+            }
+        } catch (SQLException e) { throw problem(e); }
+    }
+
+    private void requireCardInCompany(int companyId, int cardId) {
+        requireParentInCompany(companyId, "SELECT 1 FROM kanban_card WHERE id=? AND company_id=?", "cartão " + cardId, cardId);
+    }
+
+    private void requireParentInCompany(int companyId, String sql, String label, int id) {
         try (var q = db.conn().prepareStatement(sql)) {
-            q.setInt(1, ownerId);
+            q.setInt(1, id);
+            q.setInt(2, companyId);
+            try (var rs = q.executeQuery()) {
+                if (!rs.next()) throw new NotFound(label + " não existe");
+            }
+        } catch (SQLException e) { throw problem(e); }
+    }
+
+    private Map<Integer, String> states(String sql, int... ownerIds) {
+        try (var q = db.conn().prepareStatement(sql)) {
+            for (int i = 0; i < ownerIds.length; i++) q.setInt(i + 1, ownerIds[i]);
             Map<Integer, String> out = new LinkedHashMap<>();
             try (var rs = q.executeQuery()) {
                 while (rs.next()) out.put(rs.getInt(1), rs.getString(2));
@@ -110,10 +147,10 @@ public final class Files implements AutoCloseable {
         } catch (SQLException e) { throw problem(e); }
     }
 
-    public String state(int id) {
+    public String state(int companyId, int id) {
         return db.transaction(() -> {
-            try (var q = db.conn().prepareStatement("SELECT state FROM note_file WHERE id=?")) {
-                q.setInt(1, id);
+            try (var q = db.conn().prepareStatement("SELECT state FROM note_file WHERE id=? AND note_id IN (SELECT id FROM note WHERE company_id=?)")) {
+                q.setInt(1, id); q.setInt(2, companyId);
                 try (var rs = q.executeQuery()) {
                     if (!rs.next()) throw new NotFound("arquivo " + id + " não existe");
                     return rs.getString(1);
@@ -122,7 +159,8 @@ public final class Files implements AutoCloseable {
         });
     }
 
-    public NoteFile add(int noteId, String name, String ctype, byte[] data) {
+    public NoteFile add(int companyId, int noteId, String name, String ctype, byte[] data) {
+        db.transaction(() -> { requireNoteInCompany(companyId, noteId); return null; });
         StagedUpload up = stage(name, ctype, data, "note-" + noteId + "/");
         int id;
         try {
@@ -139,19 +177,19 @@ public final class Files implements AutoCloseable {
             });
         } catch (RuntimeException e) { deleteStaged(up.staged().toString()); throw e; }
         process(up.key(), data);
-        return must(id);
+        return must(companyId, id);
     }
 
-    public List<KanbanCardFile> listForCard(int cardId) {
-        return db.transaction(() -> {
-            return cardRows("SELECT " + CARD_COLS + " FROM kanban_card_file WHERE card_id=? ORDER BY id", cardId);
-        });
+    public List<KanbanCardFile> listForCard(int companyId, int cardId) {
+        return db.transaction(() -> cardRows(
+                "SELECT " + CARD_COLS + " FROM kanban_card_file WHERE card_id=? AND card_id IN (SELECT id FROM kanban_card WHERE company_id=?) ORDER BY id",
+                cardId, companyId));
     }
 
-    public String cardState(int id) {
+    public String cardState(int companyId, int id) {
         return db.transaction(() -> {
-            try (var q = db.conn().prepareStatement("SELECT state FROM kanban_card_file WHERE id=?")) {
-                q.setInt(1, id);
+            try (var q = db.conn().prepareStatement("SELECT state FROM kanban_card_file WHERE id=? AND card_id IN (SELECT id FROM kanban_card WHERE company_id=?)")) {
+                q.setInt(1, id); q.setInt(2, companyId);
                 try (var rs = q.executeQuery()) {
                     if (!rs.next()) throw new NotFound("arquivo " + id + " não existe");
                     return rs.getString(1);
@@ -160,7 +198,7 @@ public final class Files implements AutoCloseable {
         });
     }
 
-    public KanbanCardFile addForCard(int cardId, String name, String ctype, byte[] data) {
+    public KanbanCardFile addForCard(int companyId, int cardId, String name, String ctype, byte[] data) {
         StagedUpload up = stage(name, ctype, data, "kanban-" + cardId + "/");
         int id;
         try {
@@ -177,37 +215,37 @@ public final class Files implements AutoCloseable {
             });
         } catch (RuntimeException e) { deleteStaged(up.staged().toString()); throw e; }
         process(up.key(), data);
-        return mustCardFile(id);
+        return mustCardFile(companyId, id);
     }
 
-    public NoteFile must(int id) {
+    public NoteFile must(int companyId, int id) {
         return db.transaction(() -> {
-            var rows = rows("SELECT " + COLS + " FROM note_file WHERE id=?", id);
+            var rows = rows("SELECT " + COLS + " FROM note_file WHERE id=? AND note_id IN (SELECT id FROM note WHERE company_id=?)", id, companyId);
             if (rows.isEmpty()) throw new NotFound("arquivo " + id + " não existe");
             return rows.getFirst();
         });
     }
 
-    public KanbanCardFile mustCardFile(int id) {
+    public KanbanCardFile mustCardFile(int companyId, int id) {
         return db.transaction(() -> {
-            var rows = cardRows("SELECT " + CARD_COLS + " FROM kanban_card_file WHERE id=?", id);
+            var rows = cardRows("SELECT " + CARD_COLS + " FROM kanban_card_file WHERE id=? AND card_id IN (SELECT id FROM kanban_card WHERE company_id=?)", id, companyId);
             if (rows.isEmpty()) throw new NotFound("arquivo " + id + " não existe");
             return rows.getFirst();
         });
     }
 
-    public byte[] download(int id) {
+    public byte[] download(int companyId, int id) {
         return db.transaction(() -> {
-            NoteFile f = must(id);
-            if (!state(id).equals("ready")) throw new StorageFailure("Upload pendente. Tente novamente em instantes.");
+            NoteFile f = must(companyId, id);
+            if (!state(companyId, id).equals("ready")) throw new StorageFailure("Upload pendente. Tente novamente em instantes.");
             return fetch(f.key(), f.size());
         });
     }
 
-    public byte[] downloadCardFile(int id) {
+    public byte[] downloadCardFile(int companyId, int id) {
         return db.transaction(() -> {
-            KanbanCardFile f = mustCardFile(id);
-            if (!cardState(id).equals("ready")) throw new StorageFailure("Upload pendente. Tente novamente em instantes.");
+            KanbanCardFile f = mustCardFile(companyId, id);
+            if (!cardState(companyId, id).equals("ready")) throw new StorageFailure("Upload pendente. Tente novamente em instantes.");
             return fetch(f.key(), f.size());
         });
     }
@@ -222,9 +260,9 @@ public final class Files implements AutoCloseable {
     }
 
     /** Metadata deletion and remote cleanup intent commit together. */
-    public void remove(int id) {
+    public void remove(int companyId, int id) {
         db.transaction(() -> {
-            NoteFile f = must(id);
+            NoteFile f = must(companyId, id);
             queueDelete(f.key());
             write("DELETE FROM note_file WHERE id=?", id);
             return null;
@@ -232,9 +270,9 @@ public final class Files implements AutoCloseable {
         kick();
     }
 
-    public void removeCardFile(int id) {
+    public void removeCardFile(int companyId, int id) {
         db.transaction(() -> {
-            KanbanCardFile f = mustCardFile(id);
+            KanbanCardFile f = mustCardFile(companyId, id);
             queueDelete(f.key());
             write("DELETE FROM kanban_card_file WHERE id=?", id);
             return null;
@@ -243,13 +281,13 @@ public final class Files implements AutoCloseable {
     }
 
     /** Called inside the note-deletion transaction; the independent queue survives cascade. */
-    public void scheduleNoteDeletion(int noteId) {
-        for (NoteFile f : list(noteId)) queueDelete(f.key());
+    public void scheduleNoteDeletion(int companyId, int noteId) {
+        for (NoteFile f : list(companyId, noteId)) queueDelete(f.key());
     }
 
     /** Called inside the card-deletion transaction; the independent queue survives cascade. */
-    public void scheduleCardDeletion(int cardId) {
-        for (KanbanCardFile f : listForCard(cardId)) queueDelete(f.key());
+    public void scheduleCardDeletion(int companyId, int cardId) {
+        for (KanbanCardFile f : listForCard(companyId, cardId)) queueDelete(f.key());
     }
 
     private record StagedUpload(String filename, String key, String ctype, long size, Path staged) { }
@@ -365,9 +403,9 @@ public final class Files implements AutoCloseable {
 
     public void kick() { if (!worker.isShutdown()) worker.execute(this::reconcile); }
 
-    private List<NoteFile> rows(String sql, int id) {
+    private List<NoteFile> rows(String sql, int... ids) {
         try (var q = db.conn().prepareStatement(sql)) {
-            q.setInt(1, id);
+            for (int i = 0; i < ids.length; i++) q.setInt(i + 1, ids[i]);
             try (var rs = q.executeQuery()) {
                 List<NoteFile> out = new ArrayList<>();
                 while (rs.next()) out.add(map(rs));
@@ -376,9 +414,9 @@ public final class Files implements AutoCloseable {
         } catch (SQLException e) { throw problem(e); }
     }
 
-    private List<KanbanCardFile> cardRows(String sql, int id) {
+    private List<KanbanCardFile> cardRows(String sql, int... ids) {
         try (var q = db.conn().prepareStatement(sql)) {
-            q.setInt(1, id);
+            for (int i = 0; i < ids.length; i++) q.setInt(i + 1, ids[i]);
             try (var rs = q.executeQuery()) {
                 List<KanbanCardFile> out = new ArrayList<>();
                 while (rs.next()) out.add(mapCard(rs));

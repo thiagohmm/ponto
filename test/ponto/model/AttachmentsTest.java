@@ -37,9 +37,9 @@ class AttachmentsTest {
         int note;
         try(Db db=Db.open(dir,url);Files files=new Files(db,db.lock,store)){
             note=new Service(db).createNote("nota","").id();
-            assertThrows(StorageFailure.class,()->files.add(note,"teste.txt","text/plain","abc".getBytes()));
+            assertThrows(StorageFailure.class,()->files.add(db.company(), note,"teste.txt","text/plain","abc".getBytes()));
             assertEquals(1,files.pending());
-            assertEquals("failed",files.state(files.list(note).getFirst().id()));
+            assertEquals("failed",files.state(db.company(), files.list(db.company(), note).getFirst().id()));
             files.reconcile();files.reconcile();files.reconcile();
             db.transaction(() -> {
             try(var q=db.conn().createStatement();var rs=q.executeQuery("SELECT attempts FROM object_job")){assertTrue(rs.next());assertEquals(3,rs.getInt(1));}
@@ -50,11 +50,11 @@ class AttachmentsTest {
         try(Db db=Db.open(dir,url);Files files=new Files(db,db.lock,store)){
             files.retry();files.reconcile();
             // retry also dispatches asynchronously; the per-object lock makes both paths safe.
-            var f=files.list(note).getFirst();
-            assertEquals("ready",files.state(f.id()));assertEquals(0,files.pending());
-            assertArrayEquals("abc".getBytes(),files.download(f.id()));
-            store.fail=true;files.remove(f.id());
-            assertTrue(files.list(note).isEmpty());assertEquals(1,files.pending());
+            var f=files.list(db.company(), note).getFirst();
+            assertEquals("ready",files.state(db.company(), f.id()));assertEquals(0,files.pending());
+            assertArrayEquals("abc".getBytes(),files.download(db.company(), f.id()));
+            store.fail=true;files.remove(db.company(), f.id());
+            assertTrue(files.list(db.company(), note).isEmpty());assertEquals(1,files.pending());
             store.fail=false;files.reconcile();assertEquals(0,files.pending());assertTrue(store.data.isEmpty());
         }
     }
@@ -63,10 +63,10 @@ class AttachmentsTest {
         try(Db db=TestDb.open(dir);Files files=new Files(db,db.lock,store);
             var pool=java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
             var service=new Service(db);var note=service.createNote("nota","");
-            var upload=pool.submit(()->files.add(note.id(),"teste","text/plain",new byte[]{1}));
+            var upload=pool.submit(()->files.add(db.company(), note.id(),"teste","text/plain",new byte[]{1}));
             assertTrue(store.entered.await(3,TimeUnit.SECONDS));
             assertEquals(0,pool.submit(() -> { return service.count(); }).get(1,TimeUnit.SECONDS));
-            db.transaction(()->{files.scheduleNoteDeletion(note.id());service.deleteNote(note.id());return null;});
+            db.transaction(()->{files.scheduleNoteDeletion(db.company(), note.id());service.deleteNote(note.id());return null;});
             store.release.countDown();
             assertThrows(java.util.concurrent.ExecutionException.class,upload::get);
             files.reconcile();
@@ -77,12 +77,12 @@ class AttachmentsTest {
         Store store=new Store();
         try(Db db=TestDb.open(dir);Files files=new Files(db,db.lock,store)) {
             var service=new Service(db);var note=service.createNote("nota","");
-            var f=files.add(note.id(),"ok","text/plain",new byte[]{2});
+            var f=files.add(db.company(), note.id(),"ok","text/plain",new byte[]{2});
             assertThrows(Problema.class,()->db.transaction(()->{
-                files.scheduleNoteDeletion(note.id());service.deleteNote(note.id());throw new Problema("rollback");
+                files.scheduleNoteDeletion(db.company(), note.id());service.deleteNote(note.id());throw new Problema("rollback");
             }));
             assertEquals(note.id(),service.noteById(note.id()).id());
-            assertEquals(f.id(),files.list(note.id()).getFirst().id());assertEquals(0,files.pending());
+            assertEquals(f.id(),files.list(db.company(), note.id()).getFirst().id());assertEquals(0,files.pending());
         }
     }
 
@@ -91,15 +91,55 @@ class AttachmentsTest {
         try (Db db = TestDb.open(dir); Files files = new Files(db, db.lock, store)) {
             Service s = new Service(db);
             int cardId = s.createKanbanCard("T", "", s.kanbanColumns().getFirst().id()).id();
-            var f = files.addForCard(cardId, "prova.txt", "text/plain", "ok".getBytes());
-            assertEquals("ready", files.cardState(f.id()));
-            assertEquals(1, files.listForCard(cardId).size());
-            assertArrayEquals("ok".getBytes(), files.downloadCardFile(f.id()));
+            var f = files.addForCard(db.company(), cardId, "prova.txt", "text/plain", "ok".getBytes());
+            assertEquals("ready", files.cardState(db.company(), f.id()));
+            assertEquals(1, files.listForCard(db.company(), cardId).size());
+            assertArrayEquals("ok".getBytes(), files.downloadCardFile(db.company(), f.id()));
             s.deleteKanbanCard(cardId);
-            assertTrue(files.listForCard(cardId).isEmpty());
+            assertTrue(files.listForCard(db.company(), cardId).isEmpty());
             files.reconcile();
             assertEquals(0, files.pending());
             assertTrue(store.data.isEmpty());
+        }
+    }
+}
+
+class AttachmentCompanyScopeTest {
+    @TempDir Path dir;
+    static class Store implements ObjectStore {
+        final Map<String,byte[]> data=new ConcurrentHashMap<>();
+        public boolean up(){return true;}
+        public void ensureBucket(){check();}
+        public void put(String key,byte[] bytes,String type){check();data.put(key,bytes);}
+        public byte[] get(String key){check();return data.get(key);}
+        public void delete(String key){check();data.remove(key);}
+        private void check(){/* storage always up */}
+    }
+
+    @Test void facadeEnforcesCompanyIsolation() {
+        try (Db db = TestDb.open(dir); Files files = new Files(db, db.lock, new Store())) {
+            Service s = new Service(db);
+            var b = s.createCompany("Outra empresa", "", "8");
+            var scopedB = s.forCompany(b.id());
+            var noteB = scopedB.createNote("nota B", "");
+            var f = files.add(b.id(), noteB.id(), "segredo.txt", "text/plain", "segredo".getBytes());
+
+            // Same company: everything visible.
+            assertEquals(1, files.list(b.id(), noteB.id()).size());
+            assertEquals("segredo", new String(files.download(b.id(), f.id())));
+            assertEquals("ready", files.state(b.id(), f.id()));
+
+            // Other company: all by-id and by-parent access is refused.
+            int a = s.companyId();
+            assertThrows(ponto.NotFound.class, () -> files.must(a, f.id()));
+            assertThrows(ponto.NotFound.class, () -> files.download(a, f.id()));
+            assertThrows(ponto.NotFound.class, () -> files.state(a, f.id()));
+            assertTrue(files.list(a, noteB.id()).isEmpty());
+            assertThrows(ponto.NotFound.class, () -> files.remove(a, f.id()));
+
+            // An attachment cannot be added to a note of another company.
+            var noteA = s.createNote("nota A", "");
+            assertThrows(ponto.NotFound.class, () -> files.add(b.id(), noteA.id(), "x.txt", "text/plain", new byte[]{1}));
         }
     }
 }
