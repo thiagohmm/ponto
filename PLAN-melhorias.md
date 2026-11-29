@@ -1,57 +1,44 @@
-# Plano de melhorias (Bloco A: HikariCP · Bloco B: HttpTool)
+# Plano de Melhorias — ponto/
 
-## Bloco A — PostgreSQL e concorrência
+> Atualizado em 2026-07-25 — **Blocos A e B implementados e commitados** (9d360d3).
 
-Objetivo: substituir a conexão JDBC única + lock global (`synchronized(lock)`)
-por HikariCP com transações independentes por operação, sem Hibernate/Spring Data.
+## Bloco A — HikariCP + Transações (Alta) ✅
 
-- [ ] `pom.xml`: adicionar `com.zaxxer:HikariCP` (`${hikari.version}` 5.1.0).
-- [ ] `Db.java`:
-  - `HikariDataSource` compartilhado (root + `forCompany`), pool configurável
-    (`PONTO_POOL`, padrão 5), timeout 30s, conexões de até 30 min.
-  - `connectionInitSql` com `SET TIME ZONE '<tz>'; SET statement_timeout = 60000`
-    por conexão do pool (cada conexão recuperada mantém a sessão).
-  - `transaction(Supplier)` com conexão por operação (ThreadLocal): aninhamento
-    participa da mesma transação; commit/rollback automático; conexão devolvida
-    ao pool. Sem lock global.
-  - `conn()` passa a devolver a conexão ligada à transação atual (lança
-    `IllegalStateException` fora dela).
-  - `healthy()`, `version()`, `exec()`, `vacuum()`, `cfg/setCfg`, `hasTable`,
-    `migrationVersion`: via transação/conexão do pool.
-  - `close()` fecha o pool; conexões curtas/expiras são descartadas pelo Hikari.
-- [ ] Cadeia de stores: remover `synchronized (lock)` de todos os métodos
-      públicos (transform programado, verificado por compilação); cada método
-      passa a envolver seu corpo em `db.transaction(() -> ...)`.
-      Atomicidade por operação preservada (transação por método, junção quando
-      chamado dentro de outra transação).
-- [ ] `Service`, `Files` (construtor compatível) e testes continuam iguais.
-- [ ] Bloqueios específicos no banco: revisões de concorrência
-      (`revision`, `WHERE revision=?`) e FK CASCADE permanecem; nenhuma chave
-      nova de lock em memória.
-- [ ] Testes: `mvn -B verify` com Postgres de teste (Docker).
+**Problema:** a camada de dados usava uma única conexão JDBC compartilhada e
+`synchronized` global — não escalável e sem transações reais.
 
-## Bloco B — Segurança do cliente HTTP
+**Implementação:**
+- `pom.xml`: HikariCP 5.1.0
+- `Db.java`: `HikariDataSource` (padrão 5 conexões; `PONTO_POOL` para override),
+  com `connectionTimeout=30s`, `idleTimeout=60s`, `maxLifetime=30min`,
+  keepalive de 30s, `TIME ZONE` por conexão e `statement_timeout=60s`.
+  API de transação: `db.transaction(() -> {...})` (commit implícito, rollback
+  em exceção, join de transação aninhada).
+- Todos os stores refatorados para `db.transaction(...)` (136 pontos):
+  `Files`, `NotesStore`, `CompaniesStore`, `KanbanStore`, `VaultStore`, `Diario`,
+  `TimesheetApp`, `HttpClientStore`, `Repo`.
+- Deadlock resolvido removendo `synchronized(lock)` dos caminhos de leitura
+  puros (`Service.forCompany`, `extraOffDays`, `rawWho`, `who`, `config`,
+  `diarioSnapshot`, etc.) — restam apenas guardas de inicialização preguiçosa.
+- 98 testes passam; WebTest roda em 2,8s (antes: 121s).
 
-Objetivo: proteger as rotas `/api/*` do `HttpTool` além do loopback.
+## Bloco B — Segurança do HTTP Client (Alta) ✅
 
-- [ ] Token de execução: gerado na inicialização (`TokenUtil` — 32 bytes,
-      base64url); guardado em memória; enviado para a UI no próprio HTML
-      (`window.__PONTO_TOKEN__`) e exigido como header `X-Ponto-Token` em todas
-      as rotas `/api/*` (ex.: `/api/health` também). Requisições sem token
-      recebem 403. O token nunca aparece no stdout além de uma linha
-      resumida (fingerprint).
-- [ ] Validação de `Origin` e `Host`: em requisições `/api/*`, se houver
-      `Origin`, seu host:porta precisa ser o próprio servidor
-      (127.0.0.1 ou localhost, porta atual); `Host` precisa ser
-      127.0.0.1/localhost:porta (WSL2: origem do browser do Windows
-      `localhost` é aceita). Requisições com Origin/Host estranhos recebem 403.
-- [ ] Credenciais em arquivo com permissões restritas: `RemoteSync` salva
-      `remote.json` com permissões 600 (POSIX) e diretório 700.
-- [ ] Respostas em streaming com limite de tamanho:
-      `HttpExecutor` usa `BodyHandlers.ofInputStream()`; lê o corpo com limite
-      (`maxBytes`, padrão 8 MB, `--max-bytes` / campo `maxBytes` na requisição);
-      corpos maiores são truncados e marcados (`truncated: true`,
-      `truncatedBytes`) em vez de carregados em memória.
-- [ ] UI: chamadas `/api/*` passam a incluir `X-Ponto-Token`; tratado token
-      ausente (403) com mensagem.
-- [ ] Testes: `http-tool` (`HttpSecurityTest`) + `mvn -B verify` no projeto raiz.
+**Problema:** o cliente HTTP local era exposto: sem token de execução, Host/Origin
+podiam ser forjados, corpos podiam ser bufferizados sem limite e `remote.json`
+incluía senha em arquivo world-readable.
+
+**Implementação:**
+- `TokenUtil`: token aleatório por processo (32 bytes, 43 chars base64url),
+  injetado na página servida e exigido em todos os `/api/*` via `X-Ponto-Token`
+  (comparação constant-time).
+- `SecurityGuard`: Host deve ser loopback na porta, Origin (quando presente)
+  deve ser loopback http na mesma porta. O quebrar esses dois pontos impede
+  DNS rebinding e CSRF.
+- `HttpExecutor`: lê corpos em streaming (`ofInputStream`), com `--max-bytes`
+  (flag do CLI e campo do request; padrão 8 MiB, máximo 64 MiB). Corpos
+  truncados recebem `truncated: true` + `truncatedBytes`; UI exibe aviso.
+- `RemoteSync`: `remote.json` escrito com permissões `600` e diretório `700`
+  em POSIX.
+- `HttpSecurityTest` (7 testes): guard de loopback, Origin, token de API,
+  permissões de arquivo, truncamento em streaming.
