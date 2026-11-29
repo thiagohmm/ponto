@@ -59,7 +59,22 @@ pai (`must`, `download`, `remove`, `state`, `list`, `statesForNote`,
 vínculo por join (`note_file` → `note`, `kanban_card_file` → `kanban_card`).
 Testado por `AttachmentCompanyScopeTest` (acesso cruzado recusado).
 
-## Bloco I — Modo aberto explícito (Média)
+## Bloco I — Modo aberto explícito (Média) ✅
 
 A16: exigir modo aberto explicitamente ou limitar bind local quando sem
 autenticação; definir proxy confiável.
+
+- **Proxy confiável** (`ponto.controller.TrustedProxy`): lista configurada por
+  `PONTO_TRUSTED_PROXIES` (IPs/CIDRs separados por vírgulas); loopback é sempre
+  confiável por padrão. `X-Forwarded-For`, `X-Forwarded-Proto` e `Forwarded`
+  só são honrados de peers confiáveis; de peers não confiáveis, a aplicação usa
+  o esquema/IP da conexão direta. `Auth.secure()` e `client()` usam a mesma
+  regra — o rate limit de login e o cookie `Secure` não podem ser falsificados.
+- **Modo aberto explícito**: sem credenciais configuradas, a aplicação binda
+  `127.0.0.1` por padrão; `PONTO_OPEN_MODE=1` (+ `PONTO_HOST` opcional)
+  libera o bind em `0.0.0.0`. `Web.bindPolicy()` é função pura testável.
+- `/api/health` reporta `auth: true/false`; o startup imprime o modo ativo.
+- Testes: `OpenModeTest` (bind policy, health flag) e `TrustedProxyTest`
+  (loopback/CIDR, cabeçalho falsificado ignorado → rate limit dispara,
+  Secure cookie só de proxy confiável). `.env.example` e `docs/backend.md`
+  documentam as novas variáveis. Commit `ee84f98`.
