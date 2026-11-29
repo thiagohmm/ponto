@@ -90,17 +90,23 @@ public final class CompaniesStore {
 
     public void delete(int id) {
         db.transaction(() -> {
-            db.transaction(() -> {
             List<Company> all = listLocked();
             if (all.size() <= 1) throw new Bad("última empresa");
             must(id);
             if (countTable("ponto", id) > 0 || countTable("note", id) > 0 || countTable("kanban_card", id) > 0
                     || countTable("vault_item", id) > 0)
                 throw new Bad("empresa com dados");
+            // HTTP client collections hold user-created requests: they are data,
+            // not derived content, so they block deletion like notes do.
+            if (countTable("http_client_collection", id) > 0)
+                throw new Bad("empresa com coleções HTTP");
             write("DELETE FROM kanban_column WHERE company_id=?", id);
             write("DELETE FROM folder WHERE company_id=?", id);
             write("DELETE FROM tag WHERE company_id=?", id);
             write("DELETE FROM dia_flag WHERE company_id=?", id);
+            // day_digest is derived content (a summary rebuilt from facts);
+            // it is removed with the company so no orphaned rows remain.
+            write("DELETE FROM day_digest WHERE company_id=?", id);
             write("DELETE FROM company WHERE id=?", id);
             if (db.company() == id) {
                 int next = all.stream().filter(c -> c.id() != id).findFirst().orElseThrow().id();
@@ -108,7 +114,6 @@ public final class CompaniesStore {
             }
             cache.clear();
             return null;
-            });
         });
     }
 
