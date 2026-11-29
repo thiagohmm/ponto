@@ -16,6 +16,7 @@ import ponto.Bad;
 import ponto.NeedConfirm;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.YearMonth;
 import java.util.ArrayList;
@@ -91,13 +92,20 @@ public final class TimesheetApp {
         if (a == b) return Service.Warn.same();
         boolean midnight = b < a;
         String midnightLabel = midnight ? Dur.hm(b - a + 1440) : "";
-        int bb = midnight ? b + 1440 : b;
-        for (Entry o : repo.on(e.dia())) {
-            if (o.id() == skip || !o.closed()) continue;
-            int x = Str.tod(o.tin()), y = Str.tod(o.tout());
-            if (y <= x) y += 1440;
-            if (bb <= x || a >= y) continue;
-            return new Service.Warn(false, midnight, midnightLabel, o);
+        // The entry is a real interval [start, end): a pair that crosses midnight
+        // ends on the next day, so it can overlap entries on neighbouring days.
+        LocalDateTime start = LocalDateTime.of(e.dia(), e.tin());
+        LocalDateTime end = LocalDateTime.of(e.dia(), e.tout());
+        if (!end.isAfter(start)) end = end.plusDays(1);
+        for (int offset : new int[] {-1, 0, 1}) {
+            for (Entry o : repo.on(e.dia().plusDays(offset))) {
+                if (o.id() == skip || !o.closed()) continue;
+                LocalDateTime oStart = LocalDateTime.of(o.dia(), o.tin());
+                LocalDateTime oEnd = LocalDateTime.of(o.dia(), o.tout());
+                if (!oEnd.isAfter(oStart)) oEnd = oEnd.plusDays(1);
+                if (start.isBefore(oEnd) && oStart.isBefore(end))
+                    return new Service.Warn(false, midnight, midnightLabel, o);
+            }
         }
         return new Service.Warn(false, midnight, midnightLabel, null);
     }
