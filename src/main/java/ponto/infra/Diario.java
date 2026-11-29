@@ -29,7 +29,12 @@ public final class Diario {
         this.calendar = calendar;
     }
 
-    public record Digest(String diaIso, String summary, String facts, String model, String crea, String upd) { }
+    public record Digest(String diaIso, String summary, String facts, String model, String crea, String upd,
+                         String factsHash) {
+        public Digest(String diaIso, String summary, String facts, String model, String crea, String upd) {
+            this(diaIso, summary, facts, model, crea, upd, "");
+        }
+    }
 
     public Map<String, Object> snapshot(LocalDate dia, int dailyMins, boolean falta, boolean normal) {
         return db.transaction(() -> {
@@ -164,21 +169,28 @@ public final class Diario {
     }
 
     public Digest upsert(LocalDate dia, String summary, String facts, String model) {
+        return upsert(dia, summary, facts, model, hash(facts));
+    }
+
+    /** Persist the digest along with the hash of the facts it was computed from. */
+    public Digest upsert(LocalDate dia, String summary, String facts, String model, String factsHash) {
         return db.transaction(() -> {
             String iso = Str.iso(dia);
             String sum = summary == null ? "" : summary.trim();
             String fac = facts == null ? "" : facts;
             String mod = model == null ? "" : model;
+            String fh = factsHash == null ? "" : factsHash;
             try (PreparedStatement q = db.conn().prepareStatement(
-                    "INSERT INTO day_digest(company_id, dia, summary, facts, model) VALUES(?,?,?,?,?) "
+                    "INSERT INTO day_digest(company_id, dia, summary, facts, facts_hash, model) VALUES(?,?,?,?,?,?) "
                             + "ON CONFLICT(company_id, dia) DO UPDATE SET "
-                            + "summary=excluded.summary, facts=excluded.facts, model=excluded.model, "
+                            + "summary=excluded.summary, facts=excluded.facts, facts_hash=excluded.facts_hash, model=excluded.model, "
                             + "upd=to_char(now(), 'YYYY-MM-DD HH24:MI')")) {
                 q.setInt(1, db.company());
                 q.setString(2, iso);
                 q.setString(3, sum);
                 q.setString(4, fac);
-                q.setString(5, mod);
+                q.setString(5, fh);
+                q.setString(6, mod);
                 q.executeUpdate();
             } catch (SQLException e) {
                 throw new Problema("diário: " + Db.clean(e.getMessage()));
@@ -189,9 +201,22 @@ public final class Diario {
         });
     }
 
+    /** SHA-256 of the facts text, so we can tell a stale summary from a fresh one. */
+    public static String hash(String facts) {
+        try {
+            var md = java.security.MessageDigest.getInstance("SHA-256");
+            var raw = md.digest((facts == null ? "" : facts).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            StringBuilder sb = new StringBuilder(raw.length * 2);
+            for (byte b : raw) sb.append(String.format("%02x", b));
+            return sb.toString();
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     Digest load(String diaIso) {
         try (PreparedStatement q = db.conn().prepareStatement(
-                "SELECT dia, summary, facts, model, crea, upd FROM day_digest WHERE company_id=? AND dia=?")) {
+                "SELECT dia, summary, facts, model, crea, upd, facts_hash FROM day_digest WHERE company_id=? AND dia=?")) {
             q.setInt(1, db.company());
             q.setString(2, diaIso);
             try (ResultSet rs = q.executeQuery()) {
@@ -202,7 +227,8 @@ public final class Diario {
                         nz(rs.getString("facts")),
                         nz(rs.getString("model")),
                         nz(rs.getString("crea")),
-                        nz(rs.getString("upd")));
+                        nz(rs.getString("upd")),
+                        nz(rs.getString("facts_hash")));
             }
         } catch (SQLException e) {
             throw new Problema("diário: " + Db.clean(e.getMessage()));
@@ -217,6 +243,7 @@ public final class Diario {
         m.put("model", d.model());
         m.put("crea", d.crea());
         m.put("upd", d.upd());
+        m.put("factsHash", d.factsHash());
         return m;
     }
 

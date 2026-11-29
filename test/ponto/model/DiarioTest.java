@@ -1,16 +1,14 @@
 package ponto.model;
 
 import ponto.app.Service;
-
-import ponto.infra.Migrations;
-
 import ponto.infra.Assist;
-
 import ponto.infra.Db;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
+import ponto.infra.Migrations;
 import ponto.TestDb;
 import ponto.model.Str;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.net.URI;
 import java.nio.file.Path;
@@ -85,7 +83,7 @@ class DiarioTest {
             assertFalse(db.hasTable("day_digest"));
         }
         try (Db db = Db.open(dir, url)) {
-            // Steps: v6 day_digest, v7 vault, v8 kanban_activity, v9 http_client_collection.
+            // Steps: v6 day_digest, v7 vault, v8 kanban_activity, v9 http_client_collection, v10 facts_hash.
             assertEquals(Migrations.VERSION, db.migrationVersion());
             assertTrue(db.hasTable("day_digest"));
             assertTrue(db.hasTable("vault_meta"));
@@ -95,6 +93,77 @@ class DiarioTest {
             var dig = s.gerarResumoDiario(LocalDate.of(2026, 1, 2),
                     new Assist(URI.create("http://127.0.0.1:9"), "x", false));
             assertNotNull(dig.summary());
+        }
+    }
+
+    /** A slow model must never hold the day: punches land while it thinks (A1). */
+    @Test void slowAiDoesNotBlockPunchRegistration() throws Exception {
+        try (Db db = TestDb.open(dir)) {
+            Service s = new Service(db);
+            LocalDate dia = LocalDate.now();
+
+            // A local "Ollama" that answers only after a delay.
+            var server = com.sun.net.httpserver.HttpServer.create(
+                    new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+            String modelJson = "{\"response\":\"{\\\"summary\\\":\\\"resumo da captura\\\",\\\"bullets\\\":[\\\"fato\\\"]}\"}";
+            server.createContext("/api/tags", ex -> {
+                byte[] out = "{\"models\":[{\"name\":\"qwen2.5:0.5b\"}]}".getBytes();
+                ex.sendResponseHeaders(200, out.length);
+                ex.getResponseBody().write(out);
+                ex.close();
+            });
+            server.createContext("/api/generate", ex -> {
+                try { Thread.sleep(1500); } catch (InterruptedException ignored) { }
+                byte[] out = modelJson.getBytes();
+                ex.sendResponseHeaders(200, out.length);
+                ex.getResponseBody().write(out);
+                ex.close();
+            });
+            server.start();
+            try {
+                String base = "http://127.0.0.1:" + server.getAddress().getPort();
+                Assist ai = new Assist(URI.create(base), "qwen2.5:0.5b", true);
+
+                Thread resumo = new Thread(() -> { s.gerarResumoDiario(dia, ai); });
+                resumo.start();
+
+                // Give the digest thread a moment to enter the model call.
+                Thread.sleep(200);
+
+                // A punch while Ollama is thinking must complete promptly.
+                long t0 = System.currentTimeMillis();
+                s.create(dia, LocalTime.of(9, 0), LocalTime.of(10, 0), "durante o resumo", false, false, false);
+                long punchMs = System.currentTimeMillis() - t0;
+                assertTrue(punchMs < 2000, "punch blocked by AI call: " + punchMs + "ms");
+
+                resumo.join(5000);
+                assertFalse(resumo.isAlive(), "digest thread did not finish");
+            } finally {
+                server.stop(0);
+            }
+        }
+    }
+
+    /** The stored digest preserves the facts of the moment it was computed. */
+    @Test void digestPersistsFactsHash() {
+        try (Db db = TestDb.open(dir)) {
+            Service s = new Service(db);
+            LocalDate dia = LocalDate.now();
+            s.create(dia, LocalTime.of(9, 0), LocalTime.of(12, 0), " manhã", false, false, false);
+            Assist off = new Assist(URI.create("http://127.0.0.1:9"), "qwen2.5:0.5b", false);
+            var dig = s.gerarResumoDiario(dia, off);
+            assertFalse(dig.facts().isBlank());
+
+            Map<String, Object> again = s.diario(dia);
+            @SuppressWarnings("unchecked")
+            Map<String, Object> saved = (Map<String, Object>) again.get("digest");
+            assertNotNull(saved);
+            assertEquals(dig.facts(), saved.get("facts"));
+            String hash = (String) saved.get("factsHash");
+            assertNotNull(hash);
+            assertFalse(hash.isBlank());
+            // The hash must be the SHA-256 of the stored facts (64 hex chars).
+            assertEquals(64, hash.length());
         }
     }
 }

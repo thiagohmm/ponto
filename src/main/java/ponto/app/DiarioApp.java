@@ -12,7 +12,18 @@ import java.util.Map;
 import java.util.function.IntSupplier;
 import java.util.function.Predicate;
 
-/** Day digest: aggregate snapshot + AI/fallback summary. */
+/**
+ * Day digest: aggregate snapshot + AI/fallback summary.
+ *
+ * The flow is three separate phases on purpose (analysis A1):
+ * <ol>
+ *   <li><b>Capture</b> — snapshot + facts text, inside a short read transaction;</li>
+ *   <li><b>Summarize</b> — AI call with no transaction and no lock held, so a
+ *       slow model never blocks punch registration;</li>
+ *   <li><b>Persist</b> — upsert of the digest, carrying the hash of the facts
+ *       it was computed from, so a later edit to the day is detectable.</li>
+ * </ol>
+ */
 public final class DiarioApp {
     private final Db db;
     private final Object lock;
@@ -41,9 +52,15 @@ public final class DiarioApp {
 
     public DigestView gerarResumo(LocalDate dia, Assist assist) {
         Diario d = diario();
+
+        // Phase 1 — capture. Read transaction; returns before the AI call.
         Map<String, Object> snap = d.snapshot(dia, dailyMins.getAsInt(), falta.test(dia), normal.test(dia));
-        var entries = d.entriesOf(dia);
+        List<ponto.model.Entry> entries = d.entriesOf(dia);
         String facts = d.factsText(snap, entries);
+        String factsHash = Diario.hash(facts);
+
+        // Phase 2 — summarize. No transaction, no lock: slow Ollama never
+        // blocks punches.
         Assist helper = assist == null ? Assist.env() : assist;
         Assist.DaySummary s = helper.summarizeDay(facts);
         StringBuilder body = new StringBuilder(s.summary() == null ? "" : s.summary().trim());
@@ -54,7 +71,10 @@ public final class DiarioApp {
             }
         }
         String model = s.fromModel() ? helper.model() : "fallback";
-        Diario.Digest dig = d.upsert(dia, body.toString().trim(), facts, model);
+
+        // Phase 3 — persist, with the hash of the facts this summary was
+        // computed from, so the digest can be detected as stale later.
+        Diario.Digest dig = d.upsert(dia, body.toString().trim(), facts, model, factsHash);
         return new DigestView(dig.diaIso(), dig.summary(), dig.facts(), dig.model(), dig.crea(), dig.upd());
     }
 }

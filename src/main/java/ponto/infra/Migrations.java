@@ -13,7 +13,7 @@ import java.sql.Statement;
  * with the final version half-way through.
  */
 public final class Migrations {
-    public static final int VERSION = 9;
+    public static final int VERSION = 10;
 
     static void apply(Db db) {
         int version = 0;
@@ -59,6 +59,14 @@ public final class Migrations {
         if (version == 8) {
             db.transaction(() -> {
                 createHttpClientCollection(db);
+                db.exec("UPDATE schema_migrations SET version = 9");
+                return null;
+            });
+            version = 9;
+        }
+        if (version == 9) {
+            db.transaction(() -> {
+                addFactsHash(db);
                 db.exec("UPDATE schema_migrations SET version = " + VERSION);
                 return null;
             });
@@ -204,12 +212,18 @@ public final class Migrations {
         db.exec("CREATE INDEX ix_kanban_activity_company_crea ON kanban_activity(company_id, crea)");
     }
 
+    /** v10: day_digest stores a hash of the facts it was computed from. */
+    static void addFactsHash(Db db) {
+        db.exec("ALTER TABLE day_digest ADD COLUMN IF NOT EXISTS facts_hash TEXT NOT NULL DEFAULT ''");
+    }
+
     static void createDayDigest(Db db) {
         String created = "crea TEXT NOT NULL DEFAULT to_char(now(), 'YYYY-MM-DD HH24:MI')";
         String company = "company_id INTEGER NOT NULL REFERENCES company(id)";
         db.exec("CREATE TABLE day_digest ("
                 + company + ", dia TEXT NOT NULL, "
                 + "summary TEXT NOT NULL DEFAULT '', facts TEXT NOT NULL DEFAULT '', "
+                + "facts_hash TEXT NOT NULL DEFAULT '', "
                 + "model TEXT NOT NULL DEFAULT '', " + created + ", "
                 + "upd TEXT NOT NULL DEFAULT to_char(now(), 'YYYY-MM-DD HH24:MI'), "
                 + "PRIMARY KEY (company_id, dia))");
