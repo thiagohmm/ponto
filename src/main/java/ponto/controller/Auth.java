@@ -22,14 +22,21 @@ public final class Auth {
 
     private final String user;
     private final byte[] password;
+    private final TrustedProxy trustedProxies;
     private final SecureRandom random = new SecureRandom();
     private final ConcurrentHashMap<String, Instant> sessions = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, Deque<Long>> attempts = new ConcurrentHashMap<>();
     private final java.util.concurrent.atomic.AtomicInteger checks = new java.util.concurrent.atomic.AtomicInteger();
 
     public Auth(String user, String password) {
+        this(user, password, TrustedProxy.loopback());
+    }
+
+    /** Explicit trusted-proxy list, for tests and deployments behind a proxy. */
+    public Auth(String user, String password, TrustedProxy trustedProxies) {
         this.user = user;
         this.password = password.getBytes(StandardCharsets.UTF_8);
+        this.trustedProxies = trustedProxies;
     }
 
     /** Null when both env vars are absent (local tests). Both must be set together. */
@@ -41,7 +48,7 @@ public final class Auth {
         if (missingUser && missingPass) return null;
         if (missingUser || missingPass)
             throw new ponto.Problema("Defina PONTO_WEB_USER e PONTO_WEB_PASSWORD juntos.");
-        return new Auth(user.trim(), pass);
+        return new Auth(user.trim(), pass, TrustedProxy.fromEnv());
     }
 
     public boolean open(Context ctx) {
@@ -99,11 +106,15 @@ public final class Auth {
         ctx.header("Set-Cookie", cookie.toString());
     }
 
-    static boolean secure(Context ctx) {
+    /** X-Forwarded-* is honored only when the peer is a trusted proxy. */
+    boolean secure(Context ctx) {
+        if (trustedProxies == null || !trustedProxies.allows(ctx.ip()))
+            return "https".equalsIgnoreCase(ctx.scheme());
         String proto = ctx.header("X-Forwarded-Proto");
         if (proto != null && proto.toLowerCase().startsWith("https")) return true;
         String forwarded = ctx.header("Forwarded");
-        return forwarded != null && forwarded.toLowerCase().contains("proto=https");
+        if (forwarded != null && forwarded.toLowerCase().contains("proto=https")) return true;
+        return "https".equalsIgnoreCase(ctx.scheme());
     }
 
     private boolean allowLogin(String ip) {
@@ -132,11 +143,13 @@ public final class Auth {
         return HexFormat.of().formatHex(bytes);
     }
 
-    private static String client(Context ctx) {
-        String forwarded = ctx.header("X-Forwarded-For");
-        if (forwarded != null && !forwarded.isBlank()) {
-            int comma = forwarded.indexOf(',');
-            return (comma < 0 ? forwarded : forwarded.substring(0, comma)).trim();
+    private String client(Context ctx) {
+        if (trustedProxies != null && trustedProxies.allows(ctx.ip())) {
+            String forwarded = ctx.header("X-Forwarded-For");
+            if (forwarded != null && !forwarded.isBlank()) {
+                int comma = forwarded.indexOf(',');
+                return (comma < 0 ? forwarded : forwarded.substring(0, comma)).trim();
+            }
         }
         return ctx.ip() == null ? "unknown" : ctx.ip();
     }

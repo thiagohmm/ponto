@@ -60,8 +60,14 @@ Requisitos: Java 25, PostgreSQL rodando. Maven só serve para compilar.
 ![Sequência de login](diagramas/img/sequencia-login.svg)
 
 - Credenciais vêm de `PONTO_WEB_USER` + `PONTO_WEB_PASSWORD` (definidos **juntos**; se nenhum existir, auth é `null` e a web fica aberta — uso local).
+- Modo aberto: sem credenciais a aplicação binda `127.0.0.1` por padrão; para expor
+  explicitamente sem login, defina `PONTO_OPEN_MODE=1` (e opcionalmente `PONTO_HOST`).
+- Proxy confiável: `X-Forwarded-For`/`X-Forwarded-Proto`/`Forwarded` só são honrados
+  de peers confiáveis (loopback por padrão; amplie com `PONTO_TRUSTED_PROXIES`, IPs/CIDRs
+  separados por vírgulas). De peers não confiáveis, os headers são ignorados e o
+  IP/esquema usados vêm da conexão direta.
 - Login: rate limit de 5 tentativas/IP em 60 s, comparação em tempo constante (`slowEquals`), token aleatório de 32 bytes em **memória** (TTL 7 dias, renovado a cada uso).
-- Cookie `ponto_session`: `HttpOnly; SameSite=Lax; Secure` quando HTTPS (detectado por `X-Forwarded-Proto`).
+- Cookie `ponto_session`: `HttpOnly; SameSite=Lax; Secure` quando HTTPS (detectado por `X-Forwarded-Proto` de proxy confiável ou pelo esquema direto).
 - Reiniciar o processo encerra todas as sessões (não há tabela de sessão).
 - Logout: remove o token e apaga o cookie.
 
@@ -160,6 +166,9 @@ never chosen by accident. Everything else refuses an unsealed vault with `v c cr
 | `PONTO_DB` | `jdbc:postgresql://127.0.0.1:5432/ponto` | JDBC URL (ou `--db=`) |
 | `PONTO_PORT` | `8090` | Porta do `--serve` (ou `--port=`) |
 | `PONTO_WEB_USER` / `PONTO_WEB_PASSWORD` | — | Login da web (definidos juntos) |
+| `PONTO_OPEN_MODE` | — | `1` permite bind sem credenciais (modo aberto); sem ele, bind em `127.0.0.1` |
+| `PONTO_HOST` | `0.0.0.0` (aberto) / `127.0.0.1` (sem auth) | Endereço de bind |
+| `PONTO_TRUSTED_PROXIES` | loopback | IPs/CIDRs cujos cabeçalhos X-Forwarded-* são honrados |
 | `PONTO_DATA_DIR` | `~/.local/share/ponto` | Staging de uploads |
 | `PONTO_CSV_SEP` | `;` | Separador do CSV (`,` se preferir) |
 | `PONTO_UPLOAD_MIB` | `20` | Limite de upload |

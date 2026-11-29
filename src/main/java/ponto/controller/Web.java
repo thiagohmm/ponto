@@ -194,11 +194,47 @@ public final class Web {
         return app;
     }
 
+    /**
+     * Bind policy: with credentials, expose on all interfaces (the deployment is
+     * behind the edge proxy). Without them, only loopback unless PONTO_OPEN_MODE
+     * was set explicitly, so an unauthenticated API is never reachable by
+     * default.
+     */
+    private String bindHost() {
+        return bindPolicy(auth != null, System.getenv("PONTO_OPEN_MODE"), System.getenv("PONTO_HOST"));
+    }
+
+    /**
+     * Bind policy, kept as a pure function so it is unit-testable. With
+     * credentials the app is meant to be reached through the edge proxy, so it
+     * binds everywhere. Without them it binds to loopback unless the operator
+     * explicitly set PONTO_OPEN_MODE=1 — an unauthenticated API is never
+     * exposed by accident.
+     */
+    static String bindPolicy(boolean authConfigured, String openMode, String host) {
+        if (authConfigured) return "0.0.0.0";
+        if (openMode != null && !openMode.isBlank()
+                && !openMode.equalsIgnoreCase("0") && !openMode.equalsIgnoreCase("false") && !openMode.equalsIgnoreCase("no")) {
+            return host == null || host.isBlank() ? "0.0.0.0" : host.trim();
+        }
+        return "127.0.0.1";
+    }
+
     public void start() {
         svc.startFiles();
         Javalin app = application();
-        app.start("0.0.0.0", port);
-        System.out.println("ponto web  http://0.0.0.0:" + port + "   db " + svc.dbPath());
+        // Open mode (no credentials configured) is allowed only when the operator
+        // asked for it explicitly (PONTO_OPEN_MODE=1): otherwise the bind is
+        // limited to loopback so an unauthenticated API is never exposed.
+        String host = bindHost();
+        app.start(host, port);
+        System.out.println("ponto web  http://" + host + ":" + port + "   db " + svc.dbPath());
+        if (auth == null) {
+            if (host.equals("127.0.0.1") || host.equals("localhost"))
+                System.out.println("  open mode: no credentials set - listening on loopback only (PONTO_OPEN_MODE=1 to expose)");
+            else
+                System.out.println("  open mode: NO LOGIN - PONTO_OPEN_MODE=1 with PONTO_WEB_USER/PASSWORD unset");
+        }
         var stopped = new java.util.concurrent.CountDownLatch(1);
         Thread hook = new Thread(() -> { app.stop(); stopped.countDown(); }, "ponto-shutdown");
         Runtime.getRuntime().addShutdownHook(hook);
