@@ -45,19 +45,19 @@ public final class CompaniesStore {
     public Cache cache() { return cache; }
 
     public List<Company> list() {
-        synchronized (lock) { return listLocked(); }
+        return db.transaction(() -> { return listLocked(); });
     }
 
     public Company byId(int id) {
-        synchronized (lock) { return must(id); }
+        return db.transaction(() -> { return must(id); });
     }
 
     public Company active() {
-        synchronized (lock) { return must(db.company()); }
+        return db.transaction(() -> { return must(db.company()); });
     }
 
     public Company create(String name, String off, String daily) {
-        synchronized (lock) {
+        return db.transaction(() -> {
             String n = trimName(name);
             String o = nzOff(off);
             String d = nzDaily(daily);
@@ -65,11 +65,11 @@ public final class CompaniesStore {
             Migrations.seedKanbanColumns(db, id);
             cache.clear();
             return must(id);
-        }
+        });
     }
 
     public Company update(int id, String name, String off, String daily) {
-        synchronized (lock) {
+        return db.transaction(() -> {
             Company cur = must(id);
             String n = name == null ? cur.name() : trimName(name);
             String o = off == null ? cur.off() : nzOff(off);
@@ -77,19 +77,19 @@ public final class CompaniesStore {
             write("UPDATE company SET name=?, off=?, daily=? WHERE id=?", n, o, d, id);
             cache.clear();
             return must(id);
-        }
+        });
     }
 
     public void activate(int id) {
         if (db.scoped()) throw new Bad("a seleção web pertence à aba");
-        synchronized (lock) {
+        db.transaction(() -> {
             must(id);
             db.setCfg("company", String.valueOf(id));
-        }
+        });
     }
 
     public void delete(int id) {
-        synchronized (lock) {
+        db.transaction(() -> {
             db.transaction(() -> {
             List<Company> all = listLocked();
             if (all.size() <= 1) throw new Bad("última empresa");
@@ -109,7 +109,7 @@ public final class CompaniesStore {
             cache.clear();
             return null;
             });
-        }
+        });
     }
 
     private void ensureLoaded() {

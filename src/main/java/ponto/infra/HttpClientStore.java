@@ -20,7 +20,7 @@ public final class HttpClientStore {
     private int cid() { return db.company(); }
 
     public Map<String, Object> load() {
-        synchronized (lock) {
+        return db.transaction(() -> {
             try (var q = db.conn().prepareStatement(
                     "SELECT blob, revision, upd FROM http_client_collection WHERE company_id=?")) {
                 q.setInt(1, cid());
@@ -45,7 +45,7 @@ public final class HttpClientStore {
             } catch (SQLException e) {
                 throw new Problema("http-client: " + Db.clean(e.getMessage()));
             }
-        }
+        });
     }
 
     public Map<String, Object> save(String blobJson) {
@@ -53,7 +53,7 @@ public final class HttpClientStore {
         // validate JSON
         parse(blob);
         final long revision = System.currentTimeMillis();
-        synchronized (lock) {
+        return db.transaction(() -> {
             return db.transaction(() -> {
                 try (var q = db.conn().prepareStatement(
                         "INSERT INTO http_client_collection(company_id, blob, revision) VALUES(?,?,?) "
@@ -69,7 +69,7 @@ public final class HttpClientStore {
                 }
                 return load();
             });
-        }
+        });
     }
 
     private static final tools.jackson.databind.json.JsonMapper OM =

@@ -98,20 +98,22 @@ final class VaultStoreTest {
             int id = s.createVaultItem(s.companyId(), sealed(s.companyId(), app, user, pass)).id();
 
             // Read the row back as the database sees it, not as the store presents it.
-            try (var q = db.conn().prepareStatement(
-                    "SELECT blob, company_id, id, revision FROM vault_item WHERE id = ?")) {
-                q.setInt(1, id);
-                try (var rs = q.executeQuery()) {
-                    assertTrue(rs.next(), "the record was not stored");
-                    String blob = rs.getString(1);
-                    for (var secret : List.of(app, user, pass, "ana", "Portal", "Tr0y"))
-                        assertFalse(blob.contains(secret), "plaintext \"" + secret + "\" reached the column");
-                    assertTrue(VaultCrypto.looksSealed(blob), "stored value is not a sealed envelope");
-                    // The company tag is the only readable fact about the record — and the
-                    // one the server legitimately needs to filter, count and orphan-check.
-                    assertEquals(s.companyId(), rs.getInt(2));
-                }
-            }
+            db.transaction(() -> {
+                try (var q = db.conn().prepareStatement(
+                        "SELECT blob, company_id, id, revision FROM vault_item WHERE id = ?")) {
+                    q.setInt(1, id);
+                    try (var rs = q.executeQuery()) {
+                        assertTrue(rs.next(), "the record was not stored");
+                        String blob = rs.getString(1);
+                        for (var secret : List.of(app, user, pass, "ana", "Portal", "Tr0y"))
+                            assertFalse(blob.contains(secret), "plaintext \"" + secret + "\" reached the column");
+                        assertTrue(VaultCrypto.looksSealed(blob), "stored value is not a sealed envelope");
+                        // The company tag is the only readable fact about the record — and the
+                        // one the server legitimately needs to filter, count and orphan-check.
+                        assertEquals(s.companyId(), rs.getInt(2));
+                    }
+                } catch (java.sql.SQLException e) { fail(e); }
+            });
             // The client is the only thing that can open it: the same key, same context.
             var back = s.vaultItemById(id);
             var plain = VaultPayload.parse(VaultCrypto.decryptText(key(), back.blob(),

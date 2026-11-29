@@ -37,7 +37,7 @@ public final class VaultStore {
 
     /** The vault's public parameters, or an unsealed one when it was never created. */
     public VaultMeta meta() {
-        synchronized (lock) {
+        return db.transaction(() -> {
             try (var q = db.conn().prepareStatement(
                     "SELECT kdf, salt, iterations, check_blob, upd FROM vault_meta WHERE id = 1")) {
                 try (var rs = q.executeQuery()) {
@@ -47,7 +47,7 @@ public final class VaultStore {
                             rs.getString(5), items, true);
                 }
             } catch (SQLException e) { throw new Problema("cofre: " + Db.clean(e.getMessage())); }
-        }
+        });
     }
 
     /**
@@ -61,7 +61,7 @@ public final class VaultStore {
         if (iterations < VaultCrypto.MIN_ITERATIONS || iterations > VaultCrypto.MAX_ITERATIONS)
             throw new Bad("interações PBKDF2 fora de range");
         if (!VaultCrypto.looksSealed(check)) throw new Bad("verificador inválido");
-        synchronized (lock) {
+        return db.transaction(() -> {
             return db.transaction(() -> {
                 if (meta().sealed()) throw new Conflict("cofre já created");
                 try (var q = db.conn().prepareStatement(
@@ -74,12 +74,12 @@ public final class VaultStore {
                 } catch (SQLException e) { throw new Problema("cofre: " + Db.clean(e.getMessage())); }
                 return meta();
             });
-        }
+        });
     }
 
     /** Every credential, newest first — across companies, because the vault is one. */
     public List<VaultItem> list(Integer companyFilter) {
-        synchronized (lock) {
+        return db.transaction(() -> {
             // 0 and below mean "every company", not company zero, which does not exist:
             // a caller that passed 0 and silently got an empty list would look like a
             // vault the user forgot they had
@@ -88,33 +88,33 @@ public final class VaultStore {
             if (companyFilter != null && companyFilter >= 1) { sql.append(" WHERE company_id = ?"); args.add(companyFilter); }
             sql.append(" ORDER BY upd DESC, id DESC");
             return rows(sql.toString(), args.toArray());
-        }
+        });
     }
 
     public VaultItem byId(int id) {
-        synchronized (lock) {
+        return db.transaction(() -> {
             var r = rows("SELECT " + COLS + " FROM vault_item WHERE id = ?", id);
             if (r.isEmpty()) throw new NotFound("credential " + id + " não existe");
             return r.getFirst();
-        }
+        });
     }
 
     /** Store a new sealed record. The plaintext never passes through here. */
     public VaultItem create(int companyId, String blob) {
         if (!VaultCrypto.looksSealed(blob)) throw new Bad("cofre: record não selado");
-        synchronized (lock) {
+        return db.transaction(() -> {
             return db.transaction(() -> {
                 mustCompany(companyId);
                 int id = insert("INSERT INTO vault_item(company_id, blob) VALUES(?,?)", companyId, blob);
                 return must(id);
             });
-        }
+        });
     }
 
     /** Rewrite one record; a stale revision is refused so nobody silently loses an edit. */
     public VaultItem update(int id, String blob, int revision) {
         if (!VaultCrypto.looksSealed(blob)) throw new Bad("cofre: record não selado");
-        synchronized (lock) {
+        return db.transaction(() -> {
             return db.transaction(() -> {
                 must(id);
                 int changed = write("UPDATE vault_item SET blob = ?, revision = revision + 1, "
@@ -124,17 +124,17 @@ public final class VaultStore {
                     throw new Conflict("Este credential foi alterado em outro access. Recargue e tente de novo.");
                 return must(id);
             });
-        }
+        });
     }
 
     public void delete(int id) {
-        synchronized (lock) {
+        db.transaction(() -> {
             db.transaction(() -> {
                 must(id);
                 write("DELETE FROM vault_item WHERE id = ?", id);
                 return null;
             });
-        }
+        });
     }
 
     /**
@@ -150,7 +150,7 @@ public final class VaultStore {
             throw new Bad("interações PBKDF2 fora de range");
         if (!VaultCrypto.looksSealed(check)) throw new Bad("verificador inválido");
         for (var r : items) if (!VaultCrypto.looksSealed(r.blob())) throw new Bad("cofre: record não selado");
-        synchronized (lock) {
+        return db.transaction(() -> {
             return db.transaction(() -> {
                 if (!meta().sealed()) throw new NotFound("cofre não created");
                 for (var r : items) {
@@ -169,12 +169,12 @@ public final class VaultStore {
                 } catch (SQLException e) { throw new Problema("cofre: " + Db.clean(e.getMessage())); }
                 return meta();
             });
-        }
+        });
     }
 
     /** Add many records at once (an imported file, sealed with the current key). */
     public List<VaultItem> createAll(List<VaultDraft> drafts) {
-        synchronized (lock) {
+        return db.transaction(() -> {
             return db.transaction(() -> {
                 List<VaultItem> out = new ArrayList<>();
                 for (var d : drafts) {
@@ -185,37 +185,37 @@ public final class VaultStore {
                 }
                 return out;
             });
-        }
+        });
     }
 
     public int count() {
-        synchronized (lock) {
+        return db.transaction(() -> {
             try (var q = db.conn().prepareStatement("SELECT count(*) FROM vault_item")) {
                 try (var rs = q.executeQuery()) { rs.next(); return rs.getInt(1); }
             } catch (SQLException e) { throw new Problema("cofre: " + Db.clean(e.getMessage())); }
-        }
+        });
     }
 
     public int countCompany(int companyId) {
         if (companyId < 1) return count();
-        synchronized (lock) {
+        return db.transaction(() -> {
             try (var q = db.conn().prepareStatement("SELECT count(*) FROM vault_item WHERE company_id = ?")) {
                 q.setInt(1, companyId);
                 try (var rs = q.executeQuery()) { rs.next(); return rs.getInt(1); }
             } catch (SQLException e) { throw new Problema("cofre: " + Db.clean(e.getMessage())); }
-        }
+        });
     }
 
     /** One blob per company, for the "wipe this company's credentials" prompt. */
     public List<Integer> idsOf(int companyId) {
-        synchronized (lock) {
+        return db.transaction(() -> {
             List<Integer> out = new ArrayList<>();
             try (var q = db.conn().prepareStatement("SELECT id FROM vault_item WHERE company_id = ? ORDER BY id")) {
                 q.setInt(1, companyId);
                 try (var rs = q.executeQuery()) { while (rs.next()) out.add(rs.getInt(1)); }
             } catch (SQLException e) { throw new Problema("cofre: " + Db.clean(e.getMessage())); }
             return out;
-        }
+        });
     }
 
     private VaultItem must(int id) {

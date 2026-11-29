@@ -33,28 +33,28 @@ public final class KanbanStore {
     private int cid() { return db.company(); }
 
     public List<KanbanColumn> columns() {
-        synchronized (lock) {
+        return db.transaction(() -> {
             return columnRows("SELECT " + COL_COLS + " FROM kanban_column WHERE company_id=? ORDER BY position, id", cid());
-        }
+        });
     }
 
     public List<KanbanCard> cards() {
-        synchronized (lock) {
+        return db.transaction(() -> {
             return cardsOf("SELECT " + CARD_COLS + " FROM kanban_card WHERE company_id=? ORDER BY column_id, position, id", cid());
-        }
+        });
     }
 
     public KanbanColumn createColumn(String name) {
-        synchronized (lock) {
+        return db.transaction(() -> {
             String n = trimName(name, "Coluna");
             int pos = nextColumnPosition();
             int id = insert("INSERT INTO kanban_column(name, position, company_id) VALUES(?,?,?)", n, pos, cid());
             return mustColumn(id);
-        }
+        });
     }
 
     public KanbanColumn updateColumn(int id, String name, Integer position) {
-        synchronized (lock) {
+        return db.transaction(() -> {
             return db.transaction(() -> {
                 mustColumn(id);
                 if (name != null) {
@@ -64,11 +64,11 @@ public final class KanbanStore {
                 if (position != null) reorderColumns(id, position);
                 return mustColumn(id);
             });
-        }
+        });
     }
 
     public void deleteColumn(int id) {
-        synchronized (lock) {
+        db.transaction(() -> {
             db.transaction(() -> {
                 KanbanColumn col = mustColumn(id);
                 if (protectedColumn(col.name()))
@@ -80,21 +80,21 @@ public final class KanbanStore {
                 renumberColumns();
                 return null;
             });
-        }
+        });
     }
 
     public KanbanCard createCard(String title, String body, int columnId) {
-        synchronized (lock) {
+        return db.transaction(() -> {
             mustColumn(columnId);
             int pos = nextCardPosition(columnId);
             int id = insert("INSERT INTO kanban_card(column_id, title, body, done, position, company_id) VALUES(?,?,?,?,?,?)",
                             columnId, nz(title), nz(body), "", pos, cid());
             return mustCard(id);
-        }
+        });
     }
 
     public KanbanCard updateCard(int id, String title, String body, String done, int revision) {
-        synchronized (lock) {
+        return db.transaction(() -> {
             mustCard(id);
             int changed = write("UPDATE kanban_card SET title=?, body=?, done=?, revision=revision+1,"
                   + " upd=to_char(now(), 'YYYY-MM-DD HH24:MI:SS.MS') WHERE id=? AND company_id=? AND revision=?",
@@ -104,12 +104,12 @@ public final class KanbanStore {
             KanbanCard next = mustCard(id);
             recordActivity(next, "edited");
             return next;
-        }
+        });
     }
 
     /** Blocks a card that is not in Feito. The episode stays in the history. */
     public KanbanCard blockCard(int id, String kind, String reason) {
-        synchronized (lock) {
+        return db.transaction(() -> {
             return db.transaction(() -> {
                 KanbanCard card = mustCard(id);
                 if (done(mustColumn(card.columnId()).name()))
@@ -124,12 +124,12 @@ public final class KanbanStore {
                 recordActivity(card, "blocked");
                 return mustCard(id);
             });
-        }
+        });
     }
 
     /** Closes the open block. Past episodes remain so the card can move again. */
     public KanbanCard unblockCard(int id) {
-        synchronized (lock) {
+        return db.transaction(() -> {
             return db.transaction(() -> {
                 KanbanCard card = mustCard(id);
                 if (!card.blocked()) throw new ponto.Bad("cartão não está bloqueado");
@@ -138,11 +138,11 @@ public final class KanbanStore {
                 if (changed == 0) throw new ponto.Bad("cartão não está bloqueado");
                 return mustCard(id);
             });
-        }
+        });
     }
 
     public KanbanCard moveCard(int id, int columnId, int position) {
-        synchronized (lock) {
+        return db.transaction(() -> {
             return db.transaction(() -> {
                 KanbanCard card = mustCard(id);
                 KanbanColumn targetCol = mustColumn(columnId);
@@ -167,11 +167,11 @@ public final class KanbanStore {
                 }
                 return mustCard(id);
             });
-        }
+        });
     }
 
     public void deleteCard(int id) {
-        synchronized (lock) {
+        db.transaction(() -> {
             db.transaction(() -> {
                 KanbanCard card = mustCard(id);
                 write("DELETE FROM kanban_block WHERE card_id=? AND company_id=?", id, cid());
@@ -179,11 +179,11 @@ public final class KanbanStore {
                 renumberCards(card.columnId());
                 return null;
             });
-        }
+        });
     }
 
     public KanbanCard byId(int id) {
-        synchronized (lock) { return mustCard(id); }
+        return db.transaction(() -> { return mustCard(id); });
     }
 
     /**
@@ -192,7 +192,7 @@ public final class KanbanStore {
      * snapshot taken at event time.
      */
     public List<String> activityOn(String iso) {
-        synchronized (lock) {
+        return db.transaction(() -> {
             List<String> out = new ArrayList<>();
             java.util.Set<String> seen = new java.util.HashSet<>();
             String nextIso = java.time.LocalDate.parse(iso).plusDays(1).toString();
@@ -210,7 +210,7 @@ public final class KanbanStore {
                 }
             } catch (SQLException e) { throw new Problema(clean(e)); }
             return out;
-        }
+        });
     }
 
     private void reorderColumns(int id, int position) {

@@ -43,7 +43,7 @@ public final class NotesStore {
      * insensitive — same rule as the web client matcher. Filtering runs in SQL.
      */
     public List<Note> list(String q) {
-        synchronized (lock) {
+        return db.transaction(() -> {
             int c = cid();
             String needle = q == null ? "" : q.trim();
             if (needle.isEmpty())
@@ -75,7 +75,7 @@ public final class NotesStore {
             }
             sql.append(" ORDER BY upd DESC, id DESC");
             return attachTags(rows(sql.toString(), args.toArray()));
-        }
+        });
     }
 
     /** Lowercase and strip diacritics so "ação" matches "acao". */
@@ -87,23 +87,23 @@ public final class NotesStore {
 
 
     public Note byId(int id) {
-        synchronized (lock) {
+        return db.transaction(() -> {
             List<Note> r = attachTags(rows("SELECT " + COLS + " FROM note WHERE id = ? AND company_id = ?",
                                           id, cid()));
             if (r.isEmpty()) throw new ponto.NotFound("nota " + id + " não existe");
             return r.getFirst();
-        }
+        });
     }
 
     /** First note whose title matches, case-insensitive; null if none. */
     public Note byTitle(String title) {
-        synchronized (lock) {
+        return db.transaction(() -> {
             if (title == null || title.isBlank()) return null;
             List<Note> r = attachTags(rows("SELECT " + COLS + " FROM note WHERE company_id = ?"
                                 + " AND lower(title) = lower(?)" + ORDER + " LIMIT 1",
                                 cid(), title.trim()));
             return r.isEmpty() ? null : r.getFirst();
-        }
+        });
     }
 
     public Note create(String title, String body) { return create(title, body, null, null); }
@@ -113,7 +113,7 @@ public final class NotesStore {
     }
 
     public Note create(String title, String body, Integer folderId, List<Integer> tagIds) {
-        synchronized (lock) {
+        return db.transaction(() -> {
             return db.transaction(() -> {
             Integer fid = folder(folderId);
             if (fid != null) mustFolder(fid);
@@ -122,36 +122,36 @@ public final class NotesStore {
             putTags(id, tagIds);
             return must(id);
                     });
-        }
+        });
     }
 
     public Note update(int id, String title, String body) {
-        synchronized (lock) { return update(id, title, body, must(id).revision()); }
+        return db.transaction(() -> { return update(id, title, body, must(id).revision()); });
     }
 
     public Note update(int id, String title, String body, int revision) {
-        synchronized (lock) {
+        return db.transaction(() -> {
             must(id);
             int changed = write("UPDATE note SET title=?, body=?, revision=revision+1,"
                   + " upd=to_char(now(), 'YYYY-MM-DD HH24:MI:SS.MS') WHERE id=? AND company_id=? AND revision=?",
                   nz(title), nz(body), id, cid(), revision);
             if (changed == 0) throw new ponto.Conflict("Esta nota foi alterada em outro acesso. Copie seu texto e reabra a nota para comparar.");
             return must(id);
-        }
+        });
     }
 
     public Note move(int id, Integer folderId) {
-        synchronized (lock) {
+        return db.transaction(() -> {
             must(id);
             Integer fid = folder(folderId);
             if (fid != null) mustFolder(fid);
             write("UPDATE note SET folder_id=? WHERE id=? AND company_id=?", fid, id, cid());
             return must(id);
-        }
+        });
     }
 
     public void delete(int id) {
-        synchronized (lock) {
+        db.transaction(() -> {
             db.transaction(() -> {
             must(id);
             write("DELETE FROM note_tag WHERE note_id=?", id);
@@ -160,37 +160,37 @@ public final class NotesStore {
 
             return null;
             });
-        }
+        });
     }
 
     public Note setTags(int id, List<Integer> tagIds) {
-        synchronized (lock) {
+        return db.transaction(() -> {
             return db.transaction(() -> {
             must(id);
             write("DELETE FROM note_tag WHERE note_id=?", id);
             putTags(id, tagIds);
             return must(id);
                     });
-        }
+        });
     }
 
     public Note addTag(int id, int tagId) {
-        synchronized (lock) {
+        return db.transaction(() -> {
             must(id);
             mustTag(tagId);
             write("INSERT INTO note_tag(note_id, tag_id) VALUES(?,?) ON CONFLICT DO NOTHING", id, tagId);
             return must(id);
-        }
+        });
     }
 
     public List<Tag> tags() {
-        synchronized (lock) {
+        return db.transaction(() -> {
             return tags("SELECT " + TCOLS + " FROM tag WHERE company_id = ? ORDER BY lower(name), id", cid());
-        }
+        });
     }
 
     public Tag createTag(String name, String color) {
-        synchronized (lock) {
+        return db.transaction(() -> {
             String n = name == null ? "" : name.trim();
             if (n.isEmpty()) n = "Tag";
             List<Tag> same = tags("SELECT " + TCOLS + " FROM tag WHERE company_id = ? AND lower(name) = lower(?)",
@@ -199,22 +199,22 @@ public final class NotesStore {
             String c = colorOf(color);
             int id = insert("INSERT INTO tag(name, color, company_id) VALUES(?,?,?)", n, c, cid());
             return mustTag(id);
-        }
+        });
     }
 
     public Tag renameTag(int id, String name, String color) {
-        synchronized (lock) {
+        return db.transaction(() -> {
             Tag cur = mustTag(id);
             String n = name == null ? cur.name() : name.trim();
             if (n.isEmpty()) throw new Bad("nome da tag obrigatório");
             String c = color == null || color.isBlank() ? cur.color() : colorOf(color);
             write("UPDATE tag SET name=?, color=? WHERE id=? AND company_id=?", n, c, id, cid());
             return mustTag(id);
-        }
+        });
     }
 
     public void deleteTag(int id) {
-        synchronized (lock) {
+        db.transaction(() -> {
             db.transaction(() -> {
             mustTag(id);
             write("DELETE FROM note_tag WHERE tag_id=?", id);
@@ -222,38 +222,38 @@ public final class NotesStore {
 
             return null;
             });
-        }
+        });
     }
 
     public List<Folder> folders() {
-        synchronized (lock) {
+        return db.transaction(() -> {
             return folders("SELECT " + FCOLS + " FROM folder WHERE company_id = ? ORDER BY lower(name), id", cid());
-        }
+        });
     }
 
     public Folder createFolder(String name, Integer parent) {
-        synchronized (lock) {
+        return db.transaction(() -> {
             Integer p = folder(parent);
             if (p != null) mustFolder(p);
             String n = name == null ? "" : name.trim();
             if (n.isEmpty()) n = "Pasta";
             int id = insert("INSERT INTO folder(parent, name, company_id) VALUES(?,?,?)", p, n, cid());
             return mustFolder(id);
-        }
+        });
     }
 
     public Folder renameFolder(int id, String name) {
-        synchronized (lock) {
+        return db.transaction(() -> {
             mustFolder(id);
             String n = name == null ? "" : name.trim();
             if (n.isEmpty()) throw new Bad("nome da pasta obrigatório");
             write("UPDATE folder SET name=? WHERE id=? AND company_id=?", n, id, cid());
             return mustFolder(id);
-        }
+        });
     }
 
     public Folder moveFolder(int id, Integer parent) {
-        synchronized (lock) {
+        return db.transaction(() -> {
             mustFolder(id);
             Integer p = folder(parent);
             if (p != null) {
@@ -267,12 +267,12 @@ public final class NotesStore {
             }
             write("UPDATE folder SET parent=? WHERE id=? AND company_id=?", p, id, cid());
             return mustFolder(id);
-        }
+        });
     }
 
     /** Notes and child folders go to the parent (or the root). */
     public void deleteFolder(int id) {
-        synchronized (lock) {
+        db.transaction(() -> {
             db.transaction(() -> {
             Folder f = mustFolder(id);
             write("UPDATE note SET folder_id=? WHERE folder_id=? AND company_id=?", f.parent(), id, cid());
@@ -281,7 +281,7 @@ public final class NotesStore {
 
             return null;
             });
-        }
+        });
     }
 
     private Note must(int id) {

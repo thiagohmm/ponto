@@ -68,13 +68,13 @@ public final class Files implements AutoCloseable {
     public boolean configured() { return s3 != null; }
 
     public List<NoteFile> list(int noteId) {
-        synchronized (lock) { return rows("SELECT " + COLS + " FROM note_file WHERE note_id=? ORDER BY id", noteId); }
+        return db.transaction(() -> { return rows("SELECT " + COLS + " FROM note_file WHERE note_id=? ORDER BY id", noteId); });
     }
 
     /** Attachment names for many notes in a single query, keyed by note id. */
     public Map<Integer, List<String>> namesByNotes(Collection<Integer> noteIds) {
         if (noteIds.isEmpty()) return Map.of();
-        synchronized (lock) {
+        return db.transaction(() -> {
             String in = String.join(",", noteIds.stream().map(n -> "?").toList());
             try (var q = db.conn().prepareStatement("SELECT note_id, name FROM note_file WHERE note_id IN (" + in + ") ORDER BY id")) {
                 int i = 1;
@@ -88,15 +88,15 @@ public final class Files implements AutoCloseable {
                 }
                 return out;
             } catch (SQLException e) { throw problem(e); }
-        }
+        });
     }
 
     public Map<Integer, String> statesForNote(int noteId) {
-        synchronized (lock) { return states("SELECT id, state FROM note_file WHERE note_id=?", noteId); }
+        return db.transaction(() -> { return states("SELECT id, state FROM note_file WHERE note_id=?", noteId); });
     }
 
     public Map<Integer, String> statesForCard(int cardId) {
-        synchronized (lock) { return states("SELECT id, state FROM kanban_card_file WHERE card_id=?", cardId); }
+        return db.transaction(() -> { return states("SELECT id, state FROM kanban_card_file WHERE card_id=?", cardId); });
     }
 
     private Map<Integer, String> states(String sql, int ownerId) {
@@ -111,7 +111,7 @@ public final class Files implements AutoCloseable {
     }
 
     public String state(int id) {
-        synchronized (lock) {
+        return db.transaction(() -> {
             try (var q = db.conn().prepareStatement("SELECT state FROM note_file WHERE id=?")) {
                 q.setInt(1, id);
                 try (var rs = q.executeQuery()) {
@@ -119,7 +119,7 @@ public final class Files implements AutoCloseable {
                     return rs.getString(1);
                 }
             } catch (SQLException e) { throw problem(e); }
-        }
+        });
     }
 
     public NoteFile add(int noteId, String name, String ctype, byte[] data) {
@@ -143,13 +143,13 @@ public final class Files implements AutoCloseable {
     }
 
     public List<KanbanCardFile> listForCard(int cardId) {
-        synchronized (lock) {
+        return db.transaction(() -> {
             return cardRows("SELECT " + CARD_COLS + " FROM kanban_card_file WHERE card_id=? ORDER BY id", cardId);
-        }
+        });
     }
 
     public String cardState(int id) {
-        synchronized (lock) {
+        return db.transaction(() -> {
             try (var q = db.conn().prepareStatement("SELECT state FROM kanban_card_file WHERE id=?")) {
                 q.setInt(1, id);
                 try (var rs = q.executeQuery()) {
@@ -157,7 +157,7 @@ public final class Files implements AutoCloseable {
                     return rs.getString(1);
                 }
             } catch (SQLException e) { throw problem(e); }
-        }
+        });
     }
 
     public KanbanCardFile addForCard(int cardId, String name, String ctype, byte[] data) {
@@ -181,37 +181,35 @@ public final class Files implements AutoCloseable {
     }
 
     public NoteFile must(int id) {
-        synchronized (lock) {
+        return db.transaction(() -> {
             var rows = rows("SELECT " + COLS + " FROM note_file WHERE id=?", id);
             if (rows.isEmpty()) throw new NotFound("arquivo " + id + " não existe");
             return rows.getFirst();
-        }
+        });
     }
 
     public KanbanCardFile mustCardFile(int id) {
-        synchronized (lock) {
+        return db.transaction(() -> {
             var rows = cardRows("SELECT " + CARD_COLS + " FROM kanban_card_file WHERE id=?", id);
             if (rows.isEmpty()) throw new NotFound("arquivo " + id + " não existe");
             return rows.getFirst();
-        }
+        });
     }
 
     public byte[] download(int id) {
-        NoteFile f;
-        synchronized (lock) {
-            f = must(id);
+        return db.transaction(() -> {
+            NoteFile f = must(id);
             if (!state(id).equals("ready")) throw new StorageFailure("Upload pendente. Tente novamente em instantes.");
-        }
-        return fetch(f.key(), f.size());
+            return fetch(f.key(), f.size());
+        });
     }
 
     public byte[] downloadCardFile(int id) {
-        KanbanCardFile f;
-        synchronized (lock) {
-            f = mustCardFile(id);
+        return db.transaction(() -> {
+            KanbanCardFile f = mustCardFile(id);
             if (!cardState(id).equals("ready")) throw new StorageFailure("Upload pendente. Tente novamente em instantes.");
-        }
-        return fetch(f.key(), f.size());
+            return fetch(f.key(), f.size());
+        });
     }
 
     private byte[] fetch(String key, long size) {
@@ -290,14 +288,14 @@ public final class Files implements AutoCloseable {
     private record Job(String key, String operation, String path, String ctype, int attempts) { }
 
     private Job job(String key) {
-        synchronized (lock) {
+        return db.transaction(() -> {
             try (var q = db.conn().prepareStatement("SELECT key,operation,path,ctype,attempts FROM object_job WHERE key=?")) {
                 q.setString(1, key);
                 try (var rs = q.executeQuery()) {
                     return rs.next() ? new Job(rs.getString(1),rs.getString(2),rs.getString(3),rs.getString(4),rs.getInt(5)) : null;
                 }
             } catch (SQLException e) { throw problem(e); }
-        }
+        });
     }
 
     private void process(String key) { process(key, null); }
@@ -342,11 +340,11 @@ public final class Files implements AutoCloseable {
     public void reconcile() {
         if (s3 == null) return;
         List<String> keys = new ArrayList<>();
-        synchronized (lock) {
+        db.transaction(() -> {
             try (var q = db.conn().createStatement(); var rs = q.executeQuery("SELECT key FROM object_job WHERE attempts<3 ORDER BY key")) {
                 while (rs.next()) keys.add(rs.getString(1));
             } catch (SQLException e) { System.err.println("object queue: " + e.getMessage()); return; }
-        }
+        });
         for (String key : keys) {
             if (Thread.currentThread().isInterrupted()) break;
             try { process(key); } catch (StorageFailure ignored) { /* durable queue retains failures */ }
@@ -354,14 +352,14 @@ public final class Files implements AutoCloseable {
     }
 
     public int pending() {
-        synchronized (lock) {
+        return db.transaction(() -> {
             try (var q = db.conn().createStatement(); var rs = q.executeQuery("SELECT count(*) FROM object_job")) { return rs.next() ? rs.getInt(1) : 0; }
             catch (SQLException e) { throw problem(e); }
-        }
+        });
     }
 
     public void retry() {
-        synchronized (lock) { write("UPDATE object_job SET attempts=0,last_error=''"); }
+        db.transaction(() -> { write("UPDATE object_job SET attempts=0,last_error=''"); });
         kick();
     }
 

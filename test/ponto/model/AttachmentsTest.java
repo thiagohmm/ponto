@@ -41,8 +41,10 @@ class AttachmentsTest {
             assertEquals(1,files.pending());
             assertEquals("failed",files.state(files.list(note).getFirst().id()));
             files.reconcile();files.reconcile();files.reconcile();
+            db.transaction(() -> {
             try(var q=db.conn().createStatement();var rs=q.executeQuery("SELECT attempts FROM object_job")){assertTrue(rs.next());assertEquals(3,rs.getInt(1));}
             catch(Exception e){fail(e);}
+            });
         }
         store.fail=false;
         try(Db db=Db.open(dir,url);Files files=new Files(db,db.lock,store)){

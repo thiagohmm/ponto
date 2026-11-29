@@ -32,10 +32,12 @@ class IntegrityTest {
             assertTrue(db.fresh);
             Service s = new Service(db);
             s.setConfig("Ana", null, "6", false, x -> {});
-            try (var q = db.conn().createStatement()) {
-                q.execute("INSERT INTO ponto(id,dia,tin,tout,just,company_id) VALUES(7,'2026-05-20','08:00','16:00','legado'," + s.companyId() + ")");
-                q.execute("SELECT setval(pg_get_serial_sequence('ponto','id'), 99, true)");
-            }
+            db.transaction(() -> {
+                try (var q = db.conn().createStatement()) {
+                    q.execute("INSERT INTO ponto(id,dia,tin,tout,just,company_id) VALUES(7,'2026-05-20','08:00','16:00','legado'," + s.companyId() + ")");
+                    q.execute("SELECT setval(pg_get_serial_sequence('ponto','id'), 99, true)");
+                } catch (java.sql.SQLException e) { throw new RuntimeException(e); }
+            });
         }
         for (int i = 0; i < 2; i++) try (Db db = Db.open(dir, url)) {
             assertFalse(db.fresh);

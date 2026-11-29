@@ -1,26 +1,40 @@
 package ponto.infra;
 
+import com.zaxxer.hikari.HikariConfig;
+import com.zaxxer.hikari.HikariDataSource;
 import ponto.Problema;
 
 import java.nio.file.Path;
 import java.sql.Connection;
-import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.sql.Statement;
 
 /**
  * PostgreSQL bootstrap: resolves the JDBC URL, applies the session timezone,
- * runs the migrations, holds the single connection and stores the tiny config
- * table (worker name).
+ * runs the migrations, holds the connection pool (HikariCP) and stores the
+ * tiny config table (worker name).
+ *
+ * <p>Connection handling: the pool keeps up to {@link #DEFAULT_POOL_SIZE}
+ * connections (configurable via $PONTO_POOL). Every {@link #transaction} borrows
+ * one connection, sets it up for the session (timezone, statement timeout) and
+ * returns it on commit/rollback — so transactions never share a physical
+ * connection and a broken connection is detected and discarded automatically.
+ * The optional app-level {@link #lock} remains only for in-memory caches and
+ * backups; database work is serialized by transactions, not by a global lock.
  */
 public final class Db implements AutoCloseable {
 
-    private final Connection c;
+    public static final int DEFAULT_POOL_SIZE = 5;
+
+    private final HikariDataSource ds;
     public final Object lock;
     private final Integer scopedCompany;
     public final String url;
     public final Path dataDir;
     public boolean fresh;
+
+    /** Connection bound to the current thread's transaction; shared across root and scoped Db. */
+    private ThreadLocal<Connection> current = new ThreadLocal<>();
 
     private Db(Path dir, String jdbcUrl) throws SQLException {
         dataDir = dir;
@@ -28,16 +42,40 @@ public final class Db implements AutoCloseable {
         lock = new Object();
         scopedCompany = null;
         url = jdbcUrl;
-        c = DriverManager.getConnection(jdbcUrl);
-        // All `crea`/`upd` timestamps are stored as text in America/Sao_Paulo
-        // local time (the old SQLite schema used strftime('now','localtime'));
-        // the session timezone keeps to_char(now(), ...) on the same clock.
-        try (Statement st = c.createStatement()) { st.execute("SET TIME ZONE '" + tz() + "'"); }
-        try (Statement st = c.createStatement()) { st.execute("SET statement_timeout = 60000"); }
+        ds = new HikariDataSource(poolConfig(jdbcUrl));
+        // Smoke-test the pool once at startup.
+        try (var c = ds.getConnection(); var st = c.createStatement()) { st.execute("SELECT 1"); }
         boolean wasEmpty = !hasTable("cfg");
         try { Migrations.apply(this); }
         catch (RuntimeException e) { close(); throw e; }
         fresh = wasEmpty;
+    }
+
+    private HikariConfig poolConfig(String jdbcUrl) {
+        HikariConfig cfg = new HikariConfig();
+        cfg.setJdbcUrl(jdbcUrl);
+        cfg.setPoolName("ponto");
+        cfg.setMaximumPoolSize(poolSize());
+        cfg.setMinimumIdle(1);
+        cfg.setConnectionTimeout(30_000);
+        cfg.setIdleTimeout(60_000);
+        cfg.setMaxLifetime(30 * 60_000);
+        cfg.setKeepaliveTime(30_000);
+        // All `crea`/`upd` timestamps are stored as text in the session timezone
+        // local time; pin it on every pooled connection.
+        cfg.setConnectionInitSql("SET TIME ZONE '" + tz() + "'; SET statement_timeout = 60000");
+        return cfg;
+    }
+
+    private static int poolSize() {
+        String env = System.getenv("PONTO_POOL");
+        if (env != null && !env.isBlank()) {
+            try {
+                int v = Integer.parseInt(env.trim());
+                if (v >= 1 && v <= 50) return v;
+            } catch (NumberFormatException ignored) { }
+        }
+        return DEFAULT_POOL_SIZE;
     }
 
     private void dbDir() { dataDir.toFile().mkdirs(); }
@@ -77,12 +115,13 @@ public final class Db implements AutoCloseable {
     }
 
     private Db(Db source, int companyId) {
-        c = source.c;
+        ds = source.ds;
         url = source.url;
         dataDir = source.dataDir;
         fresh = source.fresh;
         lock = source.lock;
         scopedCompany = companyId;
+        current = source.current;
     }
 
     public Db forCompany(int id) { return new Db(this, id); }
@@ -97,26 +136,46 @@ public final class Db implements AutoCloseable {
         catch (NumberFormatException e) { throw new Problema("empresa: " + v); }
     }
 
-    /** Nested operations join their caller's transaction; all callers share this lock. */
+    /**
+     * Runs {@code work} in a database transaction, one independent transaction
+     * per caller. Nested calls (a store method inside an outer transaction)
+     * join the caller's transaction and are committed/rolled back by it.
+     * The transaction holds a pooled connection — never shared across threads.
+     */
     public <T> T transaction(java.util.function.Supplier<T> work) {
-        synchronized (lock) {
-            boolean owner = false;
-            try {
-                owner = c.getAutoCommit();
-                if (owner) c.setAutoCommit(false);
-                T result = work.get();
-                if (owner) c.commit();
-                return result;
-            } catch (RuntimeException | SQLException | Error e) {
-                if (owner) try { c.rollback(); } catch (SQLException suppressed) { e.addSuppressed(suppressed); }
-                if (e instanceof RuntimeException runtime) throw runtime;
-                if (e instanceof Error error) throw error;
-                throw new Problema("transação: " + clean(e.getMessage()));
-            } finally {
-                if (owner) try { c.setAutoCommit(true); }
-                catch (SQLException e) { throw new Problema("transação: " + clean(e.getMessage())); }
-            }
+        Connection bound = current.get();
+        if (bound != null) return work.get();
+        Connection c;
+        try {
+            c = ds.getConnection();
+        } catch (SQLException e) {
+            throw new Problema("conexão: " + clean(e.getMessage()));
         }
+        current.set(c);
+        boolean owner = true;
+        try {
+            c.setAutoCommit(false);
+            T result = work.get();
+            if (owner) c.commit();
+            return result;
+        } catch (RuntimeException | SQLException | Error e) {
+            if (owner) try { c.rollback(); } catch (SQLException suppressed) { e.addSuppressed(suppressed); }
+            if (e instanceof RuntimeException runtime) throw runtime;
+            if (e instanceof Error error) throw error;
+            throw new Problema("transação: " + clean(e.getMessage()));
+        } finally {
+            owner = false;
+            try { c.setAutoCommit(true); } catch (SQLException ignored) { /* reconnect on next use */ }
+            current.remove();
+            try { c.close(); } catch (SQLException ignored) { /* already gone */ }
+        }
+    }
+
+    /** Overload for void work: {@code db.transaction(() -> { ... })}. */
+    public void transaction(Runnable work) {
+        Connection bound = current.get();
+        if (bound != null) { work.run(); return; }
+        transaction((java.util.function.Supplier<Object>) () -> { work.run(); return null; });
     }
 
     /**
@@ -189,72 +248,94 @@ public final class Db implements AutoCloseable {
     }
 
     public boolean healthy() {
-        synchronized (lock) {
-            try (var q = c.createStatement(); var rs = q.executeQuery("SELECT 1")) { return rs.next(); }
-            catch (SQLException e) { return false; }
-        }
+        try (var c = ds.getConnection(); var q = c.createStatement(); var rs = q.executeQuery("SELECT 1")) {
+            return rs.next();
+        } catch (SQLException e) { return false; }
     }
 
     /** One-off maintenance pass on the database. */
     public void vacuum() { exec("ANALYZE"); }
 
-    public Connection conn() { return c; }
+    /**
+     * The connection for the current transaction. Must be called from inside
+     * {@link #transaction} (directly or from a store method that wraps its
+     * work in one); throws {@link IllegalStateException} otherwise.
+     */
+    public Connection conn() {
+        Connection c = current.get();
+        if (c == null) {
+            throw new IllegalStateException("no transaction connection — call from inside db.transaction()");
+        }
+        return c;
+    }
 
     public String cfg(String k) { return cfg(k, ""); }
 
     public String cfg(String k, String def) {
-        try (var q = c.prepareStatement("SELECT v FROM cfg WHERE k = ?")) {
-            q.setString(1, k);
-            try (var rs = q.executeQuery()) { return rs.next() ? rs.getString(1) : def; }
-        } catch (SQLException e) { throw new Problema("configuração: " + clean(e.getMessage())); }
+        return transaction(() -> {
+            try (var q = conn().prepareStatement("SELECT v FROM cfg WHERE k = ?")) {
+                q.setString(1, k);
+                try (var rs = q.executeQuery()) { return rs.next() ? rs.getString(1) : def; }
+            } catch (SQLException e) { throw new Problema("configuração: " + clean(e.getMessage())); }
+        });
     }
 
     public void setCfg(String k, String v) {
-        try (var q = c.prepareStatement("INSERT INTO cfg(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v")) {
-            q.setString(1, k);
-            q.setString(2, v);
-            q.executeUpdate();
-        } catch (SQLException e) { throw new Problema("configuração: " + clean(e.getMessage())); }
+        transaction(() -> {
+            try (var q = conn().prepareStatement("INSERT INTO cfg(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v")) {
+                q.setString(1, k);
+                q.setString(2, v);
+                q.executeUpdate();
+            } catch (SQLException e) { throw new Problema("configuração: " + clean(e.getMessage())); }
+        });
     }
 
     public void exec(String sql) {
-        try (Statement st = c.createStatement()) { st.execute(sql); }
-        catch (SQLException e) { throw new Problema(clean(e.getMessage())); }
+        transaction(() -> {
+            try (Statement st = conn().createStatement()) { st.execute(sql); }
+            catch (SQLException e) { throw new Problema(clean(e.getMessage())); }
+        });
     }
 
     /** The Postgres server actually in use. */
     public String version() {
-        try (Statement st = c.createStatement()) {
+        try (var c = ds.getConnection(); var st = c.createStatement()) {
             try (var rs = st.executeQuery("SELECT version()")) { return rs.next() ? rs.getString(1) : "?"; }
         } catch (SQLException e) { return "?"; }
     }
 
     public boolean hasTable(String table) {
-        try (var q = c.prepareStatement("SELECT 1 FROM information_schema.tables "
-                + "WHERE table_schema = current_schema() AND table_name = ?")) {
-            q.setString(1, table);
-            try (var rs = q.executeQuery()) { return rs.next(); }
-        } catch (SQLException e) { throw new Problema(clean(e.getMessage())); }
+        return transaction(() -> {
+            try (var q = conn().prepareStatement("SELECT 1 FROM information_schema.tables "
+                    + "WHERE table_schema = current_schema() AND table_name = ?")) {
+                q.setString(1, table);
+                try (var rs = q.executeQuery()) { return rs.next(); }
+            } catch (SQLException e) { throw new Problema(clean(e.getMessage())); }
+        });
     }
 
     boolean hasColumn(String table, String col) {
-        try (var q = c.prepareStatement("SELECT 1 FROM information_schema.columns "
-                + "WHERE table_schema = current_schema() AND table_name = ? AND column_name = ?")) {
-            q.setString(1, table);
-            q.setString(2, col);
-            try (var rs = q.executeQuery()) { return rs.next(); }
-        } catch (SQLException e) { throw new Problema(clean(e.getMessage())); }
+        return transaction(() -> {
+            try (var q = conn().prepareStatement("SELECT 1 FROM information_schema.columns "
+                    + "WHERE table_schema = current_schema() AND table_name = ? AND column_name = ?")) {
+                q.setString(1, table);
+                q.setString(2, col);
+                try (var rs = q.executeQuery()) { return rs.next(); }
+            } catch (SQLException e) { throw new Problema(clean(e.getMessage())); }
+        });
     }
 
     public int migrationVersion() {
-        try (var q = c.createStatement(); var rs = q.executeQuery("SELECT version FROM schema_migrations LIMIT 1")) {
-            return rs.next() ? rs.getInt(1) : 0;
-        } catch (SQLException e) { throw new Problema(clean(e.getMessage())); }
+        return transaction(() -> {
+            try (var q = conn().createStatement(); var rs = q.executeQuery("SELECT version FROM schema_migrations LIMIT 1")) {
+                return rs.next() ? rs.getInt(1) : 0;
+            } catch (SQLException e) { throw new Problema(clean(e.getMessage())); }
+        });
     }
 
     @Override public void close() {
         if (scoped()) return;
-        try { c.close(); } catch (SQLException ignored) { /* already gone */ }
+        ds.close();
     }
 
     private static String nz(String... v) { for (String s : v) if (s != null && !s.isBlank()) return s; return ""; }

@@ -242,11 +242,13 @@ class KanbanTest {
             KanbanCard fresh = s.createKanbanCard("Nova", "", todo);
             s.moveKanbanCard(fresh.id(), doing, 0);
             assertEquals(List.of("Nova"), s.kanbanActivity(today));
+            db.transaction(() -> {
             try (var q = db.conn().prepareStatement("SELECT count(*) FROM kanban_activity");
                  var rs = q.executeQuery()) {
                 assertTrue(rs.next());
                 assertEquals(1, rs.getInt(1), "evento expirado foi podado");
             } catch (java.sql.SQLException e) { throw new RuntimeException(e); }
+            });
         }
     }
 

@@ -32,7 +32,7 @@ public final class Diario {
     public record Digest(String diaIso, String summary, String facts, String model, String crea, String upd) { }
 
     public Map<String, Object> snapshot(LocalDate dia, int dailyMins, boolean falta, boolean normal) {
-        synchronized (lock) {
+        return db.transaction(() -> {
             String iso = Str.iso(dia);
             String nextIso = Str.iso(dia.plusDays(1));
             List<Entry> entries = repo.on(dia);
@@ -85,7 +85,7 @@ public final class Diario {
             Digest dig = load(iso);
             out.put("digest", dig == null ? null : digestMap(dig));
             return out;
-        }
+        });
     }
 
     /** Build Portuguese facts text used as AI input (and stored with the digest). */
@@ -164,7 +164,7 @@ public final class Diario {
     }
 
     public Digest upsert(LocalDate dia, String summary, String facts, String model) {
-        synchronized (lock) {
+        return db.transaction(() -> {
             String iso = Str.iso(dia);
             String sum = summary == null ? "" : summary.trim();
             String fac = facts == null ? "" : facts;
@@ -186,7 +186,7 @@ public final class Diario {
             Digest d = load(iso);
             if (d == null) throw new Problema("diário: não gravou");
             return d;
-        }
+        });
     }
 
     Digest load(String diaIso) {

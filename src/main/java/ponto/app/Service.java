@@ -64,8 +64,8 @@ public final class Service {
     private final VaultApp vault;
     private final HttpClientStore httpClient;
 
-    private String cachedOffRaw;
-    private Set<LocalDate> cachedOffSet = Set.of();
+    private volatile String cachedOffRaw;
+    private volatile Set<LocalDate> cachedOffSet = Set.of();
 
     public Service(Db db) {
         this(db, new CompaniesStore.Cache(), new ReadCache(), new HashMap<>());
@@ -90,22 +90,24 @@ public final class Service {
 
     /** Cached parsed extra days off for the active company (0 SQL + 0 parse on steady state). */
     public Set<LocalDate> extraOffDays() {
-        synchronized (lock) {
-            String raw = companies.active().off();
-            if (raw == null) raw = "";
-            if (raw.equals(cachedOffRaw)) return cachedOffSet;
-            List<LocalDate> parsed = offDates(raw);
-            cachedOffSet = parsed.isEmpty() ? Set.of() : Set.copyOf(parsed);
-            cachedOffRaw = raw;
-            return cachedOffSet;
-        }
+        String raw = companies.active().off();
+        if (raw == null) raw = "";
+        Set<LocalDate> hit = cachedOffSet;
+        if (raw.equals(cachedOffRaw) && hit != null) return hit;
+        List<LocalDate> parsed = offDates(raw);
+        Set<LocalDate> copy = parsed.isEmpty() ? Set.of() : Set.copyOf(parsed);
+        cachedOffRaw = raw;
+        cachedOffSet = copy;
+        return copy;
     }
 
     /** Scoped view for one company; cached per companyId and shares Files/Cache. */
     public Service forCompany(int id) {
+        companies.byId(id); // throws NotFound for a stale client id; throws before the lock
+        Service hit = scopedServices.get(id);
+        if (hit != null) return hit;
         synchronized (lock) {
-            companies.byId(id);
-            Service hit = scopedServices.get(id);
+            hit = scopedServices.get(id);
             if (hit != null) return hit;
             Service scoped = new Service(db.forCompany(id), companies.store().cache(), cache, scopedServices);
             scoped.files.adopt(this.files);
@@ -117,7 +119,7 @@ public final class Service {
     public <T> T transaction(java.util.function.Supplier<T> work) { return db.transaction(work); }
     public boolean healthy() { return db.healthy(); }
     public LocalDate today() { return Time.today(); }
-    public int companyId() { synchronized (lock) { return db.company(); } }
+    public int companyId() { return db.company(); }
     public java.nio.file.Path dataDir() { return db.dataDir; }
     public Holidays calendar() { return calendar; }
 
@@ -386,10 +388,8 @@ public final class Service {
         return c;
     }
     public void deleteCompany(int id) {
-        synchronized (lock) {
-            companies.delete(id);
-            scopedServices.remove(id);
-        }
+        companies.delete(id);
+        synchronized (lock) { scopedServices.remove(id); }
         cache.invalidateAll();
     }
 
@@ -406,17 +406,15 @@ public final class Service {
     public int countDay(String pattern) { return timesheet.countDay(pattern); }
     public String dbPath() { return timesheet.dbPath(); }
     public String rawOff() { return timesheet.rawOff(); }
-    public String rawWho() { synchronized (lock) { return db.cfg("who", ""); } }
-    public boolean asked() { synchronized (lock) { return db.cfg("asked").equals("1"); } }
-    public void markAsked() { synchronized (lock) { db.setCfg("asked", "1"); } }
+    public String rawWho() { return db.cfg("who", ""); }
+    public boolean asked() { return db.cfg("asked").equals("1"); }
+    public void markAsked() { db.setCfg("asked", "1"); }
 
     public String who() {
-        synchronized (lock) {
-            String saved = db.cfg("who", "");
-            if (!saved.isEmpty()) return saved;
-            String env = System.getenv("PONTO_USER");
-            return env == null ? "" : env;
-        }
+        String saved = db.cfg("who", "");
+        if (!saved.isEmpty()) return saved;
+        String env = System.getenv("PONTO_USER");
+        return env == null ? "" : env;
     }
 
     public Warn inspect(Entry e, int skip) { return timesheet.inspect(e, skip); }
@@ -499,32 +497,27 @@ public final class Service {
 
     public Map<String, Object> diario(LocalDate dia) {
         String key = "diario:" + Str.iso(dia) + ":" + Time.today();
-        return cache.get(companyId(), ReadCache.Domain.DIARIO, key, () -> {
-            synchronized (lock) { return diario.snapshot(dia); }
-        });
+        return cache.get(companyId(), ReadCache.Domain.DIARIO, key, () -> diario.snapshot(dia));
     }
 
     public DigestView gerarResumoDiario(LocalDate dia, Assist assist) {
-        DigestView out;
-        synchronized (lock) { out = diario.gerarResumo(dia, assist); }
+        DigestView out = diario.gerarResumo(dia, assist);
         cache.invalidate(companyId(), ReadCache.Domain.DIARIO);
         return out;
     }
 
     public ConfigView config() {
         boolean storageReady = storageUp();
-        synchronized (lock) {
-            Company c = companies.active();
-            Repo.Stats st = timesheet.stats();
-            return new ConfigView(
-                    who(), c.name(), c.id(), c.off(), c.daily(), dailyMinutes(),
-                    maskDbUrl(db.url), st.count(),
-                    Str.d(st.min()), Str.d(st.max()),
-                    System.getProperty("java.version"), db.version(),
-                    storageReady, files.pending(),
-                    Files.maxUpload() / (1024 * 1024),
-                    calendar.next(4));
-        }
+        Company c = companies.active();
+        Repo.Stats st = timesheet.stats();
+        return new ConfigView(
+                who(), c.name(), c.id(), c.off(), c.daily(), dailyMinutes(),
+                maskDbUrl(db.url), st.count(),
+                Str.d(st.min()), Str.d(st.max()),
+                System.getProperty("java.version"), db.version(),
+                storageReady, files.pending(),
+                Files.maxUpload() / (1024 * 1024),
+                calendar.next(4));
     }
 
     public ConfigView setConfig(String who, String off, boolean vacuum) {
@@ -536,29 +529,25 @@ public final class Service {
     }
 
     public ConfigView setConfig(String who, String off, String daily, boolean vacuum, Consumer<String> bad) {
-        synchronized (lock) {
-            db.transaction(() -> {
-                if (who != null) db.setCfg("who", who.equals("-") ? "" : who);
-                Company cur = companies.active();
-                String nextOff = off == null ? null : (off.equals("-") ? "" : off);
-                if (nextOff != null || daily != null) companies.update(cur.id(), cur.name(), nextOff, daily);
-                if (nextOff != null) offDates(nextOff, bad);
-                db.setCfg("asked", "1");
-                return null;
-            });
-            if (vacuum) db.vacuum();
-        }
+        db.transaction(() -> {
+            if (who != null) db.setCfg("who", who.equals("-") ? "" : who);
+            Company cur = companies.active();
+            String nextOff = off == null ? null : (off.equals("-") ? "" : off);
+            if (nextOff != null || daily != null) companies.update(cur.id(), cur.name(), nextOff, daily);
+            if (nextOff != null) offDates(nextOff, bad);
+            db.setCfg("asked", "1");
+            return null;
+        });
+        if (vacuum) db.vacuum();
         cache.invalidateDomain(ReadCache.Domain.COMPANY, ReadCache.Domain.TIMESHEET, ReadCache.Domain.DIARIO);
         return config();
     }
 
     public Company activate(int id) {
-        synchronized (lock) {
-            companies.activate(id);
-            Company active = companies.active();
-            cache.invalidateDomain(ReadCache.Domain.COMPANY);
-            return active;
-        }
+        companies.activate(id);
+        Company active = companies.active();
+        cache.invalidateDomain(ReadCache.Domain.COMPANY);
+        return active;
     }
 
     public static String dailyLabel(int mins) {

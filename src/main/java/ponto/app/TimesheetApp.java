@@ -64,25 +64,25 @@ public final class TimesheetApp {
 
     public void registerOff() { registerOff(s -> { }); }
     public void registerOff(Consumer<String> bad) {
-        synchronized (lock) { Service.offDates(company.get().off(), bad); }
+        db.transaction(() -> { Service.offDates(company.get().off(), bad); });
     }
 
-    public Repo.Stats stats() { synchronized (lock) { return repo.stats(); } }
-    public int count() { synchronized (lock) { return repo.count(); } }
-    public LocalDate min() { synchronized (lock) { return repo.min(); } }
-    public LocalDate max() { synchronized (lock) { return repo.max(); } }
-    public int countOn(LocalDate d) { synchronized (lock) { return repo.countOn(d); } }
-    public List<Entry> recent(int n, int skip) { synchronized (lock) { return repo.recent(n, skip); } }
-    public List<Entry> search(String q) { synchronized (lock) { return repo.search(q); } }
+    public Repo.Stats stats() { return db.transaction(() -> { return repo.stats(); }); }
+    public int count() { return db.transaction(() -> { return repo.count(); }); }
+    public LocalDate min() { return db.transaction(() -> { return repo.min(); }); }
+    public LocalDate max() { return db.transaction(() -> { return repo.max(); }); }
+    public int countOn(LocalDate d) { return db.transaction(() -> { return repo.countOn(d); }); }
+    public List<Entry> recent(int n, int skip) { return db.transaction(() -> { return repo.recent(n, skip); }); }
+    public List<Entry> search(String q) { return db.transaction(() -> { return repo.search(q); }); }
     public List<Entry> byDay(String pattern, int n, int skip) {
-        synchronized (lock) { return repo.byDay(pattern, n, skip); }
+        return db.transaction(() -> { return repo.byDay(pattern, n, skip); });
     }
-    public int countDay(String pattern) { synchronized (lock) { return repo.countDay(pattern); } }
-    public String dbPath() { synchronized (lock) { return Service.maskDbUrl(db.url); } }
-    public String rawOff() { synchronized (lock) { return company.get().off(); } }
+    public int countDay(String pattern) { return db.transaction(() -> { return repo.countDay(pattern); }); }
+    public String dbPath() { return db.transaction(() -> { return Service.maskDbUrl(db.url); }); }
+    public String rawOff() { return db.transaction(() -> { return company.get().off(); }); }
 
     public Service.Warn inspect(Entry e, int skip) {
-        synchronized (lock) { return inspectLocked(e, skip); }
+        return db.transaction(() -> { return inspectLocked(e, skip); });
     }
 
     private Service.Warn inspectLocked(Entry e, int skip) {
@@ -116,7 +116,7 @@ public final class TimesheetApp {
 
     public Entry create(LocalDate dia, LocalTime tin, LocalTime tout, String just,
                  boolean closeOpen, boolean confirmMidnight, boolean confirmOverlap) {
-        synchronized (lock) {
+        return db.transaction(() -> {
             if (tin == null && tout == null && (just == null || just.isBlank()))
                 throw new Bad("nada digitado");
             List<Entry> same = repo.on(dia);
@@ -133,12 +133,12 @@ public final class TimesheetApp {
             assertOk(fresh, 0, confirmMidnight, confirmOverlap);
             int id = repo.insert(dia, fresh.tin(), fresh.tout(), j);
             return repo.byId(id);
-        }
+        });
     }
 
     public Entry update(int id, LocalDate dia, LocalTime tin, LocalTime tout, String just,
                  boolean confirmMidnight, boolean confirmOverlap) {
-        synchronized (lock) {
+        return db.transaction(() -> {
             Entry e = repo.byId(id);
             String j = just == null ? "" : just;
             Entry now = new Entry(e.id(), dia, tin, tout, j, e.crea());
@@ -148,17 +148,17 @@ public final class TimesheetApp {
             if (tin == null && tout == null) repo.clearTimes(now);
             else repo.update(now);
             return repo.byId(id);
-        }
+        });
     }
 
-    public void delete(int id) { synchronized (lock) { repo.delete(id); } }
-    public int deleteDay(LocalDate d) { synchronized (lock) { return repo.deleteDay(d); } }
+    public void delete(int id) { db.transaction(() -> { repo.delete(id); }); }
+    public int deleteDay(LocalDate d) { return db.transaction(() -> { return repo.deleteDay(d); }); }
 
-    public Entry byId(int id) { synchronized (lock) { return repo.byId(id); } }
-    public List<Entry> on(LocalDate d) { synchronized (lock) { return repo.on(d); } }
+    public Entry byId(int id) { return db.transaction(() -> { return repo.byId(id); }); }
+    public List<Entry> on(LocalDate d) { return db.transaction(() -> { return repo.on(d); }); }
 
     public HomeView home() {
-        synchronized (lock) {
+        return db.transaction(() -> {
             LocalDate today = Time.today();
             LocalDate from = today.withDayOfMonth(1);
             List<Entry> monthRows = repo.between(from, today);
@@ -184,40 +184,40 @@ public final class TimesheetApp {
                     st.min() == null ? "" : Str.iso(st.min()),
                     st.max() == null ? "" : Str.iso(st.max()),
                     Str.d(st.min()), Str.d(st.max()));
-        }
+        });
     }
 
     public List<Entry> list(String q, String filter, int n, int skip) {
-        synchronized (lock) {
+        return db.transaction(() -> {
             if (q != null && !q.isBlank()) return rows(q, filter);
             if (filter != null && !filter.isBlank()) {
                 Parse.Like f = Parse.like(filter);
                 return repo.byDay(f.pattern(), n, skip);
             }
             return repo.recent(n, skip);
-        }
+        });
     }
 
     public int count(String q, String filter) {
-        synchronized (lock) {
+        return db.transaction(() -> {
             if (q != null && !q.isBlank()) return rows(q, filter).size();
             if (filter != null && !filter.isBlank()) return repo.countDay(Parse.like(filter).pattern());
             return repo.count();
-        }
+        });
     }
 
     public Service.Totals listTotals(String q, String filter) {
-        synchronized (lock) {
+        return db.transaction(() -> {
             return computeTotals(rows(q, filter));
-        }
+        });
     }
 
     public List<Entry> listBetween(LocalDate from, LocalDate to, int n, int skip) {
-        synchronized (lock) { return repo.between(from, to, n, skip); }
+        return db.transaction(() -> { return repo.between(from, to, n, skip); });
     }
 
     public Service.FilteredRange filteredRange(LocalDate from, LocalDate to, String query, int n, int skip) {
-        synchronized (lock) {
+        return db.transaction(() -> {
             var matches = repo.search(query).stream()
                 .filter(e -> !e.dia().isBefore(from) && !e.dia().isAfter(to)).toList();
             Service.Totals tot = computeTotals(matches);
@@ -234,12 +234,12 @@ public final class TimesheetApp {
                         nm.contains(day.getKey()), !calendar.off(day.getKey(), extraOff).isEmpty(), true);
             }
             return new Service.FilteredRange(slice(matches, n, skip), tot, matches.size(), overtime);
-        }
+        });
     }
 
     /** Single-pass range query for GET /api/entries?from=...&to=... (2 SQL queries total). */
     public EntriesPage entriesRange(LocalDate from, LocalDate to, String query, int n, int skip) {
-        synchronized (lock) {
+        return db.transaction(() -> {
             Repo.DayFlags flags = repo.allFlags();
             Set<LocalDate> fl = new HashSet<>(flags.faltas());
             Set<LocalDate> nm = new HashSet<>(flags.normais());
@@ -262,12 +262,12 @@ public final class TimesheetApp {
             Service.Totals tot = computeTotals(all);
             long overtime = computeSaldoBetween(from, to, today, daily, dayMins(all), fl, nm, extraOff);
             return new EntriesPage(slice(all, n, skip), tot, all.size(), overtime, flags.faltas(), flags.normais());
-        }
+        });
     }
 
     /** Single-pass filtered/unfiltered list for GET /api/entries (2 SQL queries total). */
     public EntriesPage entriesList(String q, String filter, int n, int skip) {
-        synchronized (lock) {
+        return db.transaction(() -> {
             Repo.DayFlags flags = repo.allFlags();
             Set<LocalDate> fl = new HashSet<>(flags.faltas());
             Set<LocalDate> nm = new HashSet<>(flags.normais());
@@ -279,23 +279,23 @@ public final class TimesheetApp {
             long ot = computeOvertime(q, filter, all, today, daily, fl, nm, extraOff);
             List<Entry> page = (q != null && !q.isBlank()) ? all : slice(all, n, skip);
             return new EntriesPage(page, tot, all.size(), ot, flags.faltas(), flags.normais());
-        }
+        });
     }
 
     public int countBetween(LocalDate from, LocalDate to) {
-        synchronized (lock) { return repo.countBetween(from, to); }
+        return db.transaction(() -> { return repo.countBetween(from, to); });
     }
 
     public Service.Totals totalsBetween(LocalDate from, LocalDate to) {
-        synchronized (lock) { return computeTotals(repo.between(from, to)); }
+        return db.transaction(() -> { return computeTotals(repo.between(from, to)); });
     }
 
     public long overtimeBetween(LocalDate from, LocalDate to) {
-        synchronized (lock) { return saldoBetween(from, to); }
+        return db.transaction(() -> { return saldoBetween(from, to); });
     }
 
     public int dailyMinutes() {
-        synchronized (lock) { return dailyMinutes(company.get()); }
+        return db.transaction(() -> { return dailyMinutes(company.get()); });
     }
 
     private static int dailyMinutes(Company c) {
@@ -304,11 +304,11 @@ public final class TimesheetApp {
     }
 
     public long overtime(String q, String filter) {
-        synchronized (lock) {
+        return db.transaction(() -> {
             Repo.DayFlags flags = repo.allFlags();
             return computeOvertime(q, filter, rows(q, filter), Time.today(), dailyMinutes(),
                     new HashSet<>(flags.faltas()), new HashSet<>(flags.normais()), calendar.extraDays());
-        }
+        });
     }
 
     private long computeOvertime(String q, String filter, List<Entry> rows, LocalDate today, long daily,
@@ -385,20 +385,20 @@ public final class TimesheetApp {
     }
 
     public long monthSaldo(YearMonth ym) {
-        synchronized (lock) { return saldoBetween(ym.atDay(1), ym.atEndOfMonth()); }
+        return db.transaction(() -> { return saldoBetween(ym.atDay(1), ym.atEndOfMonth()); });
     }
 
     public Service.Bank bank() { return bank(Time.month()); }
 
     public Service.Bank bank(YearMonth ym) {
-        synchronized (lock) {
+        return db.transaction(() -> {
             LocalDate today = Time.today();
             LocalDate from = ym.atDay(1), end = ym.atEndOfMonth().isAfter(today) ? today : ym.atEndOfMonth();
             Map<LocalDate, Long> mins = from.isAfter(end) ? Map.of() : dayMins(repo.between(from, end));
             Repo.DayFlags flags = repo.allFlags();
             return computeBank(ym, today, dailyMinutes(), mins,
                     new HashSet<>(flags.faltas()), new HashSet<>(flags.normais()), calendar.extraDays());
-        }
+        });
     }
 
     private Service.Bank computeBank(YearMonth ym, LocalDate today, int daily, Map<LocalDate, Long> mins,
@@ -425,7 +425,7 @@ public final class TimesheetApp {
     }
 
     public List<Service.BankDay> bankDays(YearMonth ym) {
-        synchronized (lock) {
+        return db.transaction(() -> {
             LocalDate today = Time.today();
             LocalDate from = ym.atDay(1), to = ym.atEndOfMonth();
             if (from.isAfter(today)) return List.of();
@@ -433,7 +433,7 @@ public final class TimesheetApp {
             Repo.DayFlags flags = repo.allFlags();
             return computeBankDays(ym, today, mins,
                     new HashSet<>(flags.faltas()), new HashSet<>(flags.normais()), calendar.extraDays());
-        }
+        });
     }
 
     private List<Service.BankDay> computeBankDays(YearMonth ym, LocalDate today, Map<LocalDate, Long> mins,
@@ -456,7 +456,7 @@ public final class TimesheetApp {
     }
 
     public List<Service.MonthSaldo> history(YearMonth ym, int n) {
-        synchronized (lock) {
+        return db.transaction(() -> {
             LocalDate today = Time.today();
             LocalDate start = ym.minusMonths(Math.max(0, n - 1)).atDay(1);
             LocalDate end = ym.atEndOfMonth().isAfter(today) ? today : ym.atEndOfMonth();
@@ -464,7 +464,7 @@ public final class TimesheetApp {
             Repo.DayFlags flags = repo.allFlags();
             return computeHistory(ym, n, today, dailyMinutes(), mins,
                     new HashSet<>(flags.faltas()), new HashSet<>(flags.normais()), calendar.extraDays());
-        }
+        });
     }
 
     private List<Service.MonthSaldo> computeHistory(YearMonth ym, int n, LocalDate today, int daily,
@@ -480,7 +480,7 @@ public final class TimesheetApp {
 
     /** Complete bank + month days + 12-month history in just 2 SQL queries (down from ~450+). */
     public BankSnapshot bankSnapshot(YearMonth ym, int historyMonths) {
-        synchronized (lock) {
+        return db.transaction(() -> {
             LocalDate today = Time.today();
             LocalDate start = ym.minusMonths(Math.max(0, historyMonths - 1)).atDay(1);
             LocalDate to = ym.atEndOfMonth();
@@ -494,41 +494,41 @@ public final class TimesheetApp {
             List<Service.BankDay> days = computeBankDays(ym, today, mins, fl, nm, extraOff);
             List<Service.MonthSaldo> months = computeHistory(ym, historyMonths, today, daily, mins, fl, nm, extraOff);
             return new BankSnapshot(b, days, months);
-        }
+        });
     }
 
-    public boolean falta(LocalDate d) { synchronized (lock) { return repo.flagOn(d, "falta"); } }
+    public boolean falta(LocalDate d) { return db.transaction(() -> { return repo.flagOn(d, "falta"); }); }
     public void falta(LocalDate d, boolean on) {
-        synchronized (lock) {
+        db.transaction(() -> {
             if (on) repo.flagSet(d, "falta");
             else repo.flagClear(d, "falta");
-        }
+        });
     }
-    public List<LocalDate> faltas() { synchronized (lock) { return repo.flags("falta", "%"); } }
-    public boolean normal(LocalDate d) { synchronized (lock) { return repo.flagOn(d, "normal"); } }
+    public List<LocalDate> faltas() { return db.transaction(() -> { return repo.flags("falta", "%"); }); }
+    public boolean normal(LocalDate d) { return db.transaction(() -> { return repo.flagOn(d, "normal"); }); }
     public void normal(LocalDate d, boolean on) {
-        synchronized (lock) {
+        db.transaction(() -> {
             if (on) repo.flagSet(d, "normal");
             else repo.flagClear(d, "normal");
-        }
+        });
     }
-    public List<LocalDate> normais() { synchronized (lock) { return repo.flags("normal", "%"); } }
+    public List<LocalDate> normais() { return db.transaction(() -> { return repo.flags("normal", "%"); }); }
 
     public String normalWarn(LocalDate d) {
-        synchronized (lock) {
+        return db.transaction(() -> {
             if (repo.flagOn(d, "falta")) return "o dia também tem falta — a falta ganha";
             if (calendar.off(d).isEmpty()) return "o dia não é dia off (sem efeito)";
             return "batidas pagam a jornada (não somam banco)";
-        }
+        });
     }
 
     public String faltaWarn(LocalDate d) {
-        synchronized (lock) {
+        return db.transaction(() -> {
             String off = calendar.off(d);
             if (!off.isEmpty()) return "dia off (" + off + ")   ·   a falta deduz a jornada";
             for (Entry e : repo.on(d)) if (e.closed()) return "o dia já tem batidas (a falta não muda o saldo)";
             return "";
-        }
+        });
     }
 
     private List<Entry> rows(String q, String filter) {
@@ -543,19 +543,19 @@ public final class TimesheetApp {
     }
 
     public String holiday(LocalDate d) {
-        synchronized (lock) { return calendar.off(d); }
+        return db.transaction(() -> { return calendar.off(d); });
     }
 
     public Report report(LocalDate from, LocalDate to) {
-        synchronized (lock) {
+        return db.transaction(() -> {
             LocalDate today = Time.today();
             String plano = (!from.isAfter(today) && !to.isBefore(today)) ? bank().planLabel() : "";
             return reports.create(from, to, saldoBetween(from, to), plano);
-        }
+        });
     }
 
     public Map<String, Object> dayInfo(LocalDate dia) {
-        synchronized (lock) {
+        return db.transaction(() -> {
             List<Entry> rows = repo.on(dia);
             long mins = 0;
             for (Entry e : rows) if (e.min() > 0) mins += e.min();
@@ -572,6 +572,6 @@ public final class TimesheetApp {
             m.put("dailyMins", dailyMinutes());
             m.put("entries", rows);
             return m;
-        }
+        });
     }
 }

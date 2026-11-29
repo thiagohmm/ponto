@@ -94,77 +94,126 @@ public final class Repo {
 
     /** The newest rows, skipping the first `skip` (offset paging; see App.list). */
     public List<Entry> recent(int n, int skip) {
+    return db.transaction(() -> {
+
         return rows("SELECT " + COLS + " FROM ponto WHERE company_id = ?" + ORDER
                     + " LIMIT ? OFFSET ?", cid(), n, Math.max(0, skip));
-    }
+});
+}
+
 
     public List<Entry> between(LocalDate a, LocalDate b) {
+    return db.transaction(() -> {
+
         return rows("SELECT " + COLS + " FROM ponto WHERE company_id = ? AND dia BETWEEN ? AND ?"
                     + ORDER, cid(), a, b);
-    }
+});
+}
+
 
     /** Paged window of a date range, newest first (the web list over a month span). */
     public List<Entry> between(LocalDate a, LocalDate b, int n, int skip) {
+    return db.transaction(() -> {
+
         return rows("SELECT " + COLS + " FROM ponto WHERE company_id = ? AND dia BETWEEN ? AND ?"
                     + ORDER + " LIMIT ? OFFSET ?", cid(), a, b, n, Math.max(0, skip));
-    }
+});
+}
+
 
     /** How many rows inside the date range (the `de M` of the web footer). */
     public int countBetween(LocalDate a, LocalDate b) {
+    return db.transaction(() -> {
+
         try (var q = prep("SELECT count(*) FROM ponto WHERE company_id = ? AND dia BETWEEN ? AND ?")) {
             bind(q, new Object[]{cid(), a, b});
             try (var rs = q.executeQuery()) { return rs.next() ? rs.getInt(1) : 0; }
         } catch (SQLException e) { throw new Problema(clean(e)); }
-    }
+});
+}
 
-    public List<Entry> on(LocalDate d) { return between(d, d); }
+
+    public List<Entry> on(LocalDate d) {
+    return db.transaction(() -> {
+ return between(d, d);
+});
+}
+
 
     /** Ids in range, most recent first (used by the list/summary tables). */
     public List<Entry> all() {
+    return db.transaction(() -> {
+
         return rows("SELECT " + COLS + " FROM ponto WHERE company_id = ?" + ORDER, cid());
-    }
+});
+}
+
 
     /**
      * Rows whose ISO day matches `like` (`2026-10-08` · `%2026%` · `2026-10%`),
      * newest first, offset paging so `older` walks to the last one.
      */
     public List<Entry> byDay(String like, int n, int skip) {
+    return db.transaction(() -> {
+
         return rows("SELECT " + COLS + " FROM ponto WHERE company_id = ? AND dia LIKE ?" + ORDER
                     + " LIMIT ? OFFSET ?", cid(), like, n, Math.max(0, skip));
-    }
+});
+}
+
 
     /** Every row whose ISO day matches `like`, newest first. */
     public List<Entry> byDay(String like) {
+    return db.transaction(() -> {
+
         return rows("SELECT " + COLS + " FROM ponto WHERE company_id = ? AND dia LIKE ?" + ORDER, cid(), like);
-    }
+});
+}
+
 
     /** How many rows match that day pattern (the `of M` in the footer). */
     public int countDay(String like) {
+    return db.transaction(() -> {
+
         try (var q = prep("SELECT count(*) FROM ponto WHERE company_id = ? AND dia LIKE ?")) {
             bind(q, new Object[]{cid(), like});
             try (var rs = q.executeQuery()) { return rs.next() ? rs.getInt(1) : 0; }
         } catch (SQLException e) { throw new Problema(clean(e)); }
-    }
+});
+}
+
 
     public List<Entry> search(String q) {
+    return db.transaction(() -> {
+
         String like = "%" + q.trim().replace('%', ' ').replace('_', ' ') + "%";
         return rows("SELECT " + COLS + " FROM ponto WHERE company_id = ? AND just ILIKE ?"
                     + ORDER, cid(), like);
-    }
+});
+}
+
 
     public Entry byId(int id) {
+    return db.transaction(() -> {
+
         List<Entry> r = rows("SELECT " + COLS + " FROM ponto WHERE id = ? AND company_id = ?", id, cid());
         if (r.isEmpty()) throw new ponto.NotFound("registro " + id + " não existe");
         return r.getFirst();
-    }
+});
+}
+
 
     /** Lines whose day has an in without an out (or vice versa). */
     /** Unclosed lines of any day, oldest first (the banner counts these). */
     public List<Entry> openAll() {
+    return db.transaction(() -> {
+
         return rows("SELECT " + COLS + " FROM ponto"
                   + " WHERE company_id = ? AND (tin IS NULL OR tout IS NULL)"
                   + " ORDER BY dia ASC, coalesce(tin,'99:99') ASC, id ASC", cid());
-    }
+});
+}
+
 
     List<Entry> open(LocalDate d) {
         return rows("SELECT " + COLS + " FROM ponto WHERE company_id = ? AND dia = ?"
@@ -175,15 +224,22 @@ public final class Repo {
     public record Stats(int count, LocalDate min, LocalDate max) { }
     public record DayFlags(List<LocalDate> faltas, List<LocalDate> normais) { }
 
+
     public int count() {
+    return db.transaction(() -> {
+
         try (var q = prep("SELECT count(*) FROM ponto WHERE company_id = ?")) {
             bind(q, new Object[]{cid()});
             try (var rs = q.executeQuery()) { return rs.next() ? rs.getInt(1) : 0; }
         } catch (SQLException e) { throw new Problema(clean(e)); }
-    }
+});
+}
+
 
     /** Count, first and last recorded day in one query. */
     public Stats stats() {
+    return db.transaction(() -> {
+
         try (var q = prep("SELECT count(*), min(dia), max(dia) FROM ponto WHERE company_id = ?")) {
             bind(q, new Object[]{cid()});
             try (var rs = q.executeQuery()) {
@@ -194,10 +250,14 @@ public final class Repo {
                 return new Stats(c, lo == null ? null : LocalDate.parse(lo), hi == null ? null : LocalDate.parse(hi));
             }
         } catch (SQLException e) { throw new Problema(clean(e)); }
-    }
+});
+}
+
 
     /** First/last recorded day (defaults for the export period). */
     public LocalDate min() {
+    return db.transaction(() -> {
+
         try (var q = prep("SELECT min(dia) FROM ponto WHERE company_id = ?")) {
             bind(q, new Object[]{cid()});
             try (var rs = q.executeQuery()) {
@@ -206,9 +266,13 @@ public final class Repo {
                 return v == null ? null : LocalDate.parse(v);
             }
         } catch (SQLException e) { throw new Problema(clean(e)); }
-    }
+});
+}
+
 
     public LocalDate max() {
+    return db.transaction(() -> {
+
         try (var q = prep("SELECT max(dia) FROM ponto WHERE company_id = ?")) {
             bind(q, new Object[]{cid()});
             try (var rs = q.executeQuery()) {
@@ -217,63 +281,104 @@ public final class Repo {
                 return v == null ? null : LocalDate.parse(v);
             }
         } catch (SQLException e) { throw new Problema(clean(e)); }
-    }
+});
+}
+
 
     // ---- writes ----------------------------------------------------------
 
     public int insert(LocalDate dia, LocalTime tin, LocalTime tout, String just) {
+    return db.transaction(() -> {
+
         return insertId("INSERT INTO ponto(dia,tin,tout,just,company_id) VALUES(?,?,?,?,?)",
                         dia, tin, tout, just, cid());
-    }
+});
+}
+
 
     /** Patch one field of one record: the UI always sends the whole row. */
     public void update(Entry e) {
+    db.transaction(() -> {
+
         int n = write("UPDATE ponto SET dia=?, tin=?, tout=?, just=? WHERE id=? AND company_id=?",
                       e.dia(), e.tin(), e.tout(), e.just(), e.id(), cid());
         if (n == 0) throw new Problema("registro " + e.id() + " não existe");
-    }
+});
+}
+
 
     /** Clear just the in/out pair (keeps the day + justification). */
     public void clearTimes(Entry e) {
+    db.transaction(() -> {
+
         int n = write("UPDATE ponto SET tin=NULL, tout=NULL WHERE id=? AND company_id=?", e.id(), cid());
         if (n == 0) throw new Problema("registro " + e.id() + " não existe");
-    }
+});
+}
+
 
     public void delete(int id) {
+    db.transaction(() -> {
+
         int n = write("DELETE FROM ponto WHERE id=? AND company_id=?", id, cid());
         if (n == 0) throw new ponto.NotFound("registro " + id + " não existe");
-    }
+});
+}
+
 
     /** Delete every record of a day (used by the day editor). */
     public int deleteDay(LocalDate d) {
+    return db.transaction(() -> {
+
         return write("DELETE FROM ponto WHERE company_id = ? AND dia = ?", cid(), d);
-    }
+});
+}
+
 
     /** Snap a new timesheet for a brand new day: copies nothing, just inserts. */
-    public int countOn(LocalDate d) { return on(d).size(); }
+    public int countOn(LocalDate d) {
+    return db.transaction(() -> {
+ return on(d).size();
+});
+}
+
 
     // ---- day flags (`dia_flag`: the whole day, never one line) --------------
 
     public boolean flagOn(LocalDate d, String flag) {
+    return db.transaction(() -> {
+
         try (var q = prep("SELECT 1 FROM dia_flag WHERE company_id = ? AND dia = ? AND flag = ?")) {
             bind(q, new Object[]{cid(), Str.iso(d), flag});
             try (var rs = q.executeQuery()) { return rs.next(); }
         } catch (SQLException e) { throw new Problema(clean(e)); }
-    }
+});
+}
+
 
     public void flagSet(LocalDate d, String flag) {
+    db.transaction(() -> {
+
         write("INSERT INTO dia_flag(company_id, dia, flag) VALUES(?, ?, ?)"
               + " ON CONFLICT(company_id, dia) DO UPDATE SET flag = excluded.flag",
               cid(), Str.iso(d), flag);
-    }
+});
+}
+
 
     public void flagClear(LocalDate d, String flag) {
+    db.transaction(() -> {
+
         write("DELETE FROM dia_flag WHERE company_id = ? AND dia = ? AND flag = ?",
               cid(), Str.iso(d), flag);
-    }
+});
+}
+
 
     /** Flagged days, oldest first; `like` runs against the ISO day (`%` = all). */
     public List<LocalDate> flags(String flag, String like) {
+    return db.transaction(() -> {
+
         try (var q = prep("SELECT dia FROM dia_flag WHERE company_id = ? AND flag = ? AND dia LIKE ? ORDER BY dia")) {
             bind(q, new Object[]{cid(), flag, like});
             try (var rs = q.executeQuery()) {
@@ -282,10 +387,14 @@ public final class Repo {
                 return out;
             }
         } catch (SQLException e) { throw new Problema(clean(e)); }
-    }
+});
+}
+
 
     /** Both `falta` and `normal` days in a single query, oldest first. */
     public DayFlags allFlags() {
+    return db.transaction(() -> {
+
         try (var q = prep("SELECT dia, flag FROM dia_flag WHERE company_id = ? ORDER BY dia")) {
             bind(q, new Object[]{cid()});
             try (var rs = q.executeQuery()) {
@@ -299,5 +408,7 @@ public final class Repo {
                 return new DayFlags(List.copyOf(faltas), List.copyOf(normais));
             }
         } catch (SQLException e) { throw new Problema(clean(e)); }
-    }
+});
+}
+
 }
