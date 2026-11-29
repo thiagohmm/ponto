@@ -85,6 +85,18 @@ public final class RemoteSync {
         m.put("companyId", n.companyId());
         m.put("enabled", n.enabled());
         Files.writeString(configFile, json.writerWithDefaultPrettyPrinter().writeValueAsString(m));
+        // The file holds the server password — owner-only on POSIX.
+        try {
+            Files.setPosixFilePermissions(configFile,
+                    java.util.Set.of(java.nio.file.attribute.PosixFilePermission.OWNER_READ,
+                            java.nio.file.attribute.PosixFilePermission.OWNER_WRITE));
+            Files.setPosixFilePermissions(configFile.getParent(),
+                    java.util.Set.of(java.nio.file.attribute.PosixFilePermission.OWNER_READ,
+                            java.nio.file.attribute.PosixFilePermission.OWNER_WRITE,
+                            java.nio.file.attribute.PosixFilePermission.OWNER_EXECUTE));
+        } catch (UnsupportedOperationException | java.io.IOException ignored) {
+            // Non-POSIX filesystem: the OS decides.
+        }
         return n;
     }
 

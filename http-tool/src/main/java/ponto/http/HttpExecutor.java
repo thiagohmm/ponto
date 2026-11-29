@@ -19,14 +19,23 @@ public final class HttpExecutor {
 
     public record Header(String name, String value) { }
 
+    public static final long DEFAULT_MAX_BYTES = 8L * 1024 * 1024;
+    public static final long MAX_ALLOWED_BYTES = 64L * 1024 * 1024;
+
     public record Request(
             String method,
             String url,
             List<Header> headers,
             String body,
             boolean followRedirects,
-            int timeoutSeconds
-    ) { }
+            int timeoutSeconds,
+            long maxBytes
+    ) {
+        public Request(String method, String url, List<Header> headers, String body,
+                       boolean followRedirects, int timeoutSeconds) {
+            this(method, url, headers, body, followRedirects, timeoutSeconds, DEFAULT_MAX_BYTES);
+        }
+    }
 
     public record Response(
             int status,
@@ -36,8 +45,15 @@ public final class HttpExecutor {
             boolean bodyBase64,
             String contentType,
             long elapsedMs,
-            String error
-    ) { }
+            String error,
+            boolean truncated,
+            long truncatedBytes
+    ) {
+        public Response(int status, String statusText, List<Header> headers, String body,
+                       boolean bodyBase64, String contentType, long elapsedMs, String error) {
+            this(status, statusText, headers, body, bodyBase64, contentType, elapsedMs, error, false, 0);
+        }
+    }
 
     private final HttpClient.Builder clientBuilder;
 
@@ -89,13 +105,46 @@ public final class HttpExecutor {
             HttpClient.Redirect redirect = req.followRedirects()
                     ? HttpClient.Redirect.NORMAL
                     : HttpClient.Redirect.NEVER;
+            long maxBytes = req.maxBytes() <= 0 ? DEFAULT_MAX_BYTES : Math.min(req.maxBytes(), MAX_ALLOWED_BYTES);
+
             HttpClient client = clientBuilder
                     .connectTimeout(Duration.ofSeconds(Math.min(timeout, 30)))
                     .followRedirects(redirect)
                     .build();
 
-            HttpResponse<byte[]> res = client.send(b.build(), HttpResponse.BodyHandlers.ofByteArray());
+            HttpResponse<java.io.InputStream> res = client.send(b.build(), HttpResponse.BodyHandlers.ofInputStream());
             long ms = (System.nanoTime() - t0) / 1_000_000L;
+
+            // Read at most maxBytes; flag truncation instead of buffering unbounded.
+            long limit = Math.max(1, maxBytes);
+            java.io.ByteArrayOutputStream buf = new java.io.ByteArrayOutputStream((int) Math.min(limit, 1 << 20));
+            boolean truncated = false;
+            long total = 0;
+            try (java.io.InputStream in = res.body()) {
+                byte[] chunk = new byte[64 * 1024];
+                int n;
+                while ((n = in.read(chunk)) != -1) {
+                    total += n;
+                    long room = limit - buf.size();
+                    if (room <= 0) { truncated = true; break; }
+                    if (n > room) {
+                        buf.write(chunk, 0, (int) room);
+                        truncated = true;
+                        break;
+                    }
+                    buf.write(chunk, 0, n);
+                }
+            } catch (java.io.IOException e) {
+                if (buf.size() < total) truncated = true;
+            }
+            byte[] bytes = buf.toByteArray();
+            if (bytes.length > limit) bytes = java.util.Arrays.copyOf(bytes, (int) limit);
+            long totalKnown = -1;
+            var cl = res.headers().firstValue("content-length");
+            if (cl.isPresent()) {
+                try { totalKnown = Long.parseLong(cl.get().trim()); } catch (NumberFormatException ignored) { }
+            }
+            long truncatedBytes = truncated ? Math.max(0, (totalKnown >= 0 ? totalKnown : total) - bytes.length) : 0;
 
             List<Header> outHeaders = new ArrayList<>();
             res.headers().map().forEach((name, values) -> {
@@ -103,7 +152,6 @@ public final class HttpExecutor {
             });
 
             String contentType = res.headers().firstValue("content-type").orElse("");
-            byte[] bytes = res.body() == null ? new byte[0] : res.body();
             boolean binary = looksBinary(contentType, bytes);
             String body;
             if (binary) {
@@ -121,7 +169,9 @@ public final class HttpExecutor {
                     binary,
                     contentType,
                     ms,
-                    null
+                    null,
+                    truncated,
+                    truncatedBytes
             );
         } catch (IllegalArgumentException e) {
             return fail(t0, e.getMessage() == null ? "URL inválida." : e.getMessage());

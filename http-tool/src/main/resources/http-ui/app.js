@@ -2,6 +2,21 @@
   const STORE_KEY = "ponto-http-collection-v1";
   const HISTORY_KEY = "ponto-http-history";
 
+  // Per-process token embedded by the server into the page. Required on every
+  // /api call — a request without it is a cross-site request and is rejected.
+  const TOKEN = window.__PONTO_TOKEN__ || "";
+
+  async function apiFetch(path, opts = {}) {
+    const headers = new Headers(opts.headers || {});
+    headers.set("X-Ponto-Token", TOKEN);
+    const res = await fetch(path, { ...opts, headers });
+    if (res.status === 403) {
+      const data = await res.json().catch(() => ({}));
+      throw new Error(data.error || "Token inválido. Recarregue a página.");
+    }
+    return res;
+  }
+
   const CONTENT_TYPES = {
     json: "application/json",
     text: "text/plain",
@@ -35,6 +50,7 @@
   const respBody = $("resp-body");
   const respHeaders = $("resp-headers");
   const respError = $("resp-error");
+  const respTruncated = $("resp-truncated");
   const curlDialog = $("curl-dialog");
   const curlText = $("curl-text");
   const curlError = $("curl-error");
@@ -291,7 +307,7 @@
 
   async function pushRemote() {
     try {
-      const res = await fetch("/api/collection", {
+      const res = await apiFetch("/api/collection", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -308,7 +324,7 @@
 
   async function pullRemote({ force } = {}) {
     try {
-      const res = await fetch("/api/collection");
+      const res = await apiFetch("/api/collection");
       if (!res.ok) return false;
       const data = await res.json();
       const rev = data.revision || 0;
@@ -332,9 +348,9 @@
   async function bootstrapCollection() {
     // Prefer Ponto DB when sync is configured (download from pitunnel / server).
     try {
-      const remoteMeta = await fetch("/api/remote").then((r) => r.json());
+      const remoteMeta = await apiFetch("/api/remote").then((r) => r.json());
       if (remoteMeta.configured) {
-        const res = await fetch("/api/remote/pull", { method: "POST" });
+        const res = await apiFetch("/api/remote/pull", { method: "POST" });
         const data = await res.json();
         if (res.ok && Array.isArray(data.items)) {
           remoteRevision = data.revision || 0;
@@ -380,7 +396,7 @@
   }
 
   async function loadSyncForm() {
-    const data = await fetch("/api/remote").then((r) => r.json());
+    const data = await apiFetch("/api/remote").then((r) => r.json());
     $("sync-url").value = data.url || "https://ponto-thiagohmm1.us1.pitunnel.net";
     $("sync-user").value = data.user || "";
     $("sync-password").value = "";
@@ -402,7 +418,7 @@
       companyId: Number($("sync-company").value) || 1,
       enabled: $("sync-enabled").checked,
     };
-    const res = await fetch("/api/remote", {
+    const res = await apiFetch("/api/remote", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
@@ -422,7 +438,7 @@
   async function syncPull() {
     $("sync-error").classList.add("hidden");
     await saveSyncConfig();
-    const res = await fetch("/api/remote/pull", { method: "POST" });
+    const res = await apiFetch("/api/remote/pull", { method: "POST" });
     const data = await res.json();
     if (!res.ok) {
       $("sync-error").textContent = data.error || "Falha ao baixar.";
@@ -444,7 +460,7 @@
     await saveSyncConfig();
     persistFromForm();
     await pushRemote();
-    const res = await fetch("/api/remote/push", { method: "POST" });
+    const res = await apiFetch("/api/remote/push", { method: "POST" });
     const data = await res.json();
     if (!res.ok) {
       $("sync-error").textContent = data.error || "Falha ao enviar.";
@@ -1022,7 +1038,7 @@
 
   async function loadEnv() {
     try {
-      const res = await fetch("/api/env");
+      const res = await apiFetch("/api/env");
       env = await res.json();
       if (env.wsl && env.windowsHost) {
         wslMapWrap.classList.remove("hidden");
@@ -1038,7 +1054,7 @@
 
   async function refreshKeepScreenOn() {
     try {
-      const res = await fetch("/api/keep-screen-on");
+      const res = await apiFetch("/api/keep-screen-on");
       const data = await res.json();
       if (data.supported) {
         keepScreenWrap.classList.remove("hidden");
@@ -1054,7 +1070,7 @@
     const desired = keepScreenEl.checked;
     keepScreenEl.disabled = true;
     try {
-      const res = await fetch("/api/keep-screen-on", {
+      const res = await apiFetch("/api/keep-screen-on", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ enabled: desired }),
@@ -1081,6 +1097,7 @@
     respMeta.textContent = "Sending…";
     respBody.textContent = "";
     respHeaders.textContent = "";
+    if (respTruncated) respTruncated.classList.add("hidden");
 
     const headers = readHeaders();
     const body = currentBodyForSend();
@@ -1095,7 +1112,7 @@
     };
 
     try {
-      const res = await fetch("/api/send", {
+      const res = await apiFetch("/api/send", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
@@ -1106,6 +1123,10 @@
         respError.classList.remove("hidden");
         respMeta.textContent = `${data.elapsedMs ?? 0} ms`;
       } else {
+        if (data.truncated && respTruncated) {
+          respTruncated.textContent = `⚠ Resposta truncada — limite de ${Math.round((data.maxBytes || 0) / 1024 / 1024 * 100) / 100} MB; ${data.truncatedBytes} bytes omitidos.`;
+          respTruncated.classList.remove("hidden");
+        }
         const st = data.statusText ? ` ${data.statusText}` : "";
         const mapped = data.mappedFrom ? ` · via ${data.url}` : "";
         respMeta.textContent = `${data.status}${st} · ${data.elapsedMs} ms${mapped}`;
@@ -1137,7 +1158,7 @@
       return;
     }
     try {
-      const res = await fetch("/api/import-curl", {
+      const res = await apiFetch("/api/import-curl", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ curl }),

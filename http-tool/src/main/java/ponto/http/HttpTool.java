@@ -25,6 +25,7 @@ public final class HttpTool {
         int port = DEFAULT_PORT;
         boolean openBrowser = true;
         boolean keepScreenEnabled = true;
+        long maxBytes = HttpExecutor.DEFAULT_MAX_BYTES;
         for (String a : args) {
             if (a.startsWith("--port=")) {
                 try {
@@ -38,6 +39,19 @@ public final class HttpTool {
                 openBrowser = false;
             } else if (a.equals("--no-keep-screen-on")) {
                 keepScreenEnabled = false;
+            } else if (a.startsWith("--max-bytes=")) {
+                try {
+                    maxBytes = Long.parseLong(a.substring("--max-bytes=".length()).trim());
+                    if (maxBytes < 1024 || maxBytes > HttpExecutor.MAX_ALLOWED_BYTES) {
+                        System.err.println("--max-bytes fora do intervalo 1024–" + HttpExecutor.MAX_ALLOWED_BYTES + ".");
+                        System.exit(2);
+                        return;
+                    }
+                } catch (NumberFormatException e) {
+                    System.err.println("--max-bytes inválido: " + a);
+                    System.exit(2);
+                    return;
+                }
             } else if (a.equals("--help") || a.equals("-h")) {
                 System.out.println("""
                         ponto-http — cliente HTTP local (Java 17+)
@@ -47,8 +61,11 @@ public final class HttpTool {
                           java -jar ponto-http.jar --port=1984
                           java -jar ponto-http.jar --no-open
                           java -jar ponto-http.jar --no-keep-screen-on
+                          java -jar ponto-http.jar --max-bytes=8388608
 
                         Abra http://127.0.0.1:<porta> no navegador.
+                        Cada resposta é lida em streaming e limitada a --max-bytes (padrão 8 MB);
+                        corpos maiores são truncados e marcados como truncated.
                         No Windows/WSL2, mantém a tela ligada enquanto o servidor roda
                         (restaura automaticamente ao encerrar com Ctrl+C).
                         No WSL2, o browser do Windows é aberto automaticamente e
@@ -64,6 +81,7 @@ public final class HttpTool {
         }
 
         String windowsHost = Wsl.windowsHostIp();
+        String token = TokenUtil.generate();
         CollectionStore collection = CollectionStore.defaultStore();
         RemoteSync remote = new RemoteSync(collection.path().getParent());
         KeepScreenOn keepScreenOn = new KeepScreenOn();
@@ -86,8 +104,33 @@ public final class HttpTool {
             });
         });
 
-        new HttpRoutes(collection, remote, windowsHost, keepScreenOn).register(app);
+        new HttpRoutes(collection, remote, windowsHost, keepScreenOn, maxBytes).register(app);
         app.get("/api/env", ctx -> ctx.json(env));
+
+        // Serve the SPA shell with the per-process token embedded — the token is
+        // never sent as a URL parameter or cookie, and is only available to a
+        // browser that has the page in memory. Every /api/* call must present it.
+        app.get("/", ctx -> {
+            try (var in = HttpTool.class.getResourceAsStream("/http-ui/index.html")) {
+                if (in == null) { ctx.status(500).result("index.html ausente no pacote."); return; }
+                String html = new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+                html = html.replace("/*__PONTO_TOKEN__*/",
+                        "window.__PONTO_TOKEN__='" + token + "';");
+                ctx.contentType("text/html").result(html);
+            } catch (java.io.IOException e) {
+                ctx.status(500).result("Erro ao servir a interface.");
+            }
+        });
+
+        // CSRF/token guard — see SecurityGuard.
+        final int boundPort = port;
+        app.before(ctx -> {
+            var verdict = SecurityGuard.check(ctx.header("Host"), ctx.header("Origin"),
+                    ctx.path(), ctx.header("X-Ponto-Token"), token, boundPort);
+            if (!verdict.ok()) {
+                ctx.status(403).json(Map.of("error", verdict.error())).skipRemainingHandlers();
+            }
+        });
 
         // Pull shared collection from Ponto DB on startup when credentials exist.
         RemoteSync.Config remoteCfg = remote.loadConfig();

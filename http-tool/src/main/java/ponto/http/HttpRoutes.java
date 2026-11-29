@@ -14,12 +14,18 @@ final class HttpRoutes {
     private final RemoteSync remote;
     private final String windowsHost;
     private final KeepScreenOn keepScreenOn;
+    private final long defaultMaxBytes;
 
     HttpRoutes(CollectionStore collection, RemoteSync remote, String windowsHost, KeepScreenOn keepScreenOn) {
+        this(collection, remote, windowsHost, keepScreenOn, HttpExecutor.DEFAULT_MAX_BYTES);
+    }
+
+    HttpRoutes(CollectionStore collection, RemoteSync remote, String windowsHost, KeepScreenOn keepScreenOn, long defaultMaxBytes) {
         this.collection = collection;
         this.remote = remote;
         this.windowsHost = windowsHost == null || windowsHost.isBlank() ? null : windowsHost;
         this.keepScreenOn = keepScreenOn;
+        this.defaultMaxBytes = defaultMaxBytes;
     }
 
     void register(Javalin app) {
@@ -207,13 +213,15 @@ final class HttpRoutes {
             resolved = Wsl.mapLocalhostToWindows(url, windowsHost);
             mapped = resolved != null && !resolved.equals(url);
         }
+        long maxBytes = in.maxBytes == null ? defaultMaxBytes : in.maxBytes;
         HttpExecutor.Response res = executor.send(new HttpExecutor.Request(
                 in.method,
                 resolved,
                 headers,
                 in.body == null ? "" : in.body,
                 in.followRedirects == null || in.followRedirects,
-                in.timeoutSeconds == null ? 30 : in.timeoutSeconds
+                in.timeoutSeconds == null ? 30 : in.timeoutSeconds,
+                maxBytes
         ));
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("status", res.status());
@@ -224,6 +232,11 @@ final class HttpRoutes {
         out.put("bodyBase64", res.bodyBase64());
         out.put("error", res.error());
         out.put("url", resolved);
+        if (res.truncated()) {
+            out.put("truncated", true);
+            out.put("truncatedBytes", res.truncatedBytes());
+            out.put("maxBytes", maxBytes);
+        }
         if (mapped) out.put("mappedFrom", url);
         List<Map<String, String>> hs = new ArrayList<>();
         for (HttpExecutor.Header h : res.headers()) {
@@ -273,6 +286,7 @@ final class HttpRoutes {
         public Boolean followRedirects;
         public Integer timeoutSeconds;
         public Boolean mapWindowsHost;
+        public Long maxBytes;
     }
 
     public static final class HeaderIn {
