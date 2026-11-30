@@ -12,10 +12,13 @@ import java.util.Map;
  *   java -jar ponto-http.jar --port=1984
  *   java -jar ponto-http.jar --no-open
  *   java -jar ponto-http.jar --no-keep-screen-on
+ *   java -jar ponto-http.jar --no-teams-idle
  *
  * Requires Java 17 or newer (through Java 25+). Works on WSL2 (opens the Windows
  * browser and can map localhost → Windows host for destination APIs). On Windows
- * and WSL2, keeps the screen and system awake while running.
+ * and WSL2, keeps the screen and system awake while running, and keeps Teams
+ * available by jiggling the mouse for 3 seconds whenever the mouse has been
+ * idle for 2 minutes (no clicks, cursor restored afterwards).
  */
 public final class HttpTool {
 
@@ -25,6 +28,7 @@ public final class HttpTool {
         int port = DEFAULT_PORT;
         boolean openBrowser = true;
         boolean keepScreenEnabled = true;
+        boolean teamsIdleEnabled = true;
         long maxBytes = HttpExecutor.DEFAULT_MAX_BYTES;
         for (String a : args) {
             if (a.startsWith("--port=")) {
@@ -39,6 +43,8 @@ public final class HttpTool {
                 openBrowser = false;
             } else if (a.equals("--no-keep-screen-on")) {
                 keepScreenEnabled = false;
+            } else if (a.equals("--no-teams-idle")) {
+                teamsIdleEnabled = false;
             } else if (a.startsWith("--max-bytes=")) {
                 try {
                     maxBytes = Long.parseLong(a.substring("--max-bytes=".length()).trim());
@@ -61,6 +67,7 @@ public final class HttpTool {
                           java -jar ponto-http.jar --port=1984
                           java -jar ponto-http.jar --no-open
                           java -jar ponto-http.jar --no-keep-screen-on
+                          java -jar ponto-http.jar --no-teams-idle
                           java -jar ponto-http.jar --max-bytes=8388608
 
                         Abra http://127.0.0.1:<porta> no navegador.
@@ -68,6 +75,11 @@ public final class HttpTool {
                         corpos maiores são truncados e marcados como truncated.
                         No Windows/WSL2, mantém a tela ligada enquanto o servidor roda
                         (restaura automaticamente ao encerrar com Ctrl+C).
+                        No Windows/WSL2, quando o mouse está parado por 2 minutos, o
+                        cursor é mexido por 3 segundos (sem cliques, sem desviar da
+                        posição original) para manter o Teams disponível; o efeito
+                        se repete a cada 2 minutos de inatividade (Ctrl+C interrompe).
+                        Use --no-teams-idle para desativar.
                         No WSL2, o browser do Windows é aberto automaticamente e
                         localhost nas URLs de destino pode ser mapeado para o host Windows.
                         """);
@@ -85,6 +97,7 @@ public final class HttpTool {
         CollectionStore collection = CollectionStore.defaultStore();
         RemoteSync remote = new RemoteSync(collection.path().getParent());
         KeepScreenOn keepScreenOn = new KeepScreenOn();
+        IdleMouse idleMouse = new IdleMouse();
         Map<String, Object> env = new LinkedHashMap<>();
         env.put("wsl", Wsl.isWsl());
         env.put("windowsHost", windowsHost == null ? "" : windowsHost);
@@ -178,6 +191,7 @@ public final class HttpTool {
             } else {
                 keepScreenOn.stop();
             }
+            idleMouse.stop();
         }, "keep-screen-on-shutdown"));
 
         if (keepScreenEnabled && keepScreenOn.isSupported()) {
@@ -190,6 +204,20 @@ public final class HttpTool {
                             + (err != null && !err.isBlank() ? " (" + err + ")" : "") + ".");
                 }
             }, "keep-screen-on-init");
+            t.setDaemon(true);
+            t.start();
+        }
+
+        if (teamsIdleEnabled && idleMouse.isSupported()) {
+            Thread t = new Thread(() -> {
+                if (idleMouse.start()) {
+                    System.out.println("Mouse idle: Teams mantido disponível a cada 2 min de inatividade.");
+                } else {
+                    String err = idleMouse.lastError();
+                    System.err.println("Aviso: não foi possível ativar o mouse idle"
+                            + (err != null && !err.isBlank() ? " (" + err + ")" : "") + ".");
+                }
+            }, "teams-idle-init");
             t.setDaemon(true);
             t.start();
         }
