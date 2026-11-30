@@ -705,3 +705,128 @@ dialog::backdrop { background: rgb(0 0 0 / 35%); }
   .header-row { grid-template-columns: 28px 1fr 36px; }
   .header-row input.value { grid-column: 2 / -1; }
 }
+
+/* —— Bruno-style features —— */
+.env-select {
+  background: var(--surface, #1c2024);
+  color: var(--text, #d7dae0);
+  border: 1px solid var(--border, #2a2f36);
+  border-radius: 6px;
+  padding: 0 0.5rem;
+  font-size: 0.78rem;
+  height: 2.2rem;
+  max-width: 11rem;
+}
+.tiny { font-size: 0.72rem; }
+.tests-badge { font-size: 0.68rem; opacity: 0.85; margin-left: 0.2rem; }
+.tests-badge.ok { color: #6ee7a0; }
+.tests-badge.bad { color: #ff8a8a; }
+.vars-list, .tests-list, .history-list, .tests-results {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+.var-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 0.4rem;
+  align-items: center;
+}
+.var-row input {
+  background: var(--bg, #14171b);
+  border: 1px solid var(--border, #2a2f36);
+  border-radius: 6px;
+  color: var(--text, #d7dae0);
+  padding: 0.4rem 0.5rem;
+  font-family: ui-monospace, monospace;
+  font-size: 0.78rem;
+  width: 100%;
+}
+.tests-list { gap: 0.55rem; margin-bottom: 0.5rem; }
+.test-editor-row {
+  display: grid;
+  grid-template-columns: auto auto auto 1fr auto auto auto;
+  gap: 0.4rem;
+  align-items: center;
+  background: var(--surface, #1c2024);
+  border: 1px solid var(--border, #2a2f36);
+  border-radius: 8px;
+  padding: 0.45rem;
+}
+.test-editor-row .test-target,
+.test-editor-row .test-op {
+  background: var(--bg, #14171b);
+  color: var(--text, #d7dae0);
+  border: 1px solid var(--border, #2a2f36);
+  border-radius: 6px;
+  padding: 0.35rem;
+  font-size: 0.75rem;
+}
+.test-editor-row .test-expected,
+.test-editor-row .test-header-input,
+.test-editor-row .test-path-input {
+  background: var(--bg, #14171b);
+  border: 1px solid var(--border, #2a2f36);
+  border-radius: 6px;
+  color: var(--text, #d7dae0);
+  padding: 0.35rem 0.5rem;
+  font-family: ui-monospace, monospace;
+  font-size: 0.75rem;
+  min-width: 0;
+}
+.test-editor-row .test-header-input,
+.test-editor-row .test-path-input { grid-column: 5; }
+.test-editor-row .test-header-input.hidden,
+.test-editor-row .test-path-input.hidden { display: none; }
+.tests-results { padding: 0.25rem 0; }
+.test-row {
+  display: flex;
+  gap: 0.6rem;
+  align-items: flex-start;
+  border: 1px solid var(--border, #2a2f36);
+  border-radius: 8px;
+  padding: 0.45rem 0.6rem;
+  background: var(--surface, #1c2024);
+}
+.test-row.pass { border-left: 3px solid #3ecf6e; }
+.test-row.fail { border-left: 3px solid #ff5c5c; }
+.test-row.error { border-left: 3px solid #e0a93e; }
+.test-icon { font-weight: 700; font-size: 1rem; line-height: 1.3; }
+.test-row.pass .test-icon { color: #3ecf6e; }
+.test-row.fail .test-icon, .test-row.error .test-icon { color: #ff5c5c; }
+.test-text strong { display: block; font-size: 0.82rem; }
+.test-text .muted { font-size: 0.74rem; font-family: ui-monospace, monospace; }
+.history-list { gap: 0.35rem; max-height: 24rem; overflow-y: auto; }
+.history-row {
+  display: grid;
+  grid-template-columns: auto 1fr auto auto;
+  gap: 0.5rem;
+  align-items: center;
+  border: 1px solid var(--border, #2a2f36);
+  border-radius: 8px;
+  padding: 0.4rem 0.55rem;
+  background: var(--surface, #1c2024);
+}
+.history-url {
+  font-family: ui-monospace, monospace;
+  font-size: 0.72rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.history-meta { font-size: 0.7rem; white-space: nowrap; }
+.history-empty, .tests-empty, .vars-empty { padding: 0.4rem; font-size: 0.78rem; }
+.env-row { display: flex; gap: 0.4rem; margin-bottom: 0.5rem; }
+.env-row select { flex: 1; }
+.export-grid { display: flex; flex-direction: column; gap: 0.5rem; }
+.curl-form.wide { min-width: 36rem; max-width: 46rem; }
+@media (max-width: 900px) { .curl-form.wide { min-width: auto; } }
+.method.GET { color: #4ade80; }
+.method.POST { color: #60a5fa; }
+.method.PUT { color: #fbbf24; }
+.method.PATCH { color: #fb923c; }
+.method.DELETE { color: #f87171; }
+.method.HEAD, .method.OPTIONS { color: #c4b5fd; }

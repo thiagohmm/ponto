@@ -23,6 +23,9 @@
           <button type="button" class="icon-btn" id="btn-folder" title="Nova pasta">📁</button>
           <button type="button" class="icon-btn" id="btn-curl" title="Importar curl">⤵</button>
           <button type="button" class="icon-btn" id="btn-sync" title="Sync com o Ponto (banco)">☁</button>
+          <button type="button" class="icon-btn" id="btn-environments" title="Environments e variáveis">⚡</button>
+          <button type="button" class="icon-btn" id="btn-history" title="Histórico de respostas">🕐</button>
+          <button type="button" class="icon-btn" id="btn-import-export" title="Importar / Exportar collection">⤴</button>
         </div>
       </div>
       <input id="collection-filter" class="side-search" type="search" placeholder="Buscar…" spellcheck="false" />
@@ -51,6 +54,7 @@
           <option>OPTIONS</option>
         </select>
         <input id="url" type="url" placeholder="https://api.exemplo.com/v1/recurso" spellcheck="false" />
+        <select id="env-select" class="env-select" aria-label="Environment ativo"></select>
         <button type="button" class="btn primary" id="btn-send">Send</button>
       </div>
 
@@ -62,6 +66,9 @@
             <div class="tabs" role="tablist">
               <button type="button" class="tab on" data-tab="headers" role="tab">Headers</button>
               <button type="button" class="tab" data-tab="body" role="tab">Body</button>
+              <button type="button" class="tab" data-tab="auth" role="tab">Auth</button>
+              <button type="button" class="tab" data-tab="variables" role="tab">Variables</button>
+              <button type="button" class="tab" data-tab="tests" role="tab">Tests</button>
             </div>
             <div id="body-mode-bar" class="body-mode-bar hidden">
               <select id="body-mode" aria-label="Body mode">
@@ -96,21 +103,66 @@
               <button type="button" class="btn ghost" id="btn-add-param">+ Param</button>
             </div>
           </div>
+          <div id="panel-auth" class="panel hidden">
+            <label class="field">Tipo de autenticação
+              <select id="auth-type">
+                <option value="none">Sem autenticação</option>
+                <option value="basic">Basic Auth</option>
+                <option value="bearer">Bearer Token</option>
+                <option value="apiKey">API Key</option>
+              </select>
+            </label>
+            <label class="field hidden" id="auth-username-wrap">Usuário
+              <input id="auth-username" type="text" autocomplete="username" spellcheck="false" />
+            </label>
+            <label class="field hidden" id="auth-password-wrap">Senha
+              <input id="auth-password" type="password" autocomplete="current-password" spellcheck="false" />
+            </label>
+            <label class="field hidden" id="auth-token-wrap">Token
+              <input id="auth-token" type="text" spellcheck="false" placeholder="{{token}} ou literal" />
+            </label>
+            <label class="field hidden" id="auth-key-wrap">Nome da chave
+              <input id="auth-key" type="text" spellcheck="false" placeholder="api_key" />
+            </label>
+            <label class="field hidden" id="auth-value-wrap">Valor da chave
+              <input id="auth-value" type="text" spellcheck="false" placeholder="{{api_token}} ou literal" />
+            </label>
+            <label class="field hidden" id="auth-add-to-wrap">Adicionar como
+              <select id="auth-add-to">
+                <option value="header">Header</option>
+                <option value="query">Query param</option>
+              </select>
+            </label>
+          </div>
+          <div id="panel-variables" class="panel hidden">
+            <div class="headers-head"><span>Key</span><span>Value</span><span></span></div>
+            <ul id="request-vars-list" class="vars-list"></ul>
+            <button type="button" class="btn ghost" id="btn-add-var">+ Variável</button>
+            <p class="muted tiny">Variáveis desta requisição têm prioridade sobre a do environment ativo e das variáveis de collection. Use <code>{{chave}}</code> em URL, headers e body.</p>
+          </div>
+          <div id="panel-tests" class="panel hidden">
+            <p class="muted tiny">Testes rodam automaticamente após cada resposta (JS no navegador). Resultados aparecem na aba <strong>Tests</strong> da resposta.</p>
+            <ul id="tests-editor-list" class="tests-list"></ul>
+            <button type="button" class="btn ghost" id="btn-add-test">+ Teste</button>
+          </div>
         </section>
 
         <section class="pane response-pane">
           <div class="resp-bar">
             <h2>Response</h2>
             <span id="resp-meta" class="muted">—</span>
+            <button type="button" class="btn ghost sm" id="btn-curl-export" title="Exportar como cURL">Copy cURL</button>
           </div>
           <p id="resp-truncated" class="err hidden"></p>
           <p id="resp-error" class="err hidden"></p>
           <div class="tabs" role="tablist">
             <button type="button" class="tab on" data-rtab="body" role="tab">Body</button>
             <button type="button" class="tab" data-rtab="headers" role="tab">Headers</button>
+            <button type="button" class="tab" data-rtab="tests" role="tab">Tests <span id="tests-badge" class="tests-badge"></span></button>
           </div>
           <pre id="resp-body" class="code">Envie uma requisição para ver a resposta.</pre>
           <pre id="resp-headers" class="code hidden"></pre>
+          <ul id="tests-results" class="tests-results hidden"></ul>
         </section>
       </div>
     </main>
@@ -166,6 +218,70 @@
         <button type="button" class="btn" id="btn-sync-save">Salvar</button>
         <button type="button" class="btn" id="btn-sync-pull">Baixar</button>
         <button type="button" class="btn primary" id="btn-sync-push">Enviar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="env-dialog">
+    <form method="dialog" class="curl-form wide">
+      <h2>Environments</h2>
+      <p class="muted">Variáveis de environment substituem <code>{{chave}}</code> na URL, headers e body. Precedência: variável da requisição &gt; environment ativo &gt; variáveis de collection.</p>
+      <div class="env-row">
+        <select id="env-dialog-select"></select>
+        <button type="button" class="btn ghost sm" id="btn-env-new" title="Novo environment">+ Novo</button>
+        <button type="button" class="btn ghost sm" id="btn-env-delete" title="Excluir environment">Excluir</button>
+      </div>
+      <label class="field">Nome
+        <input id="env-name-input" type="text" spellcheck="false" />
+      </label>
+      <h3 id="env-vars-head">Variáveis</h3>
+      <ul id="env-vars-list" class="vars-list"></ul>
+      <button type="button" class="btn ghost" id="btn-env-add-var">+ Variável do environment</button>
+      <h3>Variáveis de collection</h3>
+      <ul id="collection-vars-list" class="vars-list"></ul>
+      <button type="button" class="btn ghost" id="btn-collection-add-var">+ Variável de collection</button>
+      <div class="row">
+        <button type="button" class="btn primary" id="btn-env-close">Fechar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="history-dialog">
+    <form method="dialog" class="curl-form wide">
+      <h2>Histórico de respostas</h2>
+      <p class="muted">Requisições enviadas nesta máquina (armazenadas no navegador).</p>
+      <ul id="history-list" class="history-list"></ul>
+      <div class="row">
+        <button type="button" class="btn" id="btn-history-clear">Limpar histórico</button>
+        <button type="button" class="btn primary" id="btn-history-close">Fechar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="import-export-dialog">
+    <form method="dialog" class="curl-form">
+      <h2>Importar / Exportar collection</h2>
+      <p class="muted">Exporte a collection (com environments e variáveis) ou importe de volta. Também há importação/exportação no formato <strong>Postman v2.1</strong>.</p>
+      <div class="export-grid">
+        <button type="button" class="btn" id="btn-export-json">Exportar JSON (ponto-http)</button>
+        <button type="button" class="btn" id="btn-export-postman">Exportar Postman v2.1</button>
+        <button type="button" class="btn" id="btn-import-pick">Importar arquivo…</button>
+      </div>
+      <input type="file" id="import-file" accept=".json,application/json" class="hidden" />
+      <div class="row">
+        <button type="button" class="btn primary" id="btn-export-close">Fechar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="curl-export-dialog">
+    <form method="dialog" class="curl-form wide">
+      <h2>cURL da requisição</h2>
+      <p class="muted">Com variáveis interpoladas e auth aplicada.</p>
+      <textarea id="curl-export-text" rows="10" spellcheck="false" readonly></textarea>
+      <div class="row">
+        <button type="button" class="btn" id="btn-curl-export-close">Fechar</button>
+        <button type="button" class="btn primary" id="btn-curl-copy">Copiar</button>
       </div>
     </form>
   </dialog>
