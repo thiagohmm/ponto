@@ -233,6 +233,32 @@ ligados enquanto roda (restaura ao encerrar com `Ctrl+C`; use `--no-keep-screen-
 checkbox na UI para desativar). No **WSL2**, abre o browser do Windows e pode mapear
 `localhost` da URL de destino para o IP do host Windows. Módulo e testes: `http-tool/`.
 
+### Cliente SQL local (`ponto-sql`)
+
+Client SQL local inspirado no SQL Developer / DBeaver / CloudBeaver: editor SQL,
+navegação de schemas/tabelas, visualização e edição de linhas, export para
+CSV/JSON. Suporta **Oracle, PostgreSQL, MySQL e SQL Server** via JDBC.
+
+```sh
+# build do frontend (React + Vite)
+cd web-sql && npm install && npm run build && cd ..
+# build do JAR (embarca web-sql/dist)
+mvn -f sql-tool/pom.xml package  # gera sql-tool/target/ponto-sql.jar
+java -jar ponto-sql.jar          # UI em http://127.0.0.1:1990
+java -jar ponto-sql.jar --port=1991
+java -jar ponto-sql.jar --no-open
+```
+
+O frontend React fica em `web-sql/` (React 19 + Vite + TypeScript) e é empacotado
+no JAR do `sql-tool/`. Conexões ficam em
+`~/.local/share/ponto-sql/connections.json` (`%LOCALAPPDATA%\ponto-sql` no
+Windows); senhas ficam no keychain do sistema (macOS Keychain, Windows Credential
+Manager, Linux libsecret). Quando o keychain não está disponível (Linux sem
+`secret-tool`, por exemplo), senhas caem em `passwords.json` ao lado do arquivo
+de conexões, com permissões `0600`. Drivers JDBC embutidos no JAR:
+`postgresql 42.7.x`, `mysql-connector-j 8.4.x`, `ojdbc11 23.5.x`, `mssql-jdbc
+12.8.x`.
+
 ## Data
 
 
@@ -467,6 +493,11 @@ src/main/java/ponto/
     Web, Auth, VaultRoutes, NoteRoutes, KanbanRoutes, DiarioRoutes, AssistRoutes
 test/         JUnit, feed.txt + feed-cofre.txt, Verify.java, expected.txt, smoke.sh,
               vault-node.mjs (the browser mirror), vault-fixtures.json
+sql-tool/     o Cliente SQL local (`ponto-sql`): pom.xml (shade), ponto/sql/*.java
+              (SqlTool, SqlRoutes, ConnectionManager, JdbcExecutor, SchemaBrowser,
+              EditService, ExportService, SqlStore, Keychain, SecurityGuard, …),
+              src/test (SmokeTest)
+web-sql/      o frontend React do ponto-sql (React 19 + Vite + TypeScript)
 ```
 
 Dependency rule: `controller -> model`, `view -> model`, and `controller ->`

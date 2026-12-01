@@ -20,8 +20,12 @@ def main():
     remote = os.environ.get('PONTO_REMOTE', '/home/thiagohmm/ponto-web')
     for command in (
         ['mvn', '-B', '-f', 'http-tool/pom.xml', 'verify'],
+        ['npm', '--prefix', 'web-sql', 'ci'],
+        ['npm', '--prefix', 'web-sql', 'run', 'build'],
+        ['mvn', '-B', '-f', 'sql-tool/pom.xml', 'verify'],
         ['mkdir', '-p', 'web/public/downloads'],
         ['cp', 'http-tool/target/ponto-http.jar', 'web/public/downloads/ponto-http.jar'],
+        ['cp', 'sql-tool/target/ponto-sql.jar', 'web/public/downloads/ponto-sql.jar'],
         ['npm', '--prefix', 'web', 'ci'],
         ['npm', '--prefix', 'web', 'test'],
         ['npm', '--prefix', 'web', 'run', 'build'],

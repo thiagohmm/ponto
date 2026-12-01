@@ -21,6 +21,7 @@ const LOADERS = {
   "/config": () => import("./pages/Config"),
   "/cofre": () => import("./pages/Cofre"),
   "/http": () => import("./pages/HttpClient"),
+  "/sql": () => import("./pages/SqlClient"),
 } as const;
 
 function prefetchRoute(path: string) {
@@ -42,6 +43,7 @@ const ExportPage = lazy(() => LOADERS["/exportar"]().then((m) => ({ default: m.E
 const ConfigPage = lazy(() => LOADERS["/config"]().then((m) => ({ default: m.ConfigPage })));
 const CofrePage = lazy(() => LOADERS["/cofre"]().then((m) => ({ default: m.CofrePage })));
 const HttpClientPage = lazy(() => LOADERS["/http"]().then((m) => ({ default: m.HttpClientPage })));
+const SqlClientPage = lazy(() => LOADERS["/sql"]().then((m) => ({ default: m.SqlClientPage })));
 
 function Ico({ path }: { path: string }) {
   return (
@@ -62,6 +64,7 @@ const TABS = [
   { to: "/config", label: "Configurações", path: "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 3v2M12 19v2M4.2 6.2l1.4 1.4M18.4 16.4l1.4 1.4M3 12h2M19 12h2M4.2 17.8l1.4-1.4M18.4 7.6l1.4-1.4" },
   { to: "/cofre", label: "Cofre", path: "M6 10h12v11H6zM9 10V7a3 3 0 0 1 6 0v3" },
   { to: "/http", label: "HTTP", path: "M4 8h16M4 16h16M8 4v16M16 4v16" },
+  { to: "/sql", label: "SQL", path: "M5 12h14M5 5h14M5 19h14M9 5v14M15 5v14" },
 ] as const;
 
 export function App() {
@@ -98,7 +101,9 @@ function Shell() {
           ? "Passwords guardados encrypted. One master password, no recovery."
           : loc.pathname === "/http"
             ? "Cliente HTTP local: a requisição sai da sua máquina, não do servidor."
-            : "Organize sua rotina e acompanhe cada hora.";
+            : loc.pathname === "/sql"
+              ? "Cliente SQL local: Oracle, PostgreSQL, MySQL e SQL Server — direto na sua máquina."
+              : "Organize sua rotina e acompanhe cada hora.";
   return (
     <ConfirmProvider><UnsavedProvider><Connection /><CompanyProvider>
       <div className={vault ? "workspace notes-workspace" : kanban ? "workspace kanban-workspace" : "workspace"}>
@@ -162,6 +167,7 @@ function Pages() {
         <Route path="/config" element={<ConfigPage />} />
         <Route path="/cofre" element={<CofrePage />} />
         <Route path="/http" element={<HttpClientPage />} />
+        <Route path="/sql" element={<SqlClientPage />} />
       </Routes>
     </Suspense>
   );

@@ -36,3 +36,5 @@ web/test-results/
 
 __pycache__/
 *.pyc
+web-sql/node_modules/
+web-sql/dist/
