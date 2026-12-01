@@ -19,6 +19,11 @@ final class NoteRoutes {
     private final Function<Context, Service> service;
     NoteRoutes(Function<Context, Service> service) { this.service = service; }
     void register(Javalin app) {
+        app.get("/api/notes/search", this::notesSearch);
+        app.get("/api/note-templates", this::templateList);
+        app.post("/api/note-templates", this::templateCreate);
+        app.put("/api/note-templates/{id}", this::templateUpdate);
+        app.delete("/api/note-templates/{id}", this::templateDelete);
         app.get("/api/notes", this::notesList);
         app.get("/api/notes/{id}", this::noteOne);
         app.post("/api/notes", this::noteCreate);
@@ -26,6 +31,11 @@ final class NoteRoutes {
         app.put("/api/notes/{id}/folder", this::noteMove);
         app.delete("/api/notes/{id}", this::noteDelete);
         app.put("/api/notes/{id}/tags", this::noteTags);
+        app.get("/api/notes/{id}/links", this::noteLinks);
+        app.get("/api/notes/{id}/backlinks", this::noteBacklinks);
+        app.get("/api/notes/{id}/revisions", this::noteRevisions);
+        app.get("/api/notes/{id}/revisions/{rid}", this::noteRevisionOne);
+        app.post("/api/notes/{id}/revisions/{rid}/restore", this::noteRevisionRestore);
         app.get("/api/notes/{id}/files", this::filesList);
         app.post("/api/notes/{id}/files", this::fileUpload);
         app.get("/api/notes/{id}/files/{fid}/download", this::fileDownload);
@@ -54,6 +64,93 @@ final class NoteRoutes {
         out.put("folders", svc.folders().stream().map(Json::json).toList());
         out.put("tags", svc.tags().stream().map(Json::json).toList());
         ctx.json(out);
+    }
+
+    private void notesSearch(Context ctx) {
+        Service svc = service.apply(ctx);
+        String q = ctx.queryParam("q");
+        String mode = ctx.queryParam("mode");
+        List<Note> rows = svc.searchNotes(q, mode == null || mode.isBlank() ? "hybrid" : mode);
+        Map<Integer, List<String>> fileNames = svc.noteFileNames(rows.stream().map(Note::id).toList());
+        List<Map<String, Object>> notes = rows.stream().map(n -> {
+            Map<String, Object> json = Json.json(n);
+            json.put("fileNames", fileNames.getOrDefault(n.id(), List.of()));
+            return json;
+        }).toList();
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("total", rows.size());
+        out.put("notes", notes);
+        out.put("mode", mode == null || mode.isBlank() ? "hybrid" : mode);
+        ctx.json(out);
+    }
+
+    private void noteLinks(Context ctx) {
+        Service svc = service.apply(ctx);
+        int id = ctx.pathParamAsClass("id", Integer.class).get();
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("links", svc.noteLinks(id));
+        ctx.json(out);
+    }
+
+    private void noteBacklinks(Context ctx) {
+        Service svc = service.apply(ctx);
+        int id = ctx.pathParamAsClass("id", Integer.class).get();
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("backlinks", svc.noteBacklinks(id));
+        ctx.json(out);
+    }
+
+    private void noteRevisions(Context ctx) {
+        Service svc = service.apply(ctx);
+        int id = ctx.pathParamAsClass("id", Integer.class).get();
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("revisions", svc.noteRevisions(id).stream().map(Json::json).toList());
+        ctx.json(out);
+    }
+
+    private void noteRevisionOne(Context ctx) {
+        Service svc = service.apply(ctx);
+        int id = ctx.pathParamAsClass("id", Integer.class).get();
+        int rid = ctx.pathParamAsClass("rid", Integer.class).get();
+        ctx.json(Json.json(svc.noteRevision(id, rid)));
+    }
+
+    private void noteRevisionRestore(Context ctx) {
+        Service svc = service.apply(ctx);
+        int id = ctx.pathParamAsClass("id", Integer.class).get();
+        int rid = ctx.pathParamAsClass("rid", Integer.class).get();
+        RestoreReq r = ctx.bodyAsClass(RestoreReq.class);
+        if (r == null || r.revision() == null || r.revision() < 1) throw new Bad("revision obrigatória");
+        ctx.json(Json.json(svc.restoreNoteRevision(id, rid, r.revision())));
+    }
+
+    private void templateList(Context ctx) {
+        Service svc = service.apply(ctx);
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("templates", svc.noteTemplates().stream().map(Json::json).toList());
+        ctx.json(out);
+    }
+
+    private void templateCreate(Context ctx) {
+        Service svc = service.apply(ctx);
+        TemplateReq r = ctx.bodyAsClass(TemplateReq.class);
+        ctx.status(HttpStatus.CREATED).json(Json.json(svc.createNoteTemplate(nz(r == null ? null : r.name()),
+                nz(r == null ? null : r.body()))));
+    }
+
+    private void templateUpdate(Context ctx) {
+        Service svc = service.apply(ctx);
+        int id = ctx.pathParamAsClass("id", Integer.class).get();
+        TemplateReq r = ctx.bodyAsClass(TemplateReq.class);
+        ctx.json(Json.json(svc.updateNoteTemplate(id, r == null ? null : r.name(),
+                r == null ? null : r.body())));
+    }
+
+    private void templateDelete(Context ctx) {
+        Service svc = service.apply(ctx);
+        int id = ctx.pathParamAsClass("id", Integer.class).get();
+        svc.deleteNoteTemplate(id);
+        ctx.json(Map.of("ok", true, "id", id));
     }
 
     private void noteOne(Context ctx) {
@@ -214,6 +311,8 @@ final class NoteRoutes {
     }
     private static String nz(String s) { return s == null ? "" : s; }
     record NoteReq(String title, String body, Integer folderId, Integer tagId, List<Integer> tagIds, Integer revision) { }
+    record TemplateReq(String name, String body) { }
+    record RestoreReq(Integer revision) { }
     record FolderReq(String name, Integer parent) { }
     record TagReq(String name, String color) { }
 }

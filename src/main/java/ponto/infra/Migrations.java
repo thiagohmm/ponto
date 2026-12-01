@@ -13,7 +13,7 @@ import java.sql.Statement;
  * with the final version half-way through.
  */
 public final class Migrations {
-    public static final int VERSION = 10;
+    public static final int VERSION = 11;
 
     static void apply(Db db) {
         int version = 0;
@@ -67,6 +67,14 @@ public final class Migrations {
         if (version == 9) {
             db.transaction(() -> {
                 addFactsHash(db);
+                db.exec("UPDATE schema_migrations SET version = " + VERSION);
+                return null;
+            });
+            return;
+        }
+        if (version == 10) {
+            db.transaction(() -> {
+                createKnowledgeBase(db);
                 db.exec("UPDATE schema_migrations SET version = " + VERSION);
                 return null;
             });
@@ -172,6 +180,7 @@ public final class Migrations {
         createVault(db);
         createDayDigest(db);
         createHttpClientCollection(db);
+        createKnowledgeBase(db);
 
         db.exec("CREATE INDEX ix_note_upd ON note(upd)");
         db.exec("CREATE INDEX ix_note_company ON note(company_id, upd)");
@@ -215,6 +224,52 @@ public final class Migrations {
     /** v10: day_digest stores a hash of the facts it was computed from. */
     static void addFactsHash(Db db) {
         db.exec("ALTER TABLE day_digest ADD COLUMN IF NOT EXISTS facts_hash TEXT NOT NULL DEFAULT ''");
+    }
+
+    /**
+     * Knowledge base: version snapshots, reusable templates, inter-note links
+     * and embeddings for semantic search. The embedding column uses pgvector
+     * when the extension is installed; otherwise it falls back to a plain TEXT
+     * column and NotesStore computes the similarity itself, so notes keep
+     * working on databases without the extension.
+     */
+    static void createKnowledgeBase(Db db) {
+        String created = "crea TEXT NOT NULL DEFAULT to_char(now(), 'YYYY-MM-DD HH24:MI')";
+        db.exec("CREATE TABLE note_revision ("
+                + "id BIGSERIAL PRIMARY KEY, note_id INTEGER NOT NULL REFERENCES note(id) ON DELETE CASCADE, "
+                + "title TEXT NOT NULL DEFAULT '', body TEXT NOT NULL DEFAULT '', "
+                + "created TEXT NOT NULL DEFAULT to_char(now(), 'YYYY-MM-DD HH24:MI:SS.MS'))");
+        db.exec("CREATE INDEX ix_note_revision_note ON note_revision(note_id, id DESC)");
+        db.exec("CREATE TABLE note_template ("
+                + "id BIGSERIAL PRIMARY KEY, company_id INTEGER NOT NULL REFERENCES company(id), "
+                + "name TEXT NOT NULL DEFAULT '', body TEXT NOT NULL DEFAULT '', " + created + ")");
+        db.exec("CREATE INDEX ix_note_template_company ON note_template(company_id, lower(name), id)");
+        db.exec("CREATE TABLE note_link ("
+                + "source_note_id INTEGER NOT NULL REFERENCES note(id) ON DELETE CASCADE, "
+                + "target_note_id INTEGER NOT NULL REFERENCES note(id) ON DELETE CASCADE, "
+                + "kind TEXT NOT NULL DEFAULT 'wikilink' CHECK (kind IN ('wikilink','md')), "
+                + "PRIMARY KEY (source_note_id, target_note_id, kind))");
+        db.exec("CREATE INDEX ix_note_link_target ON note_link(target_note_id, source_note_id)");
+        // Probe rather than CREATE EXTENSION: installing an extension needs
+        // privileges a migration should not require, and a failed statement
+        // inside a transaction would abort it. NotesStore re-probes before
+        // writing embeddings and falls back to TEXT similarity when the
+        // extension is missing.
+        boolean hasVector = false;
+        try (var q = db.conn().prepareStatement("SELECT 1 FROM pg_extension WHERE extname = 'vector'")) {
+            try (var rs = q.executeQuery()) { hasVector = rs.next(); }
+        } catch (java.sql.SQLException e) { hasVector = false; }
+        if (hasVector) {
+            db.exec("CREATE TABLE note_embedding ("
+                    + "note_id INTEGER PRIMARY KEY REFERENCES note(id) ON DELETE CASCADE, "
+                    + "embedding vector NOT NULL, model TEXT NOT NULL DEFAULT '', "
+                    + "created TEXT NOT NULL DEFAULT to_char(now(), 'YYYY-MM-DD HH24:MI:SS.MS'))");
+        } else {
+            db.exec("CREATE TABLE note_embedding ("
+                    + "note_id INTEGER PRIMARY KEY REFERENCES note(id) ON DELETE CASCADE, "
+                    + "embedding TEXT NOT NULL DEFAULT '[]', model TEXT NOT NULL DEFAULT '', "
+                    + "created TEXT NOT NULL DEFAULT to_char(now(), 'YYYY-MM-DD HH24:MI:SS.MS'))");
+        }
     }
 
     static void createDayDigest(Db db) {

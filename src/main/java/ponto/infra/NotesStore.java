@@ -120,6 +120,7 @@ public final class NotesStore {
             int id = insert("INSERT INTO note(title, body, folder_id, company_id) VALUES(?,?,?,?)",
                             nz(title), nz(body), fid, cid());
             putTags(id, tagIds);
+            syncLinks(id, nz(body));
             return must(id);
                     });
         });
@@ -131,11 +132,13 @@ public final class NotesStore {
 
     public Note update(int id, String title, String body, int revision) {
         return db.transaction(() -> {
-            must(id);
+            Note cur = must(id);
+            insertRevision(id, cur.title(), cur.body());
             int changed = write("UPDATE note SET title=?, body=?, revision=revision+1,"
                   + " upd=to_char(now(), 'YYYY-MM-DD HH24:MI:SS.MS') WHERE id=? AND company_id=? AND revision=?",
                   nz(title), nz(body), id, cid(), revision);
             if (changed == 0) throw new ponto.Conflict("Esta nota foi alterada em outro acesso. Copie seu texto e reabra a nota para comparar.");
+            syncLinks(id, nz(body));
             return must(id);
         });
     }
@@ -426,6 +429,339 @@ public final class NotesStore {
         Integer folderId = rs.wasNull() ? null : f;
         return new Note(rs.getInt("id"), nz(rs.getString("title")), nz(rs.getString("body")),
                         nz(rs.getString("crea")), nz(rs.getString("upd")), folderId, List.of(), rs.getInt("revision"));
+    }
+
+
+    // ---- revisions ─────────────────────────────────────────────────────────
+
+    /** Snapshot the current content so it can be restored later. Called on every update. */
+    void insertRevision(int noteId, String title, String body) {
+        db.transaction(() -> {
+            write("INSERT INTO note_revision(note_id, title, body) VALUES(?,?,?)", noteId, nz(title), nz(body));
+            // Keep only the newest 50 snapshots per note.
+            write("DELETE FROM note_revision WHERE note_id=? AND id NOT IN "
+                    + "(SELECT id FROM note_revision WHERE note_id=? ORDER BY id DESC LIMIT 50)",
+                    noteId, noteId);
+            return null;
+        });
+    }
+
+    public List<NoteRevision> revisions(int noteId) {
+        return db.transaction(() -> {
+            must(noteId);
+            try (var q = prepQuery("SELECT id, note_id, title, body, created FROM note_revision WHERE note_id=? ORDER BY id DESC LIMIT 50")) {
+                q.setInt(1, noteId);
+                try (var rs = q.executeQuery()) {
+                    List<NoteRevision> out = new ArrayList<>();
+                    while (rs.next())
+                        out.add(new NoteRevision(rs.getInt("id"), rs.getInt("note_id"),
+                                nz(rs.getString("title")), nz(rs.getString("body")), nz(rs.getString("created"))));
+                    return out;
+                }
+            } catch (SQLException e) { throw new Problema(clean(e)); }
+        });
+    }
+
+    public NoteRevision revision(int noteId, int revId) {
+        return db.transaction(() -> {
+            try (var q = prepQuery("SELECT id, note_id, title, body, created FROM note_revision WHERE id=? AND note_id=?")) {
+                q.setInt(1, revId);
+                q.setInt(2, noteId);
+                try (var rs = q.executeQuery()) {
+                    if (rs.next())
+                        return new NoteRevision(rs.getInt("id"), rs.getInt("note_id"),
+                                nz(rs.getString("title")), nz(rs.getString("body")), nz(rs.getString("created")));
+                }
+            } catch (SQLException e) { throw new Problema(clean(e)); }
+            throw new ponto.NotFound("versão " + revId + " não existe");
+        });
+    }
+
+    /** Restore an old snapshot: current content becomes a revision, then the snapshot is written. */
+    public Note restoreRevision(int noteId, int revId, int revision) {
+        return db.transaction(() -> {
+            Note cur = must(noteId);
+            NoteRevision target = revision(noteId, revId);
+            insertRevision(noteId, cur.title(), cur.body());
+            int changed = write("UPDATE note SET title=?, body=?, revision=revision+1,"
+                    + " upd=to_char(now(), 'YYYY-MM-DD HH24:MI:SS.MS')"
+                    + " WHERE id=? AND company_id=? AND revision=?",
+                    target.title(), target.body(), noteId, cid(), revision);
+            if (changed == 0) throw new ponto.Conflict("Esta nota foi alterada em outro acesso. Copie seu texto e reabra a nota para comparar.");
+            syncLinks(noteId, target.body());
+            return must(noteId);
+        });
+    }
+
+    // ---- templates ───────────────────────────────────────────────────────────
+
+    public List<NoteTemplate> templates() {
+        return db.transaction(() -> {
+            try (var q = prepQuery("SELECT id, name, body, crea FROM note_template WHERE company_id=? ORDER BY lower(name), id")) {
+                q.setInt(1, cid());
+                try (var rs = q.executeQuery()) {
+                    List<NoteTemplate> out = new ArrayList<>();
+                    while (rs.next())
+                        out.add(new NoteTemplate(rs.getInt("id"), nz(rs.getString("name")),
+                                nz(rs.getString("body")), nz(rs.getString("crea"))));
+                    return out;
+                }
+            } catch (SQLException e) { throw new Problema(clean(e)); }
+        });
+    }
+
+    public NoteTemplate createTemplate(String name, String body) {
+        return db.transaction(() -> {
+            String n = name == null ? "" : name.trim();
+            if (n.isEmpty()) throw new Bad("nome do template obrigatório");
+            int id = insert("INSERT INTO note_template(company_id, name, body) VALUES(?,?,?)",
+                    cid(), n, nz(body));
+            return mustTemplate(id);
+        });
+    }
+
+    public NoteTemplate updateTemplate(int id, String name, String body) {
+        return db.transaction(() -> {
+            mustTemplate(id);
+            String n = name == null ? "" : name.trim();
+            String b = nz(body);
+            if (n.isEmpty()) throw new Bad("nome do template obrigatório");
+            write("UPDATE note_template SET name=?, body=? WHERE id=? AND company_id=?", n, b, id, cid());
+            return mustTemplate(id);
+        });
+    }
+
+    public void deleteTemplate(int id) {
+        db.transaction(() -> {
+            mustTemplate(id);
+            int n = write("DELETE FROM note_template WHERE id=? AND company_id=?", id, cid());
+            if (n == 0) throw new ponto.NotFound("template " + id + " não existe");
+            return null;
+        });
+    }
+
+    private NoteTemplate mustTemplate(int id) {
+        try (var q = prepQuery("SELECT id, name, body, crea FROM note_template WHERE id=? AND company_id=?")) {
+            q.setInt(1, id);
+            q.setInt(2, cid());
+            try (var rs = q.executeQuery()) {
+                if (rs.next())
+                    return new NoteTemplate(rs.getInt("id"), nz(rs.getString("name")),
+                            nz(rs.getString("body")), nz(rs.getString("crea")));
+            }
+        } catch (SQLException e) { throw new Problema(clean(e)); }
+        throw new ponto.NotFound("template " + id + " não existe");
+    }
+
+    // ---- links between notes ─────────────────────────────────────────────────
+
+    private static final java.util.regex.Pattern WIKILINK =
+            java.util.regex.Pattern.compile("\\[\\[([^\\]|#]+)(?:\\|[^\\]]+)?\\]\\]");
+    private static final java.util.regex.Pattern MD_LINK =
+            java.util.regex.Pattern.compile("\\]\\(\\s*(?:[^)\\s]*/)?#?/notas/(\\d+)\\s*\\)");
+
+    /** Pull [[wikilinks]] and markdown links to other notes out of a body. */
+    private static List<String> extractLinkSpecs(String body) {
+        List<String> out = new ArrayList<>();
+        if (body == null || body.isEmpty()) return out;
+        var m = WIKILINK.matcher(body);
+        while (m.find()) out.add("wikilink:" + m.group(1).trim());
+        var mm = MD_LINK.matcher(body);
+        while (mm.find()) out.add("md:" + mm.group(1));
+        return out;
+    }
+
+    /** Rebuild the link table for a note from its current body. */
+    void syncLinks(int noteId, String body) {
+        db.transaction(() -> {
+            must(noteId);
+            write("DELETE FROM note_link WHERE source_note_id=?", noteId);
+            for (String spec : extractLinkSpecs(body)) {
+                int target = -1;
+                String kind;
+                if (spec.startsWith("wikilink:")) {
+                    kind = "wikilink";
+                    Note t = byTitle(spec.substring("wikilink:".length()));
+                    if (t == null || t.id() == noteId) continue;
+                    target = t.id();
+                } else if (spec.startsWith("md:")) {
+                    kind = "md";
+                    try { target = Integer.parseInt(spec.substring("md:".length())); } catch (NumberFormatException e) { continue; }
+                    try { must(target); } catch (ponto.NotFound e) { continue; }
+                    if (target == noteId) continue;
+                } else continue;
+                write("INSERT INTO note_link(source_note_id, target_note_id, kind) VALUES(?,?,?) ON CONFLICT DO NOTHING",
+                        noteId, target, kind);
+            }
+            return null;
+        });
+    }
+
+    /** Links from this note to other notes (ordered by target title). */
+    public List<Map<String, Object>> linksOut(int noteId) {
+        return db.transaction(() -> {
+            must(noteId);
+            List<Map<String, Object>> out = new ArrayList<>();
+            try (var q = prepQuery("SELECT MIN(l.kind) AS kind, n.id, n.title FROM note_link l "
+                    + "JOIN note n ON n.id = l.target_note_id WHERE l.source_note_id=? "
+                    + "GROUP BY n.id, n.title ORDER BY lower(n.title), n.id")) {
+                q.setInt(1, noteId);
+                try (var rs = q.executeQuery()) {
+                    while (rs.next()) {
+                        Map<String, Object> m = new LinkedHashMap<>();
+                        m.put("id", rs.getInt("id"));
+                        m.put("title", nz(rs.getString("title")));
+                        m.put("kind", nz(rs.getString("kind")));
+                        out.add(m);
+                    }
+                }
+            } catch (SQLException e) { throw new Problema(clean(e)); }
+            return out;
+        });
+    }
+
+    /** Notes that link TO this note (backlinks, ordered by source title). */
+    public List<Map<String, Object>> linksIn(int noteId) {
+        return db.transaction(() -> {
+            must(noteId);
+            List<Map<String, Object>> out = new ArrayList<>();
+            try (var q = prepQuery("SELECT MIN(l.kind) AS kind, n.id, n.title FROM note_link l "
+                    + "JOIN note n ON n.id = l.source_note_id WHERE l.target_note_id=? "
+                    + "GROUP BY n.id, n.title ORDER BY lower(n.title), n.id")) {
+                q.setInt(1, noteId);
+                try (var rs = q.executeQuery()) {
+                    while (rs.next()) {
+                        Map<String, Object> m = new LinkedHashMap<>();
+                        m.put("id", rs.getInt("id"));
+                        m.put("title", nz(rs.getString("title")));
+                        m.put("kind", nz(rs.getString("kind")));
+                        out.add(m);
+                    }
+                }
+            } catch (SQLException e) { throw new Problema(clean(e)); }
+            return out;
+        });
+    }
+
+    // ---- embeddings / semantic search ───────────────────────────────────────
+
+    private volatile Boolean vectorAvailable;
+
+    private boolean hasVector() {
+        Boolean v = vectorAvailable;
+        if (v != null) return v;
+        v = db.transaction(() -> {
+            try (var q = prepQuery("SELECT 1 FROM pg_extension WHERE extname='vector'")) {
+                try (var rs = q.executeQuery()) { return rs.next(); }
+            } catch (SQLException e) { return false; }
+        });
+        vectorAvailable = v;
+        return v;
+    }
+
+    public record SearchHit(int id, double distance) { }
+
+    /** Embed a note and store the vector; failures are swallowed (text search still works). */
+    public void refreshEmbedding(Note note) {
+        if (note == null) return;
+        String text = note.title() + "\n\n" + note.body();
+        if (text.trim().isEmpty()) return;
+        try {
+            var embedder = ponto.infra.Embedder.env();
+            List<Float> v = embedder.embedOne(text);
+            if (v == null || v.isEmpty()) return;
+            saveEmbedding(note.id(), v, embedder.model());
+        } catch (RuntimeException ignored) { /* semantic search is optional */ }
+    }
+
+    public void saveEmbedding(int noteId, List<Float> v, String model) {
+        if (v == null || v.isEmpty()) return;
+        db.transaction(() -> {
+            if (hasVector()) {
+                String literal = "[" + String.join(",", v.stream().map(String::valueOf).toList()) + "]";
+                write("INSERT INTO note_embedding(note_id, embedding, model) VALUES(?, ?::vector, ?) "
+                        + "ON CONFLICT(note_id) DO UPDATE SET embedding = excluded.embedding, model = excluded.model, "
+                        + "created = to_char(now(), 'YYYY-MM-DD HH24:MI:SS.MS')",
+                        noteId, literal, nz(model));
+            } else {
+                String literal = "[" + String.join(",", v.stream().map(s -> s.toString()).toList()) + "]";
+                write("INSERT INTO note_embedding(note_id, embedding, model) VALUES(?, ?, ?) "
+                        + "ON CONFLICT(note_id) DO UPDATE SET embedding = excluded.embedding, model = excluded.model, "
+                        + "created = to_char(now(), 'YYYY-MM-DD HH24:MI:SS.MS')",
+                        noteId, literal, nz(model));
+            }
+            return null;
+        });
+    }
+
+    public void deleteEmbedding(int noteId) {
+        db.transaction(() -> {
+            write("DELETE FROM note_embedding WHERE note_id=?", noteId);
+            return null;
+        });
+    }
+
+    /** Nearest notes to a query vector, best first. Empty when nothing is embedded. */
+    public List<SearchHit> searchEmbeddings(List<Float> query, int limit) {
+        if (query == null || query.isEmpty()) return List.of();
+        return db.transaction(() -> {
+            if (hasVector()) {
+                String literal = "[" + String.join(",", query.stream().map(String::valueOf).toList()) + "]";
+                try (var q = prepQuery("SELECT note_id, embedding <=> ?::vector AS distance FROM note_embedding ORDER BY distance LIMIT ?")) {
+                    q.setString(1, literal);
+                    q.setInt(2, limit);
+                    try (var rs = q.executeQuery()) {
+                        List<SearchHit> out = new ArrayList<>();
+                        while (rs.next()) out.add(new SearchHit(rs.getInt("note_id"), rs.getDouble("distance")));
+                        return out;
+                    }
+                } catch (SQLException e) { throw new Problema(clean(e)); }
+            }
+            // Fallback: load the embeddings and compute cosine similarity here.
+            float[] qv = toFloats(query);
+            float qn = norm(qv);
+            List<SearchHit> out = new ArrayList<>();
+            try (var q = prepQuery("SELECT note_id, embedding FROM note_embedding")) {
+                try (var rs = q.executeQuery()) {
+                    while (rs.next()) {
+                        float[] ev = parseVector(rs.getString("embedding"));
+                        if (ev.length == 0 || ev.length != qv.length) continue;
+                        double dot = 0;
+                        for (int i = 0; i < ev.length; i++) dot += ev[i] * qv[i];
+                        double d = 1.0 - (dot / (norm(ev) * qn));
+                        out.add(new SearchHit(rs.getInt("note_id"), d));
+                    }
+                }
+            } catch (SQLException e) { throw new Problema(clean(e)); }
+            out.sort((a, b) -> Double.compare(a.distance(), b.distance()));
+            return out.size() > limit ? out.subList(0, limit) : out;
+        });
+    }
+
+    public static float[] toFloats(List<Float> list) {
+        float[] out = new float[list.size()];
+        for (int i = 0; i < list.size(); i++) out[i] = list.get(i);
+        return out;
+    }
+
+    private static float norm(float[] v) {
+        double s = 0;
+        for (float x : v) s += (double) x * x;
+        return (float) Math.sqrt(s);
+    }
+
+    private static float[] parseVector(String s) {
+        if (s == null) return new float[0];
+        String t = s.trim();
+        if (!t.startsWith("[") || !t.endsWith("]")) return new float[0];
+        String inner = t.substring(1, t.length() - 1).trim();
+        if (inner.isEmpty()) return new float[0];
+        String[] parts = inner.split(",");
+        float[] out = new float[parts.length];
+        for (int i = 0; i < parts.length; i++) {
+            try { out[i] = Float.parseFloat(parts[i].trim()); } catch (NumberFormatException e) { return new float[0]; }
+        }
+        return out;
     }
 
     private static String nz(String s) { return s == null ? "" : s; }

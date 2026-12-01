@@ -124,6 +124,35 @@ Sugestões nunca gravam sozinhas no banco: tags só após aceite; justificativa
 só preenche o campo se você clicar na frase. O cálculo do banco de horas e o
 parse de data/hora não passam pelo modelo.
 
+### Knowledge base (notes)
+
+As notas agora têm uma base de conhecimento: **links entre notas**, **histórico de
+revisões**, **templates** e **busca semântica**. Tudo opcional — sem Ollama nem
+pgvector o app segue funcionando, só a busca cai para a textual.
+
+* **Links**: `[[titulo]]` e markdown links `[texto](/notas/{id})` são gravados em
+  `note_link`; a preview os renderiza como navegação e o painel *Links* lista os
+  links saindo e chegando.
+* **Histórico**: cada edição grava um snapshot em `note_revision` (até 50 por nota).
+  O botão *Histórico* mostra o diff e permite restaurar — o conteúdo atual é
+  salvo como revisão antes de aplicar o snapshot antigo.
+* **Templates**: CRUD por empresa em `note_template`. O botão *Template* aplica
+  um template (substitui título e conteúdo, com confirmação) ou administra a lista.
+* **Busca semântica**: embeddings calculados a cada save via Ollama (`/api/embed`,
+  modelo padrão `nomic-embed-text`) e consultados por `note_embedding`. A busca
+  no painel lateral tem três modos — `texto`, `híbrido` (padrão) e `semântico`.
+  Sem Ollama ou sem a extensão `vector`: cai silenciosamente para a textual.
+* **Code fences**: blocos ``` com highlight próprio (tokenizer interno, sem
+  dependências novas) e botão Copiar.
+
+Variáveis de ambiente novas: `PONTO_EMBED_MODEL` (modelo de embeddings; padrão
+`nomic-embed-text`). O `PONTO_OLLAMA_URL` e `PONTO_ASSIST` já existentes valem
+também para os embeddings.
+
+Para a busca semântica de verdade, instale o pgvector no Postgres e crie a extensão:
+`CREATE EXTENSION vector;` — sem ele, os vetores ficam guardados como texto e a
+consulta é feita em Java.
+
 ### Files attached to notes
 
 Each note can hold files (drag them onto the note, or the *anexar* button).

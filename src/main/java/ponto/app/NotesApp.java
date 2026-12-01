@@ -3,7 +3,11 @@ package ponto.app;
 import ponto.infra.NotesStore;
 import ponto.model.Folder;
 import ponto.model.Note;
+import ponto.model.NoteRevision;
+import ponto.model.NoteTemplate;
 import ponto.model.Tag;
+
+import java.util.Map;
 
 import java.util.List;
 
@@ -37,4 +41,33 @@ public final class NotesApp {
     public Folder renameFolder(int id, String name) { return store.renameFolder(id, name); }
     public Folder moveFolder(int id, Integer parent) { return store.moveFolder(id, parent); }
     public void deleteFolder(int id) { store.deleteFolder(id); }
+
+    // revisions
+    public java.util.List<NoteRevision> revisions(int noteId) { return store.revisions(noteId); }
+    public NoteRevision revision(int noteId, int revId) { return store.revision(noteId, revId); }
+    public Note restoreRevision(int noteId, int revId, int revision) {
+        return store.restoreRevision(noteId, revId, revision);
+    }
+
+    // templates
+    public java.util.List<NoteTemplate> templates() { return store.templates(); }
+    public NoteTemplate createTemplate(String name, String body) { return store.createTemplate(name, body); }
+    public NoteTemplate updateTemplate(int id, String name, String body) {
+        return store.updateTemplate(id, name, body);
+    }
+    public void deleteTemplate(int id) { store.deleteTemplate(id); }
+
+    // links between notes
+    public java.util.List<Map<String, Object>> linksOut(int noteId) { return store.linksOut(noteId); }
+    public java.util.List<Map<String, Object>> linksIn(int noteId) { return store.linksIn(noteId); }
+
+    // embeddings / semantic search
+    public void refreshEmbedding(Note note) { store.refreshEmbedding(note); }
+    public void saveEmbedding(int noteId, java.util.List<Float> v, String model) {
+        store.saveEmbedding(noteId, v, model);
+    }
+    public void deleteEmbedding(int noteId) { store.deleteEmbedding(noteId); }
+    public java.util.List<NotesStore.SearchHit> searchEmbeddings(java.util.List<Float> query, int limit) {
+        return store.searchEmbeddings(query, limit);
+    }
 }

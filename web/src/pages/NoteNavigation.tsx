@@ -6,6 +6,7 @@ type Setter<T> = Dispatch<SetStateAction<T>>;
 type Props = {
   notes: Note[]; folders: Folder[]; tags: Tag[]; visible: Note[]; currentId: number;
   q: string; setQ: Setter<string>; here: number | null; setHere: Setter<number | null>;
+  searchMode?: SearchMode; setSearchMode?: Setter<SearchMode>;
   tagHere: number | null; setTagHere: Setter<number | null>;
   open: Record<number, boolean>; setOpen: Setter<Record<number, boolean>>;
   dropOn: number | string | null; setDropOn: Setter<number | string | null>;
@@ -32,8 +33,10 @@ function Ico({ path }: { path: string }) {
   );
 }
 
+export type SearchMode = "text" | "hybrid" | "semantic";
+
 export const NoteNavigation = memo(function NoteNavigation({ notes, folders, tags, visible, currentId, q, setQ, here, setHere,
-    tagHere, setTagHere, open, setOpen, dropOn, setDropOn, actions }: Props) {
+    tagHere, setTagHere, open, setOpen, dropOn, setDropOn, actions, searchMode, setSearchMode }: Props) {
   const { openNote, create, addFolder, addTag, renameFolder, removeFolder, renameTag, removeTag, dropOnTag, dropItem } = actions;
   const dragged = useRef(false);
   const searching = Boolean(q.trim());
@@ -164,11 +167,27 @@ export const NoteNavigation = memo(function NoteNavigation({ notes, folders, tag
       <aside className="vault-side">
         <div className="vault-search">
           <input
-            placeholder="buscar por palavra"
+            placeholder={searchMode === "text" ? "buscar por palavra" : searchMode === "semantic" ? "buscar por significado" : "buscar por palavra ou significado"}
             value={q}
             onChange={(e) => setQ(e.target.value)}
             autoFocus={!currentId}
           />
+          {searchMode && setSearchMode && (
+            <div className="vault-search-mode" role="group" aria-label="modo de busca">
+              {(["text", "hybrid", "semantic"] as const).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  className={searchMode === m ? "on" : ""}
+                  title={m === "text" ? "busca textual" : m === "hybrid" ? "busca textual + semântica" : "busca semântica"}
+                  aria-pressed={searchMode === m}
+                  onClick={() => setSearchMode(m)}
+                >
+                  {m === "text" ? "texto" : m === "hybrid" ? "híbrido" : "semântico"}
+                </button>
+              ))}
+            </div>
+          )}
           <div className="vault-actions">
             <button type="button" className="vault-icon" title="Nova nota" onClick={() => void create()}>
               <Ico path="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9l-5-5zM14 3v5h5M12 11v6M9 14h6" />

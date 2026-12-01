@@ -851,6 +851,212 @@ tr.note td { color: var(--muted); }
   opacity: 0.8;
 }
 
+/* Knowledge base: search modes, editor panels, revisions, templates, links */
+.vault-search-mode {
+  display: flex;
+  gap: 4px;
+  margin-top: 6px;
+}
+.vault-search-mode button {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.72em;
+  padding: 3px 10px;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.vault-search-mode button:hover { border-color: var(--accent); color: var(--accent); }
+.vault-search-mode button.on {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.vault-panel {
+  margin: 0 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card, var(--bg));
+  padding: 10px 12px;
+}
+.vault-panel-title {
+  font-size: 0.78em;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin: 0 0 8px;
+}
+.vault-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.vault-revisions { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.vault-revisions li.on .vault-revision-row { border-color: var(--accent); }
+.vault-revision-row {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--bg);
+  padding: 7px 10px;
+  cursor: pointer;
+  font: inherit;
+  transition: border-color 0.15s;
+}
+.vault-revision-row:hover { border-color: var(--accent); }
+.vault-revision-title { display: block; font-weight: 600; }
+.vault-revision-meta { display: block; color: var(--muted); font-size: 0.78em; margin-top: 2px; }
+.vault-revision-diff {
+  margin-top: 6px;
+  border-top: 1px dashed var(--line);
+  padding-top: 8px;
+}
+.vault-revision-note { color: var(--muted); font-size: 0.82em; margin: 0 0 6px; }
+.vault-revision-diff pre {
+  margin: 0;
+  background: var(--sub);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.75em;
+  line-height: 1.5;
+  overflow-x: auto;
+  max-height: 240px;
+  overflow-y: auto;
+  white-space: pre;
+}
+.diff-add { color: #1a7f37; }
+.diff-del { color: #cf222e; text-decoration: line-through; text-decoration-color: rgba(207,34,46,0.45); }
+.diff-same { color: var(--muted); }
+
+.vault-templates { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.vault-template-apply {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--bg);
+  padding: 8px 10px;
+  cursor: pointer;
+  font: inherit;
+  transition: border-color 0.15s;
+}
+.vault-template-apply:hover { border-color: var(--accent); }
+.vault-template-name { display: block; font-weight: 600; }
+.vault-template-excerpt { display: block; color: var(--muted); font-size: 0.8em; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vault-template-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 8px 10px;
+  background: var(--bg);
+}
+.vault-template-info { min-width: 0; }
+.vault-template-info strong { display: block; }
+.vault-template-info small { color: var(--muted); }
+.vault-template-actions { display: flex; gap: 6px; flex: none; }
+.vault-template-new { margin-top: 10px; border-top: 1px dashed var(--line); padding-top: 10px; display: grid; gap: 8px; }
+.vault-template-body {
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 8px 10px;
+  font: inherit;
+  font-size: 0.85em;
+  resize: vertical;
+  background: var(--bg);
+  color: inherit;
+}
+
+.vault-links { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 6px; }
+.vault-links:last-child { margin-bottom: 0; }
+.vault-link-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  gap: 10px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--bg);
+  padding: 8px 10px;
+  cursor: pointer;
+  font: inherit;
+  transition: border-color 0.15s;
+}
+.vault-link-row:hover { border-color: var(--accent); }
+.vault-link-title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vault-link-kind { color: var(--muted); font-size: 0.75em; flex: none; }
+
+/* Fenced code blocks with a copy button */
+.code-block {
+  margin: 0.55em 0;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--code, #1d1d1f);
+}
+.code-block-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 10px;
+  background: color-mix(in srgb, var(--code, #1d1d1f) 92%, white);
+  border-bottom: 1px solid rgba(255,255,255,0.12);
+}
+.code-block-lang {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.72em;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(255,255,255,0.65);
+}
+.code-block-copy {
+  border: 1px solid rgba(255,255,255,0.25);
+  border-radius: 8px;
+  background: transparent;
+  color: rgba(255,255,255,0.85);
+  font: inherit;
+  font-size: 0.72em;
+  padding: 3px 10px;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.code-block-copy:hover { background: rgba(255,255,255,0.12); }
+.code-block-body {
+  margin: 0;
+  padding: 12px 14px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.82em;
+  line-height: 1.55;
+  color: #e8e8ed;
+  overflow-x: auto;
+  white-space: pre;
+}
+.code-block-body code { background: transparent; padding: 0; }
+.tok-kw { color: #ff9f0a; font-weight: 600; }
+.tok-str { color: #a5d6a7; }
+.tok-com { color: #8e8e93; font-style: italic; }
+.tok-num { color: #6fa7ff; }
+.tok-tag { color: #ff6b6b; }
+.md-note-link {
+  border-bottom: 1px solid var(--accent);
+  border-radius: 2px;
+  padding: 0 1px;
+}
+
 @media (max-width: 720px) {
   .export-grid { grid-template-columns: 1fr; }
   .charts { grid-template-columns: 1fr; }

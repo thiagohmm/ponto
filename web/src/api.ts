@@ -1,4 +1,4 @@
-import type { AssistJust, AssistNoteTags, AssistStatus, Bank, Company, CompanyList, Config, DayDigest, DayInfo, Diario, Entry, EntryList, Folder, Home, KanbanBoard, KanbanCard, KanbanCardFile, KanbanColumn, Note, NoteFile, NoteList, Sum, Tag, VaultMeta, VaultRecord } from "./types";
+import type { AssistJust, AssistNoteTags, AssistStatus, Bank, Company, CompanyList, Config, DayDigest, DayInfo, Diario, Entry, EntryList, Folder, Home, KanbanBoard, KanbanCard, KanbanCardFile, KanbanColumn, Note, NoteBacklinks, NoteFile, NoteList, NoteLinks, NoteRevision, NoteSearchResult, NoteTemplate, Sum, Tag, VaultMeta, VaultRecord } from "./types";
 import { ApiError } from "./types";
 
 export type EntrySave = { dia: string; tin: string; tout: string; just: string; closeOpen?: boolean; confirmMidnight?: boolean; confirmOverlap?: boolean };
@@ -117,6 +117,28 @@ export const api = {
     req<Note>("/notes/" + id + "/folder", { method: "PUT", body: JSON.stringify({ folderId }) }),
   tagNote: (id: number, body: { tagId?: number; tagIds?: number[] }) =>
     req<Note>("/notes/" + id + "/tags", { method: "PUT", body: JSON.stringify(body) }),
+  searchNotes: (q: string, mode: string) =>
+    req<NoteSearchResult>("/notes/search?q=" + encodeURIComponent(q) + "&mode=" + encodeURIComponent(mode)),
+  noteRevisions: (id: number) =>
+    req<{ revisions: NoteRevision[] }>("/notes/" + id + "/revisions"),
+  noteRevision: (id: number, rid: number) =>
+    req<NoteRevision>("/notes/" + id + "/revisions/" + rid),
+  restoreNoteRevision: (id: number, revision: number) =>
+    req<Note>("/notes/" + id + "/revisions/" + revision + "/restore", {
+      method: "POST", body: JSON.stringify({ revision }),
+    }),
+  noteLinks: (id: number) =>
+    req<NoteLinks>("/notes/" + id + "/links"),
+  noteBacklinks: (id: number) =>
+    req<NoteBacklinks>("/notes/" + id + "/backlinks"),
+  noteTemplates: () =>
+    req<{ templates: NoteTemplate[] }>("/note-templates"),
+  createNoteTemplate: (name: string, body: string) =>
+    req<NoteTemplate>("/note-templates", { method: "POST", body: JSON.stringify({ name, body }) }),
+  updateNoteTemplate: (id: number, name: string, body: string) =>
+    req<NoteTemplate>("/note-templates/" + id, { method: "PUT", body: JSON.stringify({ name, body }) }),
+  removeNoteTemplate: (id: number) =>
+    req<{ ok: boolean }>("/note-templates/" + id, { method: "DELETE" }),
   removeNote: (id: number) => req<{ ok: boolean }>("/notes/" + id, { method: "DELETE" }),
   files: (noteId: number) => req<{ files: NoteFile[] }>("/notes/" + noteId + "/files"),
   uploadFile: async (noteId: number, file: File) => {

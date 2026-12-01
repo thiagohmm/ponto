@@ -23,7 +23,7 @@ Requisitos: Java 25, PostgreSQL rodando. Maven só serve para compilar.
 | `controller` | Menu CLI (`App`), API HTTP (`Web`), `Auth`, rotas por recurso (`NoteRoutes`, `KanbanRoutes`, `DiarioRoutes`, `AssistRoutes`) | **Nunca** fala com `infra` direto — só com `Service`. Nunca contém regra de negócio. |
 | `app` | Fachada `Service` + apps por capacidade (`TimesheetApp`, `CompanyApp`, `NotesApp`, `KanbanApp`, `FilesApp`, `DiarioApp`) | Orquestra; valida; lança as exceções de negócio. |
 | `model` | Records (`Entry`, `Company`, `Note`, `Kanban*`, `Report`, `Bank`, `Tag`, `Folder`…) e regras puras (`BankRules`, `Holidays`, `Parse`, `Str`, `Dur`, `Time`) | Sem SQL, sem HTTP. Testável isoladamente. |
-| `infra` | `Db` (conexão + migrações), stores com SQL (`Repo`, `NotesStore`, `KanbanStore`, `CompaniesStore`, `Diario`), `Files` + `Minio` (anexos), `Assist` (Ollama) | Único lugar com SQL. |
+| `infra` | `Db` (conexão + migrações), stores com SQL (`Repo`, `NotesStore`, `KanbanStore`, `CompaniesStore`, `Diario`), `Files` + `Minio` (anexos), `Assist` (Ollama), `Embedder` (embeddings via Ollama) | Único lugar com SQL. |
 | `view` | `Json`/`Json3` (HTTP), `Csv`/`Xls`/`Pdf` (exportação), `In`/`Out` (terminal) | Formatação, não regra. |
 
 ## Ciclo de vida de uma requisição HTTP
@@ -52,6 +52,10 @@ Requisitos: Java 25, PostgreSQL rodando. Maven só serve para compilar.
 | `GET/PUT /api/config` | Nome do usuário, dias de folga, jornada, vacuum |
 | `GET/POST/PUT/DELETE /api/companies(…)` | CRUD de empresas + ativação |
 | `web/src/api.ts` ↔ `NoteRoutes` / `KanbanRoutes` / `DiarioRoutes` / `AssistRoutes` | Notas, tags, pastas, anexos, kanban, diário, sugestões IA |
+| `GET /api/notes/search?q=&mode=text\|hybrid\|semantic` | Busca textual, semântica ou híbrida (merge texto + vetores) |
+| `GET /api/notes/{id}/revisions` · `GET /api/notes/{id}/revisions/{rid}` · `POST /api/notes/{id}/revisions/{rid}/restore` | Histórico da nota: listar, ver e restaurar uma revisão |
+| `GET/POST/PUT/DELETE /api/note-templates(…)` | Templates de nota por empresa (CRUD) |
+| `GET /api/notes/{id}/links` · `GET /api/notes/{id}/backlinks` | Links saindo da nota e links chegando nela |
 
 **Ao criar ou mudar um endpoint: atualize também `web/src/api.ts` e `web/src/types.ts`** (os tipos TypeScript são espelhados à mão).
 
@@ -76,8 +80,8 @@ Requisitos: Java 25, PostgreSQL rodando. Maven só serve para compilar.
 ![Modelo de dados](diagramas/img/er-modelo-dados.svg)
 
 - **Uma conexão JDBC** aberta por `Db.open`; todas as empresas compartilham conexão e `lock`.
-- Migrações versionadas in `infra/Migrations.java` (`VERSION = 7`): a new installation creates the full schema in one transaction; **each step advances exactly one version** (`Migrations.java` stamps only v7, `test/ponto/TestDb.java` and `web/test/fixture` assert the history is 1…7 and that a database from the future is refused). v6 → v7 adds `vault_meta` + `vault_item`.
-- Tables: `company`, `ponto`, `dia_flag`, `cfg`, `folder`, `note`, `tag`, `note_tag`, `note_file`, `kanban_column`, `kanban_card`, `kanban_block`, `kanban_card_file`, `object_job`, `day_digest`, `vault_meta`, `vault_item`, `schema_migrations`.
+- Migrações versionadas in `infra/Migrations.java` (`VERSION = 11`): a new installation creates the full schema in one transaction; **each step advances exactly one version** (`Migrations.java` stamps only v11, `test/ponto/TestDb.java` and `web/test/fixture` assert the history is 1…11 and that a database from the future is refused). v10 → v11 adds the knowledge base: `note_revision` (history), `note_template` (note templates), `note_link` (wikilinks and markdown links between notes), `note_embedding` (semantic search).
+- Tables: `company`, `ponto`, `dia_flag`, `cfg`, `folder`, `note`, `tag`, `note_tag`, `note_file`, `note_revision`, `note_template`, `note_link`, `note_embedding`, `kanban_column`, `kanban_card`, `kanban_block`, `kanban_card_file`, `object_job`, `day_digest`, `vault_meta`, `vault_item`, `schema_migrations`.
 - The vault is **not** partitioned by company: one master password opens every company's records, and `vault_item.company_id` is a tag the server may filter and orphan-check — never a secret. A trigger stops a credential from moving between companies, and deleting a company that still holds credentials is refused (409) until its rows are wiped.
 - No column of `vault_meta`/`vault_item` ever holds plaintext: `salt`, `iterations` and `kdf` are public KDF parameters, `check_blob` and `blob` are AES-GCM envelopes (`iv ‖ ciphertext ‖ tag`) produced by the client. Nothing in the backend can open them — there is no key and no password here.
 - Partição por empresa via `company_id` + FKs compostas (ex.: `UNIQUE(id, company_id)`), com trigger garantindo que nota e tag sejam da mesma empresa.
@@ -105,6 +109,36 @@ Requisitos: Java 25, PostgreSQL rodando. Maven só serve para compilar.
 
 - `DiarioRoutes` + `app/DiarioApp` geram o resumo do dia (`day_digest`) a partir do ponto, notas e kanban.
 - `infra/Assist` fala com Ollama em `127.0.0.1` para sugerir **tags de nota** e **categorias de justificativa**. Sem Ollama: botões não aparecem, nada quebra.
+- `infra/Embedder` calcula **embeddings de notas** (`/api/embed`) para a **busca semântica** e grava na tabela `note_embedding`.
+  Sem Ollama/modelo ou sem a extensão `vector` no Postgres: a busca cai para a textual, nada quebra.
+  Variáveis: `PONTO_OLLAMA_URL` (mesmo Ollama do Assist), `PONTO_EMBED_MODEL` (padrão `nomic-embed-text`).
+  Sem a extensão `vector` instalada, os vetores são guardados como texto e a busca semântica faz cosine distance
+  em Java — o recurso funciona, só é mais lento. Para uso sério, instale o pgvector:
+  `CREATE EXTENSION vector;` (ou veja `docs/backend.md`, seção de busca semântica).
+
+## Base de conhecimento (notas)
+
+As notas têm quatro recursos novos, todos opcionais e sem dependência externa obrigatória:
+
+| Recurso | Onde | Observações |
+|---|---|---|
+| **Links entre notas** | `[[wikilinks]]` e markdown links `[texto](/notas/{id})` | Gravadas em `note_link` (`kind`: `wikilink` ou `md`). Extraídas a cada save, prunadas quando o link é removido, e resolvidas por título. `GET /api/notes/{id}/links` devolve as notas ligadas; `/backlinks`, as notas que ligam para esta. Links [[título]] ainda sem alvo são ignorados. |
+| **Histórico de revisões** | `note_revision` (snapshot completo por save) | Revisões são criadas **antes** de cada update, com limite de 50 por nota. Restaurar recria o estado atual como revisão antes de aplicar o snapshot antigo. `revisions()`, `revision()`, `restoreRevision()`. |
+| **Templates** | `note_template` | CRUD por empresa (`GET/POST /api/note-templates`, `PUT/DELETE /{id}`). Aplicar um template substitui título e conteúdo da nota (com confirmação e snapshot). |
+| **Busca semântica** | `note_embedding` + `Embedder` | Embeddings calculados no save (`Embedder.embedOne` via `/api/embed`) e consultados por `<=>` (pgvector) ou por cosine distance em Java. Modos de busca: `text` (atual), `semantic` (só vetores), `hybrid` (vetores + texto, padrão no UI). Sem Ollama/`vector`: cai silenciosamente para a busca textual. |
+
+### Codificação no frontend
+
+- **Code fences**: blocos ``` delimitam código; o renderizador (`md.tsx`) aplica um tokenizer
+  próprio (`codeTokens.ts` — keywords, strings, comentários, números, tags de HTML) e um botão
+  Copiar. Sem dependências novas.
+- **Markdown links para notas**: `[texto](/notas/{id})` vira um link na preview (react-router),
+  no mesmo padrão dos wikilinks.
+
+### Testes
+
+`test/ponto/model/KnowledgeBaseTest.java` cobre revisões (snapshot, restauração, limite de 50),
+templates, extração/pruning de links e degradação da busca semântica.
 
 ## Cofre de senha (zero-knowledge)
 

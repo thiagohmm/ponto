@@ -1,4 +1,4 @@
-import { NoteNavigation } from "./NoteNavigation";
+import { NoteNavigation, type SearchMode } from "./NoteNavigation";
 import { fileName, folderOf, tagIds, isInside } from "./noteTree";
 import { normalize, noteHaystack, noteMatchesNormalized, queryTerms } from "./noteSearch";
 import { NoteAttachments } from "./NoteAttachments";
@@ -9,7 +9,9 @@ import { NoteBody, type Look, type NoteBodyHandle } from "../NoteBody";
 import { NOTE_COLORS, NOTE_FONTS, NotePreview, toggleTodoLine } from "../md";
 import { useConfirm } from "../ui/Confirm";
 import { useAssist } from "../useAssist";
-import type { Folder, Tag } from "../types";
+import type { Folder, Note, NoteRevision, NoteTemplate, Tag } from "../types";
+import { diffLines, describeChange } from "../diff";
+import { NoteLinksPanel, RevisionsPanel, TemplatesPanel } from "./NotesPanels";
 import { useNotesWorkspace } from "./useNotesWorkspace";
 import { useNoteFiles } from "./useNoteFiles";
 import { TODO_PREFIX } from "../noteBodyDom";
@@ -49,13 +51,42 @@ export function NotesPage() {
   const lookNode = useRef<HTMLDivElement | null>(null);
   const [look, setLook] = useState<Look>({});
 
+  const [searchMode, setSearchMode] = useState<SearchMode>("text");
+  const [semanticNotes, setSemanticNotes] = useState<Note[] | null>(null);
+  const [panel, setPanel] = useState<"history" | "templates" | "links" | null>(null);
+  const [revisions, setRevisions] = useState<NoteRevision[]>([]);
+  const [revisionsLoaded, setRevisionsLoaded] = useState(false);
+  const [revisionDetail, setRevisionDetail] = useState<NoteRevision | null>(null);
+  const [templates, setTemplates] = useState<NoteTemplate[]>([]);
+  const [templatesLoaded, setTemplatesLoaded] = useState(false);
+  const [templateManage, setTemplateManage] = useState(false);
+  const [newTemplateName, setNewTemplateName] = useState("");
+  const [newTemplateBody, setNewTemplateBody] = useState("");
+  const [linksOut, setLinksOut] = useState<{ id: number; title: string; kind: string }[]>([]);
+  const [linksIn, setLinksIn] = useState<{ id: number; title: string; kind: string }[]>([]);
+  const [linksLoaded, setLinksLoaded] = useState(false);
+
   const indexedNotes = useMemo(() => {
     const byTag = new Map(tags.map((t) => [t.id, t]));
     const tagName = (id: number) => byTag.get(id)?.name ?? "";
     return notes.map((note) => ({ note, haystack: normalize(noteHaystack(note, tagName)) }));
   }, [notes, tags]);
 
+  useEffect(() => {
+    if (searchMode === "text" || !q.trim()) { setSemanticNotes(null); return; }
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      api.searchNotes(q, searchMode)
+        .then((r) => { if (!cancelled) setSemanticNotes(r.notes); })
+        .catch(() => { if (!cancelled) setSemanticNotes(null); });
+    }, 300);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [q, searchMode]);
+
   const visible = useMemo(() => {
+    if (searchMode !== "text" && semanticNotes) {
+      return semanticNotes.filter((n) => !tagHere || tagIds(n).includes(tagHere));
+    }
     const terms = queryTerms(q);
     return indexedNotes
       .filter(({ note, haystack }) => {
@@ -63,10 +94,14 @@ export function NotesPage() {
         return noteMatchesNormalized(terms, haystack);
       })
       .map(({ note }) => note);
-  }, [indexedNotes, q, tagHere]);
+  }, [indexedNotes, q, tagHere, searchMode, semanticNotes]);
   const editingTags = tagIds(notes.find((n) => n.id === currentId));
 
-  useEffect(() => { setPickTag(false); setLook({}); setSuggestIds([]); }, [currentId]);
+  useEffect(() => {
+    setPickTag(false); setLook({}); setSuggestIds([]);
+    setRevisions([]); setRevisionsLoaded(false); setRevisionDetail(null); setPanel(null);
+    setLinksOut([]); setLinksIn([]); setLinksLoaded(false);
+  }, [currentId]);
 
   useEffect(() => {
     if (!currentId) {
@@ -128,6 +163,120 @@ export function NotesPage() {
       return;
     }
     bodyRef.current?.insertTodo();
+  }
+
+  async function loadRevisions() {
+    if (!currentId) return;
+    try {
+      const r = await api.noteRevisions(currentId);
+      setRevisions(r.revisions ?? []);
+      setRevisionsLoaded(true);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "não carregou histórico");
+    }
+  }
+
+  async function loadTemplates() {
+    if (templatesLoaded) return;
+    try {
+      const r = await api.noteTemplates();
+      setTemplates(r.templates ?? []);
+      setTemplatesLoaded(true);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "não carregou templates");
+    }
+  }
+
+  async function loadLinks() {
+    if (!currentId) return;
+    try {
+      const [out, inr] = await Promise.all([api.noteLinks(currentId), api.noteBacklinks(currentId)]);
+      setLinksOut(out.links ?? []);
+      setLinksIn(inr.backlinks ?? []);
+      setLinksLoaded(true);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "não carregou links");
+    }
+  }
+
+  async function restoreRevision(rev: NoteRevision) {
+    if (!(await confirm({
+      title: "Restaurar revisão",
+      message: "O conteúdo atual será salvo como uma revisão antes de restaurar " + rev.title.slice(0, 40) + ".",
+      ok: "Restaurar",
+    }))) return;
+    setErr("");
+    try {
+      const note = await api.restoreNoteRevision(currentId, rev.id);
+      apply(note);
+      markClean();
+      setNotes((list) => list.map((n) => n.id === note.id ? note : n));
+      setRevisionDetail(null);
+      await loadRevisions();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "não restaurou");
+    }
+  }
+
+  async function applyTemplate(t: NoteTemplate) {
+    if (!(await confirm({
+      title: "Aplicar template",
+      message: "«" + t.name + "» será usado para preencher título e conteúdo. O texto atual será substituído.",
+      ok: "Aplicar",
+      tone: "stamp",
+    }))) return;
+    setErr("");
+    try {
+      await persist();
+      const cur = notesRef.current.find((n) => n.id === currentId);
+      const note = await api.updateNote(currentId, { title: t.name, body: t.body, revision: cur ? cur.revision : 0 });
+      apply(note);
+      markClean();
+      setNotes((list) => list.map((n) => n.id === note.id ? note : n));
+      setPanel(null);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "não aplicou template");
+    }
+  }
+
+  async function saveNewTemplate() {
+    if (!newTemplateName.trim()) return;
+    setErr("");
+    try {
+      const t = await api.createNoteTemplate(newTemplateName.trim(), newTemplateBody);
+      setTemplates((list) => [...list, t].sort((a, b) => a.name.localeCompare(b.name, "pt")));
+      setTemplatesLoaded(true);
+      setNewTemplateName("");
+      setNewTemplateBody("");
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "não criou template");
+    }
+  }
+
+  async function renameTemplate(t: NoteTemplate) {
+    const name = window.prompt("renomear template", t.name);
+    if (!name || name.trim() === t.name) return;
+    try {
+      const next = await api.updateNoteTemplate(t.id, name.trim(), t.body);
+      setTemplates((list) => list.map((x) => x.id === next.id ? next : x).sort((a, b) => a.name.localeCompare(b.name, "pt")));
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "não renomeou template");
+    }
+  }
+
+  async function removeTemplate(t: NoteTemplate) {
+    if (!(await confirm({
+      title: "Apagar template",
+      message: "O template «" + t.name + "» será apagado. Sem volta.",
+      ok: "Apagar",
+      tone: "stamp",
+    }))) return;
+    try {
+      await api.removeNoteTemplate(t.id);
+      setTemplates((list) => list.filter((x) => x.id !== t.id));
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "não apagou template");
+    }
   }
 
   async function openWiki(name: string) {
@@ -344,7 +493,7 @@ export function NotesPage() {
       <NoteNavigation notes={notes} folders={folders} tags={tags} visible={visible} currentId={currentId}
         q={q} setQ={setQ} here={here} setHere={setHere} tagHere={tagHere} setTagHere={setTagHere}
         open={open} setOpen={setOpen} dropOn={dropOn} setDropOn={setDropOn}
-        actions={navActions} />
+        actions={navActions} searchMode={searchMode} setSearchMode={setSearchMode} />
 
       <section
         className="vault-editor"
@@ -441,9 +590,73 @@ export function NotesPage() {
                 </div>
               )}
               <button className="btn" onMouseDown={(e) => e.preventDefault()} onClick={insertTodo} title="inserir tarefa">Tarefa</button>
+              <button
+                type="button"
+                className={"btn" + (panel === "history" ? " on" : "")}
+                onClick={() => {
+                  const next = panel === "history" ? null : "history";
+                  setPanel(next);
+                  setRevisionDetail(null);
+                  if (next === "history" && !revisionsLoaded) void loadRevisions();
+                }}
+              >Histórico</button>
+              <button
+                type="button"
+                className={"btn" + (panel === "templates" ? " on" : "")}
+                onClick={() => {
+                  const next = panel === "templates" ? null : "templates";
+                  setPanel(next);
+                  if (next === "templates") void loadTemplates();
+                }}
+              >Template</button>
+              <button
+                type="button"
+                className={"btn" + (panel === "links" ? " on" : "")}
+                onClick={() => {
+                  const next = panel === "links" ? null : "links";
+                  setPanel(next);
+                  if (next === "links" && !linksLoaded) void loadLinks();
+                }}
+              >Links</button>
               <button className="btn" disabled={busy || !dirty} onClick={() => void persist()}>Salvar</button>
               <button className="btn danger" disabled={busy} onClick={() => void remove()}>apagar</button>
             </div>
+            {panel === "history" && (
+              <RevisionsPanel
+                revisions={revisions}
+                loading={!revisionsLoaded}
+                currentTitle={title}
+                detail={revisionDetail}
+                onDetail={setRevisionDetail}
+                onRestore={(rev) => void restoreRevision(rev)}
+                diffFor={(rev) => diffLines(rev.body, body)}
+                describe={(rev) => describeChange(rev.body, body)}
+              />
+            )}
+            {panel === "templates" && (
+              <TemplatesPanel
+                templates={templates}
+                loading={!templatesLoaded}
+                manage={templateManage}
+                setManage={setTemplateManage}
+                newName={newTemplateName}
+                newBody={newTemplateBody}
+                onNewName={setNewTemplateName}
+                onNewBody={setNewTemplateBody}
+                onSaveNew={() => void saveNewTemplate()}
+                onApply={(t) => void applyTemplate(t)}
+                onRename={(t) => void renameTemplate(t)}
+                onRemove={(t) => void removeTemplate(t)}
+              />
+            )}
+            {panel === "links" && (
+              <NoteLinksPanel
+                links={linksOut}
+                backlinks={linksIn}
+                loading={!linksLoaded}
+                onOpen={(id) => void openNote(id)}
+              />
+            )}
             <input
               ref={titleRef}
               className="vault-title"

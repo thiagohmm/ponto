@@ -1,4 +1,7 @@
 import type { CSSProperties, ReactNode } from "react";
+import { useState } from "react";
+import { Link } from "react-router-dom";
+import { tokenizeCode } from "./codeTokens";
 
 export const NOTE_COLORS: { id: string; label: string; value: string }[] = [
   { id: "ink", label: "preto", value: "#1d1d1f" },
@@ -160,7 +163,7 @@ export function encodeLine(runs: Mark[]): string {
   return peelTodo(mergeMarks(runs)).map(encodeRun).join("");
 }
 
-const INLINE = /(\[\[(?:[^\]|\n]+)(?:\|[^\]\n]+)?\]\]|\*\*[^*]+?\*\*|`[^`]+`|\*[^*\n]+?\*)/g;
+const INLINE = /(\[\[(?:[^\]|\n]+)(?:\|[^\]\n]+)?\]\]|\[[^\]]+\]\(\s*(?:[^)\s]*\/)?#?\/notas\/(\d+)\s*\)|\*\*[^*]+?\*\*|`[^`]+`|\*[^*\n]+?\*)/g;
 
 function mdBits(text: string, onWiki: (title: string) => void, key: string): ReactNode[] {
   const out: ReactNode[] = [];
@@ -180,6 +183,23 @@ function mdBits(text: string, onWiki: (title: string) => void, key: string): Rea
           {alias}
         </button>,
       );
+    } else if (tok.startsWith("[") && !tok.startsWith("[[")) {
+      // markdown link to a note: [text](/notes/123) or [text](#/notes/123)
+      const m = /^\[([^\]]*)\]\(\s*(?:[^)\s]*\/)?#?\/notas\/(\d+)\s*\)$/.exec(tok);
+      if (m) {
+        out.push(
+          <Link key={key + n} className="wiki md-note-link" to={"/notas/" + m[2]}>
+            {m[1]}
+          </Link>,
+        );
+        last = at + tok.length;
+        n++;
+        continue;
+      }
+      out.push(tok);
+      last = at + tok.length;
+      n++;
+      continue;
     } else if (tok.startsWith("**")) {
       out.push(<strong key={key + n}>{tok.slice(2, -2)}</strong>);
     } else if (tok.startsWith("`")) {
@@ -234,6 +254,38 @@ export function toggleTodoLine(body: string, line: number): string {
   return lines.join("\n");
 }
 
+/** Minimal syntax highlighting for a fenced code block. */
+function highlight(code: string, lang: string): ReactNode[] {
+  return tokenizeCode(code, lang).map((t, i) => {
+    if (t.kind === "txt" || t.kind === "punct") return t.text;
+    return <span key={i} className={"tok-" + t.kind}>{t.text}</span>;
+  });
+}
+
+export function CodeBlock({ lang, code }: { lang: string; code: string }) {
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(code);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch {
+      /* clipboard unavailable */
+    }
+  };
+  return (
+    <div className="code-block">
+      <div className="code-block-head">
+        {lang ? <span className="code-block-lang">{lang}</span> : <span />}
+        <button type="button" className="code-block-copy" onClick={() => void copy()}>
+          {copied ? "Copiado ✓" : "Copiar"}
+        </button>
+      </div>
+      <pre className="code-block-body"><code>{highlight(code, lang)}</code></pre>
+    </div>
+  );
+}
+
 export function NotePreview({
   body, onWiki, onToggle,
 }: {
@@ -242,30 +294,63 @@ export function NotePreview({
   onToggle?: (line: number) => void;
 }) {
   if (!body.trim()) return <p className="muted">nota vazia</p>;
-  return (
-    <div className="note-preview">
-      {body.split("\n").map((line, i) => {
-        const todo = TODO_LINE.exec(line);
-        if (todo) {
-          const done = todo[2] !== " ";
-          const text = todo[3].replace(/^\s/, "");
-          return (
-            <label key={i} className={"md-todo" + (done ? " done" : "")}>
-              <input type="checkbox" checked={done} onChange={() => onToggle?.(i)} />
-              <span>{text ? inline(text, onWiki, "td" + i) : <span className="muted">tarefa</span>}</span>
-            </label>
-          );
-        }
-        if (line.startsWith("### ")) return <h3 key={i}>{inline(line.slice(4), onWiki, "h3" + i)}</h3>;
-        if (line.startsWith("## ")) return <h2 key={i}>{inline(line.slice(3), onWiki, "h2" + i)}</h2>;
-        if (line.startsWith("# ")) return <h1 key={i}>{inline(line.slice(2), onWiki, "h1" + i)}</h1>;
-        if (/^---+$/.test(line.trim())) return <hr key={i} />;
-        if (/^[-*] /.test(line)) return <div key={i} className="md-li">{inline(line.slice(2), onWiki, "li" + i)}</div>;
-        if (!line.trim()) return <div key={i} className="md-gap" />;
-        return <p key={i}>{inline(line, onWiki, "p" + i)}</p>;
-      })}
-    </div>
-  );
+  const lines = body.split("\n");
+  const blocks: ReactNode[] = [];
+  let fence: string | null = null;
+  let fenceLang = "";
+  let fenceBuf = "";
+  let fenceStart = 0;
+  const flushFence = () => {
+    if (fence === null) return;
+    blocks.push(<CodeBlock key={"cb" + fenceStart} lang={fenceLang} code={fenceBuf} />);
+    fence = null;
+    fenceBuf = "";
+    fenceLang = "";
+  };
+  lines.forEach((line, i) => {
+    const fenceMatch = /^\s*```(\w*)\s*$/.exec(line);
+    if (fenceMatch) {
+      if (fence === null) {
+        fence = line;
+        fenceLang = fenceMatch[1];
+        fenceBuf = "";
+        fenceStart = i;
+      } else {
+        flushFence();
+      }
+      return;
+    }
+    if (fence !== null) {
+      fenceBuf += (fenceBuf ? "\n" : "") + line;
+      return;
+    }
+    blocks.push(
+      renderLine(line, i, onWiki, onToggle),
+    );
+  });
+  flushFence();
+  return <div className="note-preview">{blocks}</div>;
+}
+
+function renderLine(line: string, i: number, onWiki: (title: string) => void, onToggle?: (line: number) => void): ReactNode {
+  const todo = TODO_LINE.exec(line);
+  if (todo) {
+    const done = todo[2] !== " ";
+    const text = todo[3].replace(/^\s/, "");
+    return (
+      <label key={i} className={"md-todo" + (done ? " done" : "")}>
+        <input type="checkbox" checked={done} onChange={() => onToggle?.(i)} />
+        <span>{text ? inline(text, onWiki, "td" + i) : <span className="muted">tarefa</span>}</span>
+      </label>
+    );
+  }
+  if (line.startsWith("### ")) return <h3 key={i}>{inline(line.slice(4), onWiki, "h3" + i)}</h3>;
+  if (line.startsWith("## ")) return <h2 key={i}>{inline(line.slice(3), onWiki, "h2" + i)}</h2>;
+  if (line.startsWith("# ")) return <h1 key={i}>{inline(line.slice(2), onWiki, "h1" + i)}</h1>;
+  if (/^---+$/.test(line.trim())) return <hr key={i} />;
+  if (/^[-*] /.test(line)) return <div key={i} className="md-li">{inline(line.slice(2), onWiki, "li" + i)}</div>;
+  if (!line.trim()) return <div key={i} className="md-gap" />;
+  return <p key={i}>{inline(line, onWiki, "p" + i)}</p>;
 }
 
 export function visibleLine(line: string): string {

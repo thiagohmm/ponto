@@ -10,6 +10,8 @@ import ponto.model.KanbanCard;
 import ponto.model.KanbanCardFile;
 import ponto.model.KanbanColumn;
 import ponto.model.Note;
+import ponto.model.NoteRevision;
+import ponto.model.NoteTemplate;
 import ponto.model.NoteFile;
 import ponto.model.Report;
 import ponto.app.Service;
@@ -60,6 +62,25 @@ public final class Json {
         m.put("revision", n.revision());
         m.put("folderId", n.folderId());
         m.put("tagIds", n.tagIds() == null ? java.util.List.of() : n.tagIds());
+        return m;
+    }
+
+    public static Map<String, Object> json(NoteRevision r) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("id", r.id());
+        m.put("noteId", r.noteId());
+        m.put("title", r.title());
+        m.put("body", r.body());
+        m.put("created", r.created());
+        return m;
+    }
+
+    public static Map<String, Object> json(NoteTemplate t) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("id", t.id());
+        m.put("name", t.name());
+        m.put("body", t.body());
+        m.put("created", t.created());
         return m;
     }
 

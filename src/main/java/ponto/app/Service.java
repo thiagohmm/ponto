@@ -3,6 +3,7 @@ package ponto.app;
 import ponto.Bad;
 import ponto.infra.Assist;
 import ponto.infra.CompaniesStore;
+import ponto.infra.Embedder;
 import ponto.infra.Db;
 import ponto.infra.Files;
 import ponto.infra.KanbanStore;
@@ -17,6 +18,7 @@ import java.time.LocalTime;
 import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -160,6 +162,13 @@ public final class Service {
         files.kick();
     }
 
+    /** Re-embed a note's content; failures are swallowed (search degrades to text). */
+    private void refreshEmbedding(Note n) {
+        try {
+            notes.store().refreshEmbedding(n);
+        } catch (RuntimeException ignored) { /* embeddings are optional */ }
+    }
+
     public void deleteKanbanCard(int id) {
         db.transaction(() -> {
             kanban.byId(id);
@@ -207,11 +216,13 @@ public final class Service {
     public Note createNote(String title, String body, Integer folderId, List<Integer> tagIds) {
         Note n = notes.create(title, body, folderId, tagIds);
         cache.invalidate(companyId(), ReadCache.Domain.NOTES, ReadCache.Domain.DIARIO);
+        refreshEmbedding(n);
         return n;
     }
     public Note updateNote(int id, String title, String body, int revision) {
         Note n = notes.update(id, title, body, revision);
         cache.invalidate(companyId(), ReadCache.Domain.NOTES, ReadCache.Domain.DIARIO);
+        refreshEmbedding(n);
         return n;
     }
     public Note moveNote(int id, Integer folderId) {
@@ -610,5 +621,70 @@ public final class Service {
 
     public Map<String, Object> saveHttpClientCollection(String blobJson) {
         return httpClient.save(blobJson);
+    }
+
+    // ---- notes: revisions, templates, links, semantic search ----
+    public List<NoteRevision> noteRevisions(int id) { return notes.revisions(id); }
+    public NoteRevision noteRevision(int id, int revId) { return notes.revision(id, revId); }
+    public Note restoreNoteRevision(int id, int revId, int revision) {
+        Note n = notes.restoreRevision(id, revId, revision);
+        cache.invalidate(companyId(), ReadCache.Domain.NOTES, ReadCache.Domain.DIARIO);
+        refreshEmbedding(n);
+        return n;
+    }
+    public List<NoteTemplate> noteTemplates() {
+        return cache.get(companyId(), ReadCache.Domain.NOTES, "templates", () -> List.copyOf(notes.templates()));
+    }
+    public NoteTemplate createNoteTemplate(String name, String body) {
+        NoteTemplate t = notes.createTemplate(name, body);
+        cache.invalidate(companyId(), ReadCache.Domain.NOTES);
+        return t;
+    }
+    public NoteTemplate updateNoteTemplate(int id, String name, String body) {
+        NoteTemplate t = notes.updateTemplate(id, name, body);
+        cache.invalidate(companyId(), ReadCache.Domain.NOTES);
+        return t;
+    }
+    public void deleteNoteTemplate(int id) {
+        notes.deleteTemplate(id);
+        cache.invalidate(companyId(), ReadCache.Domain.NOTES);
+    }
+    public List<Map<String, Object>> noteLinks(int id) { return notes.linksOut(id); }
+    public List<Map<String, Object>> noteBacklinks(int id) { return notes.linksIn(id); }
+
+    /**
+     * Search notes. "text" keeps the existing word-in-haystack behavior;
+     * "semantic" and "hybrid" use the pgvector embedding nearest to the query
+     * (hybrid prepends them to the text matches). Falls back to text when no
+     * embedding is available.
+     */
+    public List<Note> searchNotes(String q, String mode) {
+        String needle = q == null ? "" : q.trim();
+        if (needle.isEmpty()) return List.of();
+        boolean semantic = "semantic".equals(mode) || "hybrid".equals(mode);
+        List<Note> text = notes.list(needle);
+        if (!semantic) return text;
+        List<Float> v;
+        try {
+            v = Embedder.env().embedOne(needle);
+        } catch (RuntimeException e) {
+            return text;
+        }
+        if (v == null || v.isEmpty()) return text;
+        List<NotesStore.SearchHit> hits = notes.store().searchEmbeddings(v, 25);
+        if (hits.isEmpty()) return text;
+        Map<Integer, Note> byId = new HashMap<>();
+        List<Note> out = new ArrayList<>();
+        for (NotesStore.SearchHit hit : hits) {
+            if (byId.get(hit.id()) == null) {
+                try { byId.put(hit.id(), notes.store().byId(hit.id())); } catch (ponto.NotFound e) { continue; }
+            }
+            out.add(byId.get(hit.id()));
+        }
+        if ("semantic".equals(mode)) return out;
+        Set<Integer> seen = new HashSet<>();
+        for (Note n : out) seen.add(n.id());
+        for (Note n : text) if (seen.add(n.id())) out.add(n);
+        return out;
     }
 }

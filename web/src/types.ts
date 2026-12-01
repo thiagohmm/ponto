@@ -338,6 +338,49 @@ export type VaultRecord = {
   updatedAt: string;
 };
 
+export type NoteRevision = {
+  id: number;
+  noteId: number;
+  title: string;
+  body: string;
+  created: string;
+};
+
+export type NoteRevisionList = {
+  revisions: NoteRevision[];
+};
+
+export type NoteTemplate = {
+  id: number;
+  name: string;
+  body: string;
+  created: string;
+};
+
+export type NoteTemplateList = {
+  templates: NoteTemplate[];
+};
+
+export type NoteLink = {
+  id: number;
+  title: string;
+  kind: string;
+};
+
+export type NoteLinks = {
+  links: NoteLink[];
+};
+
+export type NoteBacklinks = {
+  backlinks: NoteLink[];
+};
+
+export type NoteSearchResult = {
+  total: number;
+  notes: Note[];
+  mode: string;
+};
+
 export class ApiError extends Error {
   status: number;
   need?: string;
