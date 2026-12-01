@@ -17,6 +17,41 @@
     return res;
   }
 
+  // —— Keychain (Fase 1/2) ——
+  // The browser only ever sends the account name; the secret travels to the
+  // OS keychain via the server and is never read back into the page.
+  async function keychainStatus() {
+    try {
+      const res = await apiFetch("/api/keychain/status");
+      const data = await res.json();
+      return !!(data && data.available);
+    } catch {
+      return false;
+    }
+  }
+
+  async function keychainSet(account, secret) {
+    const res = await apiFetch("/api/keychain/set", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ account, secret }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || "Falha ao gravar no cofre.");
+    return true;
+  }
+
+  async function keychainDelete(account) {
+    const res = await apiFetch("/api/keychain/delete", {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ account }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || "Falha ao apagar do cofre.");
+    return true;
+  }
+
   const CONTENT_TYPES = {
     json: "application/json",
     text: "text/plain",
@@ -247,7 +282,7 @@
     const first = defaultRequest({ name: "Untitled Request" });
     return {
       name: "Minha collection", activeId: first.id, items: [first], folders: [],
-      environments: [], activeEnvironmentId: null, collectionVariables: {},
+      environments: [], activeEnvironmentId: null, collectionVariables: {}, collectionSecretVars: [],
     };
   }
 
@@ -260,10 +295,14 @@
       if (!e.id) e.id = "env_" + Math.random().toString(36).slice(2, 10);
       if (!e.name || !String(e.name).trim()) e.name = "Environment";
       if (!e.variables || typeof e.variables !== "object") e.variables = {};
+      if (!Array.isArray(e.secretVars)) e.secretVars = [];
+      e.secretVars = e.secretVars.filter((k) => typeof k === "string" && k.trim());
     });
     const envIds = new Set(raw.environments.map((e) => e.id));
     if (!envIds.has(raw.activeEnvironmentId)) raw.activeEnvironmentId = raw.environments[0] ? raw.environments[0].id : null;
     if (!raw.collectionVariables || typeof raw.collectionVariables !== "object") raw.collectionVariables = {};
+    if (!Array.isArray(raw.collectionSecretVars)) raw.collectionSecretVars = [];
+    raw.collectionSecretVars = raw.collectionSecretVars.filter((k) => typeof k === "string" && k.trim());
     const folderMap = new Map();
     raw.folders.forEach((f) => {
       if (!f || typeof f !== "object") return;
@@ -289,6 +328,8 @@
       if (!Array.isArray(it.tests)) it.tests = [];
       it.tests.forEach((t) => { if (t && !t.id) t.id = "t_" + Math.random().toString(36).slice(2, 10); });
       if (!it.vars || typeof it.vars !== "object") it.vars = {};
+      if (!Array.isArray(it.secretVars)) it.secretVars = [];
+      it.secretVars = it.secretVars.filter((k) => typeof k === "string" && k.trim());
     });
     const activeId = raw.items.some((i) => i.id === raw.activeId) ? raw.activeId : raw.items[0].id;
     return {
@@ -296,6 +337,10 @@
       activeId,
       items: raw.items,
       folders: raw.folders,
+      environments: raw.environments,
+      activeEnvironmentId: raw.activeEnvironmentId,
+      collectionVariables: raw.collectionVariables,
+      collectionSecretVars: raw.collectionSecretVars,
     };
   }
 
@@ -343,6 +388,7 @@
           environments: state.environments || [],
           activeEnvironmentId: state.activeEnvironmentId || null,
           collectionVariables: state.collectionVariables || {},
+          collectionSecretVars: state.collectionSecretVars || [],
         }),
       });
       const data = await res.json();
@@ -1185,32 +1231,53 @@
   }
 
   function variableValues(item) {
-    // Precedence: request > environment > collection
+    // Precedence: request > environment > collection. Secret variables are
+    // deliberately absent — their values live in the OS keychain and are
+    // resolved server-side at send time (Fase 2).
     const out = new Map();
+    const secret = secretVarNames(item);
     const col = state.collectionVariables;
-    if (col && typeof col === "object") Object.entries(col).forEach(([k, v]) => { if (k) out.set(k, String(v)); });
+    if (col && typeof col === "object") Object.entries(col).forEach(([k, v]) => { if (k && !secret.has(k)) out.set(k, String(v)); });
     const env = activeEnvironment();
     if (env && env.variables && typeof env.variables === "object") {
-      Object.entries(env.variables).forEach(([k, v]) => { if (k) out.set(k, String(v)); });
+      Object.entries(env.variables).forEach(([k, v]) => { if (k && !secret.has(k)) out.set(k, String(v)); });
     }
     const req = item && item.vars;
     if (req && typeof req === "object") {
-      Object.entries(req).forEach(([k, v]) => { if (k) out.set(k, String(v)); });
+      Object.entries(req).forEach(([k, v]) => { if (k && !secret.has(k)) out.set(k, String(v)); });
     }
     return out;
   }
 
-  /** Interpolates {{var}} placeholders. Returns { text, missing: [names] }. */
+  /** Names of secret variables visible to this request (request > env > collection). */
+  function secretVarNames(item) {
+    const out = new Set();
+    const collect = (arr) => { if (Array.isArray(arr)) arr.forEach((k) => { if (k) out.add(k); }); };
+    collect(state.collectionSecretVars);
+    const env = activeEnvironment();
+    if (env) collect(env.secretVars);
+    if (item) collect(item.secretVars);
+    return out;
+  }
+
+  /**
+   * Interpolates {{var}} placeholders. Secret variables keep their placeholder
+   * (the value is never known in the browser) and are reported in `secrets`.
+   * Returns { text, missing: [names], secrets: [names] }.
+   */
   function interpolate(text, item) {
-    if (text == null) return { text: "", missing: [] };
+    if (text == null) return { text: "", missing: [], secrets: [] };
     const vals = variableValues(item);
+    const secrets = secretVarNames(item);
     const missing = new Set();
+    const found = new Set();
     const out = String(text).replace(VAR_RE, (m, name) => {
       if (vals.has(name)) return vals.get(name);
+      if (secrets.has(name)) { found.add(name); return m; }
       missing.add(name);
       return m;
     });
-    return { text: out, missing: [...missing] };
+    return { text: out, missing: [...missing], secrets: [...found] };
   }
 
   function interpolateAll(item, { url, headers, body }) {
@@ -1222,10 +1289,17 @@
     }));
     const b = interpolate(body, item);
     const missing = new Set();
+    const secrets = new Set();
     for (const t of [u.text, b.text, ...hs.map((h) => h.name), ...hs.map((h) => h.value)]) {
-      for (const m of t.matchAll(VAR_RE)) missing.add(m[1]);
+      for (const m of t.matchAll(VAR_RE)) {
+        const n = m[1];
+        if (secretVarNames(item).has(n)) secrets.add(n);
+        else missing.add(n);
+      }
     }
-    return { url: u.text, headers: hs, body: b.text, missing: [...missing] };
+    for (const s of u.secrets) secrets.add(s);
+    for (const s of b.secrets) secrets.add(s);
+    return { url: u.text, headers: hs, body: b.text, missing: [...missing], secrets: [...secrets] };
   }
 
   // Resolves the full request payload for the current form state,
@@ -1255,7 +1329,22 @@
       if (existing) existing.value = authHeader;
       else headers.push({ name: "Authorization", value: authHeader, enabled: true });
     }
-    return { method, url, headers, body, missing: interpolated.missing };
+    // Final scan: auth fields can introduce new placeholders (e.g. a bearer
+    // token referencing a secret variable). Secret names are reported for the
+    // server to resolve — the browser never learns their values.
+    const secretSet = new Set(interpolated.secrets || []);
+    const missingSet = new Set(interpolated.missing || []);
+    const known = secretVarNames(item);
+    const finalParts = [url, body, ...headers.map((h) => `${h.name}=${h.value}`)];
+    for (const part of finalParts) {
+      if (part == null) continue;
+      for (const m of String(part).matchAll(VAR_RE)) {
+        const n = m[1];
+        if (known.has(n)) secretSet.add(n);
+        else missingSet.add(n);
+      }
+    }
+    return { method, url, headers, body, missing: [...missingSet], secrets: [...secretSet] };
   }
 
   function currentBodyForSendFor(item) {
@@ -1264,6 +1353,100 @@
     }
     if (item.bodyMode === "none") return "";
     return item.body || "";
+  }
+
+  // —— OAuth2 (Fase 3) ——
+  function oauthConnectionId() {
+    const item = active();
+    // connection id must be [A-Za-z0-9_-]{1,128}; item ids (r_…) qualify.
+    return item ? "req_" + String(item.id).replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 120) : null;
+  }
+
+  async function updateOAuthStatus() {
+    const line = $("oauth-status-line");
+    const jwtDetails = $("oauth-jwt-details");
+    const jwtPre = $("oauth-jwt-pre");
+    const item = active();
+    if (!line || !item || item.auth?.type !== "oauth2") {
+      if (line) line.textContent = "";
+      if (jwtDetails) jwtDetails.classList.add("hidden");
+      return;
+    }
+    const connId = oauthConnectionId();
+    try {
+      const res = await apiFetch(`/api/oauth/status?connectionId=${encodeURIComponent(connId)}`);
+      const data = await res.json();
+      if (!data.connected) {
+        line.textContent = "Desconectado. Clique em Conectar para autorizar.";
+        if (jwtDetails) jwtDetails.classList.add("hidden");
+        return;
+      }
+      line.textContent = data.jwtUsable
+        ? "Conectado · JWT válido."
+        : "Conectado · JWT expirado — será renovado automaticamente ao enviar.";
+      line.classList.add("ok");
+      if (data.jwtHeader && Object.keys(data.jwtHeader).length && data.jwt && Object.keys(data.jwt).length && jwtPre && jwtDetails) {
+        jwtDetails.classList.remove("hidden");
+        jwtPre.textContent =
+          "Header:\n" + JSON.stringify(data.jwtHeader, null, 2) + "\n\nPayload:\n" + JSON.stringify(data.jwt, null, 2);
+      } else if (jwtDetails) {
+        jwtDetails.classList.add("hidden");
+      }
+    } catch (e) {
+      line.textContent = "Falha ao consultar status: " + (e.message || e);
+      if (jwtDetails) jwtDetails.classList.add("hidden");
+    }
+  }
+
+  async function connectOAuth() {
+    const item = active();
+    if (!item || item.auth?.type !== "oauth2") return;
+    const clientId = $("auth-oauth-client-id")?.value.trim();
+    const authUrl = $("auth-oauth-auth-url")?.value.trim();
+    const tokenUrl = $("auth-oauth-token-url")?.value.trim();
+    const clientSecret = $("auth-oauth-client-secret")?.value || "";
+    const scopes = $("auth-oauth-scope")?.value.trim() || "";
+    if (!clientId || !authUrl || !tokenUrl) {
+      const line = $("oauth-status-line");
+      if (line) line.textContent = "Preencha Client ID, Authorization URL e Token URL.";
+      return;
+    }
+    const connId = oauthConnectionId();
+    const redirectUri = location.origin + "/oauth/callback";
+    try {
+      const res = await apiFetch("/api/oauth/start", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          connectionId: connId,
+          authUrl, tokenUrl, clientId, clientSecret, scopes, redirectUri,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Falha ao iniciar OAuth2.");
+      const line = $("oauth-status-line");
+      if (line) line.textContent = "Abrindo o provider… autorize e volte aqui.";
+      window.open(data.authorizeUrl, "_blank", "noopener,noreferrer");
+      // poll status until connected (callback may take a few seconds)
+      setTimeout(updateOAuthStatus, 3000);
+    } catch (e) {
+      const line = $("oauth-status-line");
+      if (line) line.textContent = "Erro: " + (e.message || e);
+    }
+  }
+
+  async function disconnectOAuth() {
+    const item = active();
+    if (!item || item.auth?.type !== "oauth2") return;
+    const connId = oauthConnectionId();
+    try {
+      await apiFetch("/api/oauth/disconnect", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ connectionId: connId }),
+      });
+    } catch { /* already gone */ }
+    updateOAuthStatus();
   }
 
   // —— Auth ——
@@ -1473,6 +1656,8 @@
   function recordHistory(item, data) {
     try {
       const hist = loadHistory();
+      const bodyText = data && typeof data.body === "string" ? data.body : "";
+      const preview = bodyText.length > 2000 ? bodyText.slice(0, 2000) + "\n…" : bodyText;
       hist.unshift({
         id: "h_" + Math.random().toString(36).slice(2, 10),
         name: item.name || requestTitle(item.method, item.url),
@@ -1481,6 +1666,10 @@
         status: data.status,
         elapsedMs: data.elapsedMs,
         time: Date.now(),
+        contentType: data.contentType || "",
+        bodyBytes: data.bodyBytes || 0,
+        preview,
+        error: data.error || null,
         snapshot: {
           method: item.method, url: item.url, headers: item.headers,
           body: item.body, bodyMode: item.bodyMode, formParams: item.formParams,
@@ -1488,9 +1677,16 @@
           vars: item.vars ? { ...item.vars } : undefined,
         },
       });
-      if (hist.length > 30) hist.length = 30;
+      if (hist.length > 100) hist.length = 100;
       localStorage.setItem(HISTORY_KEY_UI, JSON.stringify(hist));
     } catch { /* quota */ }
+  }
+
+  function formatBytes(n) {
+    if (n == null) return "";
+    if (n < 1024) return n + " B";
+    if (n < 1024 * 1024) return (n / 1024).toFixed(1) + " kB";
+    return (n / (1024 * 1024)).toFixed(1) + " MB";
   }
 
   function openHistoryDialog() {
@@ -1506,6 +1702,8 @@
       hist.forEach((h) => {
         const li = document.createElement("li");
         li.className = "history-row";
+        const head = document.createElement("div");
+        head.className = "history-head";
         const m = document.createElement("span");
         m.className = "method " + methodClass(h.method);
         m.textContent = h.method;
@@ -1516,7 +1714,32 @@
         const meta = document.createElement("span");
         meta.className = "muted history-meta";
         const d = new Date(h.time);
-        meta.textContent = `${d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })} · ${h.status || "?"} · ${h.elapsedMs || 0} ms`;
+        const size = h.bodyBytes ? formatBytes(h.bodyBytes) : "";
+        meta.textContent = `${d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })} · ${h.status || "?"} · ${h.elapsedMs || 0} ms${size ? " · " + size : ""}`;
+        head.appendChild(m);
+        head.appendChild(url);
+        head.appendChild(meta);
+
+        const actions = document.createElement("div");
+        actions.className = "history-actions";
+        const previewBtn = document.createElement("button");
+        previewBtn.type = "button";
+        previewBtn.className = "btn ghost sm";
+        previewBtn.textContent = "Preview";
+        previewBtn.addEventListener("click", () => togglePreview(li, h));
+        const resendBtn = document.createElement("button");
+        resendBtn.type = "button";
+        resendBtn.className = "btn primary sm";
+        resendBtn.textContent = "Reenviar";
+        resendBtn.addEventListener("click", () => {
+          if (h.snapshot) {
+            const item = addItem({ name: h.name, ...h.snapshot, folderId: null });
+            $("history-dialog").close();
+            if (item) setTimeout(() => send(), 50);
+          } else {
+            $("history-dialog").close();
+          }
+        });
         const restore = document.createElement("button");
         restore.type = "button";
         restore.className = "btn ghost sm";
@@ -1525,14 +1748,30 @@
           if (h.snapshot) addItem({ name: h.name, ...h.snapshot, folderId: null });
           $("history-dialog").close();
         });
-        li.appendChild(m);
-        li.appendChild(url);
-        li.appendChild(meta);
-        li.appendChild(restore);
+        actions.appendChild(previewBtn);
+        actions.appendChild(resendBtn);
+        actions.appendChild(restore);
+        head.appendChild(actions);
+
+        li.appendChild(head);
+
+        if (h.preview || h.error) {
+          const pre = document.createElement("pre");
+          pre.className = "history-preview hidden";
+          pre.textContent = h.error || (h.preview || "(resposta vazia)");
+          li.appendChild(pre);
+        }
         list.appendChild(li);
       });
     }
     $("history-dialog").showModal();
+  }
+
+  function togglePreview(li, h) {
+    const pre = li.querySelector(".history-preview");
+    if (pre) {
+      pre.classList.toggle("hidden");
+    }
   }
 
   // —— Import / Export (native JSON + Postman v2.1) ——
@@ -1559,6 +1798,7 @@
       environments: state.environments || [],
       activeEnvironmentId: state.activeEnvironmentId || null,
       collectionVariables: state.collectionVariables || {},
+      collectionSecretVars: state.collectionSecretVars || [],
     };
   }
 
@@ -1574,6 +1814,11 @@
       collection.variable = Object.entries(state.collectionVariables)
         .filter(([k]) => k)
         .map(([key, value]) => ({ key, value: String(value) }));
+    }
+    if (state.collectionSecretVars && state.collectionSecretVars.length) {
+      collection.variable = [...(collection.variable || []), ...state.collectionSecretVars
+        .filter((k) => k)
+        .map((key) => ({ key, type: "secret" }))];
     }
     // Folders become nested items; root items at top level.
     const items = state.items || [];
@@ -1654,7 +1899,15 @@
     };
     if (Array.isArray(collection.variable)) {
       collection.variable.forEach((v) => {
-        if (v && v.key) env.collectionVariables[v.key] = String(v.value == null ? "" : v.value);
+        if (!v || !v.key) return;
+        if (v.type === "secret") {
+          // Postman stores secret variables by reference only — the value lives
+          // in the keychain. Keep just the key.
+          env.collectionSecretVars = env.collectionSecretVars || [];
+          env.collectionSecretVars.push(String(v.key));
+        } else {
+          env.collectionVariables[v.key] = String(v.value == null ? "" : v.value);
+        }
       });
     }
     const folderNames = new Map(); // postmanFolderId-ish → nostro id
@@ -1733,6 +1986,7 @@
       environments: Array.isArray(data.environments) ? data.environments : [],
       activeEnvironmentId: data.activeEnvironmentId || null,
       collectionVariables: data.collectionVariables && typeof data.collectionVariables === "object" ? data.collectionVariables : {},
+      collectionSecretVars: Array.isArray(data.collectionSecretVars) ? data.collectionSecretVars.filter((k) => typeof k === "string" && k.trim()) : [],
     };
     if (!next.activeId || !next.items.some((i) => i.id === next.activeId)) next.activeId = next.items[0] ? next.items[0].id : null;
     if (!next.environments.some((e) => e.id === next.activeEnvironmentId)) {
@@ -1814,8 +2068,9 @@
       basic: ["auth-username-wrap", "auth-password-wrap"],
       bearer: ["auth-token-wrap"],
       apiKey: ["auth-key-wrap", "auth-value-wrap", "auth-add-to-wrap"],
+      oauth2: ["auth-oauth2-wrap"],
     };
-    ["auth-username-wrap", "auth-password-wrap", "auth-token-wrap", "auth-key-wrap", "auth-value-wrap", "auth-add-to-wrap"].forEach((id) => {
+    ["auth-username-wrap", "auth-password-wrap", "auth-token-wrap", "auth-key-wrap", "auth-value-wrap", "auth-add-to-wrap", "auth-oauth2-wrap"].forEach((id) => {
       const el = $(id);
       if (el) el.classList.toggle("hidden", !(show[type] || []).includes(id));
     });
@@ -1835,6 +2090,20 @@
     setVal("auth-value", a.value);
     const addTo = $("auth-add-to");
     if (addTo) addTo.value = a.addTo === "query" ? "query" : "header";
+    if (a.type === "oauth2") {
+      const cid = $("auth-oauth-client-id");
+      if (cid) cid.value = a.clientId || "";
+      const authUrl = $("auth-oauth-auth-url");
+      if (authUrl) authUrl.value = a.authUrl || "";
+      const tokenUrl = $("auth-oauth-token-url");
+      if (tokenUrl) tokenUrl.value = a.tokenUrl || "";
+      const scope = $("auth-oauth-scope");
+      if (scope) scope.value = a.scope || "";
+      // client secret is never filled into the page — it lives in the keychain
+      const secretEl = $("auth-oauth-client-secret");
+      if (secretEl) secretEl.value = "";
+      updateOAuthStatus();
+    }
   }
 
   function persistAuthFromForm() {
@@ -1852,6 +2121,13 @@
       value: get("auth-value"),
       addTo: get("auth-add-to") || "header",
     };
+    if (type === "oauth2") {
+      item.auth.clientId = get("auth-oauth-client-id");
+      item.auth.authUrl = get("auth-oauth-auth-url");
+      item.auth.tokenUrl = get("auth-oauth-token-url");
+      item.auth.scope = get("auth-oauth-scope");
+      // clientSecret: intentionally not stored — it is kept in the OS keychain.
+    }
     saveState();
   }
 
@@ -1860,38 +2136,60 @@
     if (!list) return;
     list.innerHTML = "";
     const vars = item && item.vars ? item.vars : {};
+    const secrets = (item && item.secretVars) || [];
+    const secretSet = new Set(secrets);
     const entries = Object.entries(vars);
-    if (!entries.length) {
+    const allKeys = new Set([...entries.map(([k]) => k), ...secrets]);
+    if (!allKeys.size) {
       const li = document.createElement("li");
       li.className = "vars-empty muted";
       li.textContent = "Nenhuma variável nesta requisição. Use {{chave}} para referenciá-la.";
       list.appendChild(li);
       return;
     }
-    entries.forEach(([k, v]) => addVarRowToList(list, k, v));
+    for (const k of allKeys) {
+      const isSecret = secretSet.has(k);
+      const value = isSecret ? "" : (vars[k] == null ? "" : String(vars[k]));
+      addVarRowToList(list, k, value, { secret: isSecret });
+    }
   }
 
-  function addVarRowToList(list, name, value) {
+  /**
+   * Renders one variable row. When the key is in the item's secretVars, the
+   * value input is password-mode and saving goes to the OS keychain — the
+   * collection only ever stores the key reference.
+   */
+  function addVarRowToList(list, name, value, { secret = false } = {}) {
     const li = document.createElement("li");
-    li.className = "var-row";
+    li.className = "var-row" + (secret ? " secret" : "");
+    if (secret) li.dataset.secret = "1";
     const kInput = document.createElement("input");
     kInput.className = "var-key";
     kInput.placeholder = "chave";
     kInput.value = name || "";
     kInput.spellcheck = false;
+    kInput.autocomplete = "off";
     const vInput = document.createElement("input");
     vInput.className = "var-value";
-    vInput.placeholder = "valor";
-    vInput.value = value || "";
+    vInput.value = secret ? "" : (value || "");
     vInput.spellcheck = false;
+    vInput.autocomplete = "off";
     const del = document.createElement("button");
     del.type = "button";
     del.className = "icon-btn";
     del.textContent = "×";
     del.title = "Remover variável";
-    del.addEventListener("click", () => {
+    del.addEventListener("click", async () => {
       const item = active();
-      if (item) delete item.vars[kInput.value.trim()];
+      const key = kInput.value.trim();
+      if (item) {
+        delete item.vars[key];
+        item.secretVars = (item.secretVars || []).filter((k) => k !== key);
+        // if the variable was secret, also drop it from the keychain
+        if (li.dataset.secret === "1" && key) {
+          try { await keychainDelete(key); } catch { /* already gone */ }
+        }
+      }
       renderVarsList(item);
       persistFromForm();
     });
@@ -1899,6 +2197,7 @@
     vInput.addEventListener("input", () => persistVarsFromForm(li));
     li.appendChild(kInput);
     li.appendChild(vInput);
+    wireSecretRow(li, kInput, vInput, () => persistVarsFromForm(li));
     li.appendChild(del);
     list.appendChild(li);
   }
@@ -1908,12 +2207,18 @@
     if (!item) return;
     const list = $("request-vars-list");
     const next = {};
+    const secret = [];
     list.querySelectorAll(".var-row").forEach((li) => {
       const k = li.querySelector(".var-key").value.trim();
-      const v = li.querySelector(".var-value").value;
-      if (k) next[k] = v;
+      if (!k) return;
+      if (li.dataset.secret === "1") {
+        secret.push(k);
+        return; // never store the secret value in the collection
+      }
+      next[k] = li.querySelector(".var-value").value;
     });
     item.vars = next;
+    item.secretVars = secret.length ? secret : undefined;
     saveState();
   }
 
@@ -2067,6 +2372,21 @@
   function openEnvDialog() {
     renderEnvDialog();
     $("env-dialog").showModal();
+    // Keychain status (Fase 2) — drives the secret-variable flow.
+    const statusEl = $("keychain-status");
+    if (statusEl) {
+      statusEl.textContent = "Cofre do sistema: verificando…";
+      statusEl.classList.remove("ok", "bad");
+      keychainStatus().then((ok) => {
+        if (ok) {
+          statusEl.textContent = "Cofre do sistema: disponível — variáveis secret serão gravadas lá.";
+          statusEl.classList.add("ok");
+        } else {
+          statusEl.textContent = "Cofre do sistema: indisponível neste sistema — variáveis secret não poderão ser salvas.";
+          statusEl.classList.add("bad");
+        }
+      });
+    }
   }
 
   function renderEnvDialog() {
@@ -2097,50 +2417,133 @@
       li.textContent = "Crie um environment para definir variáveis como {{host}}.";
       list.appendChild(li);
     } else {
-      const entries = Object.entries(active.variables || {});
-      if (!entries.length) {
+      const entries = Object.entries(active.variables || {}).filter(([k]) => !(active.secretVars || []).includes(k));
+      const secretKeys = (active.secretVars || []).filter((k) => k);
+      if (!entries.length && !secretKeys.length) {
         const li = document.createElement("li");
         li.className = "vars-empty muted";
         li.textContent = "Sem variáveis neste environment.";
         list.appendChild(li);
       }
       entries.forEach(([k, v]) => addEnvVarRow(list, active.id, k, v));
+      secretKeys.forEach((k) => addEnvVarRow(list, active.id, k, "", { secret: true }));
     }
 
     const colList = $("collection-vars-list");
     colList.innerHTML = "";
     const cols = state.collectionVariables || {};
-    const colsEntries = Object.entries(cols);
-    if (!colsEntries.length) {
+    const secretKeys = (state.collectionSecretVars || []).filter((k) => k);
+    const colsEntries = Object.entries(cols).filter(([k]) => !secretKeys.includes(k));
+    if (!colsEntries.length && !secretKeys.length) {
       const li = document.createElement("li");
       li.className = "vars-empty muted";
       li.textContent = "Sem variáveis de collection.";
       colList.appendChild(li);
     }
     colsEntries.forEach(([k, v]) => addCollectionVarRow(colList, k, v));
+    secretKeys.forEach((k) => addCollectionVarRow(colList, k, "", { secret: true }));
   }
 
-  function addEnvVarRow(list, envId, name, value) {
+  /**
+   * Builds the 🔒/🔓 toggle and Salvar button used by every variable row.
+   * `persist` is called after any structural change (toggle, save, delete).
+   */
+  function wireSecretRow(li, kInput, vInput, persist, onToggle) {
+    if (typeof onToggle !== "function") onToggle = () => {};
+    const lock = document.createElement("button");
+    lock.type = "button";
+    lock.className = "icon-btn var-secret-toggle";
+    lock.title = "Marcar como secret (valor fica no cofre do sistema)";
+    const save = document.createElement("button");
+    save.type = "button";
+    save.className = "icon-btn var-secret-save";
+    save.textContent = "Salvar";
+    save.title = "Salvar valor no cofre do sistema";
+
+    function sync() {
+      const isSecret = li.dataset.secret === "1";
+      lock.textContent = isSecret ? "🔒" : "🔓";
+      save.style.display = isSecret ? "" : "none";
+      vInput.type = isSecret ? "password" : "text";
+      vInput.placeholder = isSecret ? "valor no cofre (não salvo)" : "valor";
+    }
+    if (li.dataset.secret === "1") {
+      li.classList.add("secret");
+      vInput.value = "";
+    }
+    lock.addEventListener("click", () => {
+      if (li.dataset.secret === "1") {
+        delete li.dataset.secret;
+        li.classList.remove("secret");
+        onToggle(li, false);
+      } else {
+        li.dataset.secret = "1";
+        li.classList.add("secret");
+        onToggle(li, true);
+      }
+      sync();
+      persist();
+    });
+    save.addEventListener("click", async () => {
+      const key = kInput.value.trim();
+      const val = vInput.value;
+      if (!key || !val) return;
+      save.disabled = true;
+      try {
+        await keychainSet(key, val);
+        vInput.value = "";
+        save.textContent = "✓";
+        save.title = "Salvo no cofre do sistema";
+        save.style.color = "#10b981";
+        persist();
+      } catch (e) {
+        save.disabled = false;
+        save.textContent = "!";
+        save.title = String(e.message || e);
+        save.style.color = "#ef4444";
+      }
+    });
+    vInput.addEventListener("input", () => {
+      save.textContent = "Salvar";
+      save.disabled = false;
+      save.style.color = "";
+    });
+    li.appendChild(lock);
+    li.appendChild(save);
+    sync();
+    return { lock, save };
+  }
+
+  function addEnvVarRow(list, envId, name, value, { secret = false } = {}) {
     const li = document.createElement("li");
-    li.className = "var-row";
+    li.className = "var-row" + (secret ? " secret" : "");
+    if (secret) li.dataset.secret = "1";
     const kInput = document.createElement("input");
     kInput.className = "var-key";
     kInput.placeholder = "chave";
     kInput.value = name || "";
     kInput.spellcheck = false;
+    kInput.autocomplete = "off";
     const vInput = document.createElement("input");
     vInput.className = "var-value";
-    vInput.placeholder = "valor";
-    vInput.value = value || "";
+    vInput.value = secret ? "" : (value || "");
     vInput.spellcheck = false;
+    vInput.autocomplete = "off";
     const del = document.createElement("button");
     del.type = "button";
     del.className = "icon-btn";
     del.textContent = "×";
     del.title = "Remover variável";
-    del.addEventListener("click", () => {
+    del.addEventListener("click", async () => {
       const target = (state.environments || []).find((e) => e.id === envId);
-      if (target) delete target.variables[kInput.value.trim()];
+      const key = kInput.value.trim();
+      if (target) {
+        delete target.variables[key];
+        target.secretVars = (target.secretVars || []).filter((k) => k !== key);
+      }
+      if (li.dataset.secret === "1" && key) {
+        try { await keychainDelete(key); } catch { /* already gone */ }
+      }
       saveState();
       renderEnvDialog();
     });
@@ -2148,6 +2551,7 @@
     vInput.addEventListener("change", () => persistEnvVars(envId, li));
     li.appendChild(kInput);
     li.appendChild(vInput);
+    wireSecretRow(li, kInput, vInput, () => persistEnvVars(envId, li));
     li.appendChild(del);
     list.appendChild(li);
   }
@@ -2157,36 +2561,46 @@
     if (!target) return;
     const list = $("env-vars-list");
     const next = {};
+    const secrets = [];
     list.querySelectorAll(".var-row").forEach((li) => {
       const k = li.querySelector(".var-key").value.trim();
-      const v = li.querySelector(".var-value").value;
-      if (k) next[k] = v;
+      if (!k) return;
+      if (li.dataset.secret === "1") { secrets.push(k); return; }
+      next[k] = li.querySelector(".var-value").value;
     });
     target.variables = next;
+    target.secretVars = secrets.length ? secrets : undefined;
     saveState();
     syncEnvSelect();
   }
 
-  function addCollectionVarRow(list, name, value) {
+  function addCollectionVarRow(list, name, value, { secret = false } = {}) {
     const li = document.createElement("li");
-    li.className = "var-row";
+    li.className = "var-row" + (secret ? " secret" : "");
+    if (secret) li.dataset.secret = "1";
     const kInput = document.createElement("input");
     kInput.className = "var-key";
     kInput.placeholder = "chave";
     kInput.value = name || "";
     kInput.spellcheck = false;
+    kInput.autocomplete = "off";
     const vInput = document.createElement("input");
     vInput.className = "var-value";
-    vInput.placeholder = "valor";
-    vInput.value = value || "";
+    vInput.value = secret ? "" : (value || "");
     vInput.spellcheck = false;
+    vInput.autocomplete = "off";
     const del = document.createElement("button");
     del.type = "button";
     del.className = "icon-btn";
     del.textContent = "×";
     del.title = "Remover variável";
-    del.addEventListener("click", () => {
-      delete (state.collectionVariables || {})[kInput.value.trim()];
+    del.addEventListener("click", async () => {
+      const key = kInput.value.trim();
+      delete (state.collectionVariables || {})[key];
+      state.collectionSecretVars = (state.collectionSecretVars || []).filter((k) => k !== key);
+      if (li.dataset.secret === "1" && key) {
+        try { await keychainDelete(key); } catch { /* already gone */ }
+      }
       saveState();
       renderEnvDialog();
       syncEnvSelect();
@@ -2195,6 +2609,7 @@
     vInput.addEventListener("change", persistCollectionVars);
     li.appendChild(kInput);
     li.appendChild(vInput);
+    wireSecretRow(li, kInput, vInput, persistCollectionVars);
     li.appendChild(del);
     list.appendChild(li);
   }
@@ -2202,12 +2617,15 @@
   function persistCollectionVars() {
     const list = $("collection-vars-list");
     const next = {};
+    const secrets = [];
     list.querySelectorAll(".var-row").forEach((li) => {
       const k = li.querySelector(".var-key").value.trim();
-      const v = li.querySelector(".var-value").value;
-      if (k) next[k] = v;
+      if (!k) return;
+      if (li.dataset.secret === "1") { secrets.push(k); return; }
+      next[k] = li.querySelector(".var-value").value;
     });
     state.collectionVariables = next;
+    state.collectionSecretVars = secrets.length ? secrets : [];
     saveState();
   }
 
@@ -2266,6 +2684,10 @@
       followRedirects: followEl.checked,
       timeoutSeconds: 30,
       mapWindowsHost: !!(env.wsl && wslMapEl && wslMapEl.checked),
+      // Fase 2 — secret variable names resolved server-side from the OS keychain.
+      secretKeys: resolved.secrets || [],
+      // Fase 3 — OAuth2 connection id for bearer injection.
+      oauthConnectionId: item && item.auth && item.auth.type === "oauth2" ? oauthConnectionId() : null,
     };
 
     try {
@@ -2308,6 +2730,106 @@
       showTestsTab([], "Falha na comunicação com o servidor.");
     } finally {
       sendBtn.disabled = false;
+    }
+  }
+
+  async function importOpenApi() {
+    const errorEl = $("openapi-error");
+    const resultEl = $("openapi-result");
+    const summaryEl = $("openapi-summary");
+    const listEl = $("openapi-draft-list");
+    errorEl.classList.add("hidden");
+    resultEl.classList.add("hidden");
+    resultEl.innerHTML = "";
+    const baseUrl = $("openapi-base-url").value.trim();
+    const specUrl = $("openapi-url").value.trim();
+    const fileInput = $("openapi-file");
+    const textInput = $("openapi-text").value.trim();
+    const file = fileInput && fileInput.files && fileInput.files[0];
+
+    if (!specUrl && !file && !textInput) {
+      errorEl.textContent = "Informe uma URL, um arquivo ou cole o texto da spec.";
+      errorEl.classList.remove("hidden");
+      return;
+    }
+
+    const payload = { baseUrl };
+    if (textInput) {
+      payload.specText = textInput;
+    } else if (specUrl) {
+      payload.specUrl = specUrl;
+    } else if (file) {
+      // send the file content directly — same path as pasted text
+      payload.specText = await file.text();
+    }
+
+    try {
+      const res = await apiFetch("/api/openapi/import", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok || data.error) {
+        errorEl.textContent = data.error || "Não foi possível importar.";
+        errorEl.classList.remove("hidden");
+        return;
+      }
+      const drafts = data.drafts || [];
+      if (!drafts.length) {
+        errorEl.textContent = "A spec não contém operações importáveis.";
+        errorEl.classList.remove("hidden");
+        return;
+      }
+      summaryEl.textContent = `${drafts.length} requisição(ões) importada(s) — escolha a pasta de destino.`;
+      listEl.innerHTML = "";
+      drafts.forEach((d) => {
+        const li = document.createElement("li");
+        li.className = "openapi-draft-item";
+        const m = document.createElement("span");
+        m.className = "openapi-method";
+        m.textContent = (d.method || "GET").toUpperCase();
+        const p = document.createElement("span");
+        p.className = "muted tiny";
+        p.textContent = d.name || d.url;
+        li.appendChild(m);
+        li.appendChild(p);
+        listEl.appendChild(li);
+      });
+      resultEl.classList.remove("hidden");
+
+      const choice = await promptFolder("Onde colocar as requisições importadas?");
+      if (!choice.ok) return;
+
+      for (const d of drafts) {
+        const auth = d.authType === "none" ? { type: "none" } : (d.auth || { type: d.authType || "none" });
+        if (d.authType === "oauth2") {
+          auth.type = "oauth2";
+          auth.clientId = "";
+          auth.authUrl = "";
+          auth.tokenUrl = "";
+          auth.scope = "";
+        }
+        addItem({
+          name: d.name || requestTitle(d.method, d.url),
+          method: (d.method || "GET").toUpperCase(),
+          url: d.url || "",
+          headers: (d.headers || []).map((h) => ({ name: h.name, value: h.value, enabled: h.enabled !== false })),
+          body: d.body || "",
+          bodyMode: d.body ? "json" : "none",
+          auth,
+          folderId: choice.folderId,
+        }, false);
+      }
+      state.activeId = state.items[0] ? state.items[0].id : state.activeId;
+      saveState();
+      renderCollection();
+      const first = active();
+      if (first) fillForm(first);
+      $("openapi-dialog").close();
+    } catch (e) {
+      errorEl.textContent = e.message || String(e);
+      errorEl.classList.remove("hidden");
     }
   }
 
@@ -2385,6 +2907,13 @@
     addItem({ name: "Untitled Request", folderId: choice.folderId });
     switchTab("headers");
   });
+  $("btn-openapi") && $("btn-openapi").addEventListener("click", () => {
+    $("openapi-error").classList.add("hidden");
+    $("openapi-result").classList.add("hidden");
+    $("openapi-file").value = "";
+    $("openapi-dialog").showModal();
+  });
+  $("btn-openapi-import") && $("btn-openapi-import").addEventListener("click", importOpenApi);
   $("btn-curl").addEventListener("click", () => {
     curlError.classList.add("hidden");
     curlDialog.showModal();
@@ -2475,20 +3004,24 @@
     setAuthVisible($("auth-type").value);
     persistAuthFromForm();
   });
-  ["auth-username", "auth-password", "auth-token", "auth-key", "auth-value", "auth-add-to"].forEach((id) => {
+  ["auth-username", "auth-password", "auth-token", "auth-key", "auth-value", "auth-add-to",
+   "auth-oauth-client-id", "auth-oauth-client-secret", "auth-oauth-auth-url", "auth-oauth-token-url", "auth-oauth-scope"].forEach((id) => {
     const el = $(id);
     if (el) el.addEventListener("input", persistAuthFromForm);
     if (el) el.addEventListener("change", persistAuthFromForm);
   });
+  $("btn-oauth-connect") && $("btn-oauth-connect").addEventListener("click", connectOAuth);
+  $("btn-oauth-disconnect") && $("btn-oauth-disconnect").addEventListener("click", disconnectOAuth);
 
   $("btn-add-var") && $("btn-add-var").addEventListener("click", () => {
     const item = active();
     if (!item) return;
     if (!item.vars || typeof item.vars !== "object") item.vars = {};
-    item.vars = { ...item.vars, "": "" }; // marker rows are rendered from object
-    renderVarsList({ ...item, vars: Object.fromEntries(Object.entries(item.vars).filter(([k]) => k)) });
-    addVarRowToList($("request-vars-list"), "", "");
-    persistVarsFromForm();
+    const list = $("request-vars-list");
+    const empty = list.querySelector(".vars-empty");
+    if (empty) empty.remove();
+    addVarRowToList(list, "", "");
+    persistVarsFromForm(list.querySelector(".var-row:last-child"));
   });
 
   $("btn-add-test") && $("btn-add-test").addEventListener("click", addTestRow);

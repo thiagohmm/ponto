@@ -483,6 +483,12 @@ body {
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
+.vars-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) auto auto auto;
+  gap: 0.35rem;
+  margin-bottom: 4px;
+}
 .header-row input[type="text"] {
   width: 100%;
   min-height: 34px;
@@ -731,10 +737,20 @@ dialog::backdrop { background: rgb(0 0 0 / 35%); }
 }
 .var-row {
   display: grid;
-  grid-template-columns: 1fr 1fr auto;
-  gap: 0.4rem;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) auto auto auto;
+  gap: 0.35rem;
   align-items: center;
 }
+.var-row.secret .var-value {
+  letter-spacing: 0.2em;
+}
+.var-secret-save {
+  font-size: 0.72rem;
+  padding: 0.28rem 0.5rem;
+  white-space: nowrap;
+}
+.keychain-status.ok { color: #10b981; }
+.keychain-status.bad { color: #f59e0b; }
 .var-row input {
   background: var(--bg, #14171b);
   border: 1px solid var(--border, #2a2f36);
@@ -830,3 +846,36 @@ dialog::backdrop { background: rgb(0 0 0 / 35%); }
 .method.PATCH { color: #fb923c; }
 .method.DELETE { color: #f87171; }
 .method.HEAD, .method.OPTIONS { color: #c4b5fd; }
+
+/* OAuth2 JWT preview */
+.oauth-jwt-pre {
+  background: #0d1117;
+  border: 1px solid var(--border, #2a2f36);
+  border-radius: 6px;
+  padding: 0.6rem;
+  font-size: 0.7rem;
+  max-height: 260px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+#oauth-status-line.ok { color: #10b981; }
+details#oauth-jwt-details { margin: 0.5rem 0; }
+
+/* OpenAPI import dialog */
+.curl-form.wide { max-width: 720px; }
+.openapi-drafts { list-style: none; padding: 0; margin: 0.5rem 0; max-height: 160px; overflow: auto; border: 1px solid var(--border, #2a2f36); border-radius: 6px; }
+.openapi-draft-item { display: flex; gap: 0.6rem; align-items: baseline; padding: 0.35rem 0.6rem; border-bottom: 1px solid var(--border, #2a2f36); }
+.openapi-draft-item:last-child { border-bottom: none; }
+.openapi-method { font-family: var(--mono, monospace); font-size: 0.7rem; font-weight: 700; color: #58a6ff; min-width: 3.2rem; }
+.openapi-draft-item .muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* History v2 */
+.history-head { display: flex; align-items: center; gap: 0.5rem; width: 100%; }
+.history-actions { display: flex; gap: 0.3rem; margin-left: auto; }
+.history-preview {
+  background: #0d1117; border: 1px solid var(--border, #2a2f36);
+  border-radius: 6px; padding: 0.5rem; font-size: 0.7rem;
+  max-height: 160px; overflow: auto; white-space: pre-wrap; word-break: break-word;
+  margin-top: 0.4rem; color: #a8d3a8;
+}

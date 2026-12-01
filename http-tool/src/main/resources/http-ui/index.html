@@ -22,6 +22,7 @@
           <button type="button" class="icon-btn" id="btn-new" title="Nova requisição">+</button>
           <button type="button" class="icon-btn" id="btn-folder" title="Nova pasta">📁</button>
           <button type="button" class="icon-btn" id="btn-curl" title="Importar curl">⤵</button>
+          <button type="button" class="icon-btn" id="btn-openapi" title="Importar OpenAPI 3.x">📄</button>
           <button type="button" class="icon-btn" id="btn-sync" title="Sync com o Ponto (banco)">☁</button>
           <button type="button" class="icon-btn" id="btn-environments" title="Environments e variáveis">⚡</button>
           <button type="button" class="icon-btn" id="btn-history" title="Histórico de respostas">🕐</button>
@@ -110,8 +111,36 @@
                 <option value="basic">Basic Auth</option>
                 <option value="bearer">Bearer Token</option>
                 <option value="apiKey">API Key</option>
+                <option value="oauth2">OAuth2 (Authorization Code + PKCE)</option>
               </select>
             </label>
+            <div id="auth-oauth2-wrap" class="hidden">
+              <label class="field">Client ID
+                <input id="auth-oauth-client-id" type="text" spellcheck="false" autocomplete="off" placeholder="meu-cliente" />
+              </label>
+              <label class="field">Client Secret <span class="muted tiny">(opcional — só para clients confidenciais)</span>
+                <input id="auth-oauth-client-secret" type="password" spellcheck="false" autocomplete="off" placeholder="não armazenado aqui — vai para o cofre" />
+              </label>
+              <label class="field">Authorization URL
+                <input id="auth-oauth-auth-url" type="text" spellcheck="false" placeholder="https://provider.com/authorize" />
+              </label>
+              <label class="field">Token URL
+                <input id="auth-oauth-token-url" type="text" spellcheck="false" placeholder="https://provider.com/oauth/token" />
+              </label>
+              <label class="field">Scopes <span class="muted tiny">(opcional, separados por espaço)</span>
+                <input id="auth-oauth-scope" type="text" spellcheck="false" placeholder="read:all" />
+              </label>
+              <div class="row">
+                <button type="button" class="btn primary sm" id="btn-oauth-connect">Conectar</button>
+                <button type="button" class="btn ghost sm" id="btn-oauth-disconnect">Desconectar</button>
+              </div>
+              <div id="oauth-status-line" class="muted tiny"></div>
+              <details id="oauth-jwt-details" class="hidden">
+                <summary class="muted tiny">JWT — cabeçalho e payload</summary>
+                <pre id="oauth-jwt-pre" class="oauth-jwt-pre"></pre>
+              </details>
+              <p class="muted tiny">Fluxo PKCE (S256). Tokens e refresh ficam no cofre do sistema; o navegador nunca vê o access token. Ao enviar a requisição, o server injeta o <code>Authorization: Bearer</code> automaticamente.</p>
+            </div>
             <label class="field hidden" id="auth-username-wrap">Usuário
               <input id="auth-username" type="text" autocomplete="username" spellcheck="false" />
             </label>
@@ -135,10 +164,10 @@
             </label>
           </div>
           <div id="panel-variables" class="panel hidden">
-            <div class="headers-head"><span>Key</span><span>Value</span><span></span></div>
+            <div class="headers-head vars-head"><span>Key</span><span>Value</span><span></span><span></span><span></span></div>
             <ul id="request-vars-list" class="vars-list"></ul>
             <button type="button" class="btn ghost" id="btn-add-var">+ Variável</button>
-            <p class="muted tiny">Variáveis desta requisição têm prioridade sobre a do environment ativo e das variáveis de collection. Use <code>{{chave}}</code> em URL, headers e body.</p>
+            <p class="muted tiny">Variáveis desta requisição têm prioridade sobre a do environment ativo e das variáveis de collection. Use <code>{{chave}}</code> em URL, headers e body. Para manter um valor fora da collection, clique em 🔓 para marcar como secret — o valor fica no cofre do sistema e nunca aparece aqui.</p>
           </div>
           <div id="panel-tests" class="panel hidden">
             <p class="muted tiny">Testes rodam automaticamente após cada resposta (JS no navegador). Resultados aparecem na aba <strong>Tests</strong> da resposta.</p>
@@ -193,6 +222,34 @@
     </form>
   </dialog>
 
+  <dialog id="openapi-dialog">
+    <form method="dialog" class="curl-form wide">
+      <h2>Importar OpenAPI (3.x)</h2>
+      <p class="muted">Spec JSON ou YAML de um documento OpenAPI 3.x. Use um arquivo, uma URL ou cole o texto. Base URL opcional prefixa os paths.</p>
+      <label class="field">Base URL (opcional)
+        <input id="openapi-base-url" type="text" spellcheck="false" placeholder="https://api.exemplo.com" />
+      </label>
+      <label class="field">URL da spec (URL pública)
+        <input id="openapi-url" type="url" spellcheck="false" placeholder="https://exemplo.com/openapi.json" />
+      </label>
+      <label class="field">Arquivo local
+        <input id="openapi-file" type="file" accept=".json,.yaml,.yml,application/json,application/yaml" />
+      </label>
+      <label class="field">Ou cole o texto da spec
+        <textarea id="openapi-text" rows="8" spellcheck="false" placeholder='{"openapi":"3.0.0", …}'></textarea>
+      </label>
+      <p id="openapi-error" class="err hidden"></p>
+      <div id="openapi-result" class="hidden">
+        <p id="openapi-summary" class="muted"></p>
+        <ul id="openapi-draft-list" class="openapi-drafts"></ul>
+      </div>
+      <div class="row">
+        <button type="button" class="btn primary" id="btn-openapi-import">Importar</button>
+        <button type="submit" class="btn" value="cancel">Cancelar</button>
+      </div>
+    </form>
+  </dialog>
+
   <dialog id="sync-dialog">
     <form method="dialog" class="curl-form">
       <h2>Sync com o Ponto</h2>
@@ -225,7 +282,8 @@
   <dialog id="env-dialog">
     <form method="dialog" class="curl-form wide">
       <h2>Environments</h2>
-      <p class="muted">Variáveis de environment substituem <code>{{chave}}</code> na URL, headers e body. Precedência: variável da requisição &gt; environment ativo &gt; variáveis de collection.</p>
+      <p class="muted">Variáveis de environment substituem <code>{{chave}}</code> na URL, headers e body. Precedência: variável da requisição &gt; environment ativo &gt; variáveis de collection. Variáveis secret guardam o valor no cofre do sistema (keychain do SO) — a collection guarda apenas a referência.</p>
+      <p class="muted keychain-status" id="keychain-status">Cofre do sistema: verificando…</p>
       <div class="env-row">
         <select id="env-dialog-select"></select>
         <button type="button" class="btn ghost sm" id="btn-env-new" title="Novo environment">+ Novo</button>

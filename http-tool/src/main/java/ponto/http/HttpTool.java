@@ -117,7 +117,9 @@ public final class HttpTool {
             });
         });
 
-        new HttpRoutes(collection, remote, windowsHost, keepScreenOn, maxBytes).register(app);
+        var routes = new HttpRoutes(collection, remote, windowsHost, keepScreenOn, maxBytes);
+        routes.register(app);
+        routes.registerCallback(app);
         app.get("/api/env", ctx -> ctx.json(env));
 
         // Serve the SPA shell with the per-process token embedded — the token is
