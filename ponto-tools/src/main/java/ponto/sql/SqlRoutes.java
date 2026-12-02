@@ -62,20 +62,35 @@ public final class SqlRoutes {
             }
         });
 
+        app.post("/api/connections/test-draft", ctx -> {
+            try {
+                @SuppressWarnings("unchecked")
+                Map<String, Object> draft = ctx.bodyAsClass(Map.class);
+                String id = draft.get("id") == null ? "" : String.valueOf(draft.get("id")).trim();
+                ConnectionManager.Secrets saved = id.isEmpty() ? ConnectionManager.Secrets.empty() : connections.loadSecrets(id);
+                ConnectionManager.Secrets secrets = new ConnectionManager.Secrets(
+                        pickSecret(draft.get("password"), saved.password()),
+                        pickSecret(draft.get("sslKeyPassword"), saved.sslKeyPassword()),
+                        pickSecret(draft.get("sslTrustPassword"), saved.sslTrustPassword()),
+                        pickSecret(draft.get("sshPassword"), saved.sshPassword()),
+                        pickSecret(draft.get("sshPrivateKey"), saved.sshPrivateKey()),
+                        pickSecret(draft.get("sshPassphrase"), saved.sshPassphrase())
+                );
+                String type = String.valueOf(draft.getOrDefault("type", ""));
+                Map<String, Object> out = runTest(draft, secrets, type);
+                ctx.json(out);
+            } catch (Exception e) {
+                ctx.json(Map.of("ok", false, "error", e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage()));
+            }
+        });
+
         app.post("/api/connections/{id}/test", ctx -> {
             try {
-                connections.withConnection(ctx.pathParam("id"), conn -> {
-                    var st = conn.createStatement();
-                    try {
-                        st.execute("SELECT 1");
-                        Map<String, Object> out = new LinkedHashMap<>();
-                        out.put("ok", true);
-                        return out;
-                    } finally {
-                        try { st.close(); } catch (Exception ignored) { }
-                    }
-                });
-                ctx.json(Map.of("ok", true));
+                String id = ctx.pathParam("id");
+                Map<String, Object> c = store.get(id);
+                if (c == null) throw new IllegalArgumentException("Conexão não encontrada: " + id);
+                Map<String, Object> out = runTest(c, connections.loadSecrets(id), String.valueOf(c.getOrDefault("type", "")));
+                ctx.json(out);
             } catch (Exception e) {
                 ctx.json(Map.of("ok", false, "error", e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage()));
             }
@@ -84,12 +99,15 @@ public final class SqlRoutes {
         // ---- execute ----
         app.post("/api/execute", ctx -> {
             try {
+                @SuppressWarnings("unchecked")
                 Map<String, Object> body = ctx.bodyAsClass(Map.class);
                 String connId = String.valueOf(body.getOrDefault("connectionId", ""));
                 String sql = String.valueOf(body.getOrDefault("sql", ""));
                 if (connId.isBlank()) throw new IllegalArgumentException("connectionId obrigatório.");
+                Map<String, Object> cfg = store.get(connId);
+                int timeout = cfg != null && cfg.get("queryTimeout") instanceof Number n ? n.intValue() : 0;
                 Map<String, Object> result = connections.withConnection(connId, conn -> {
-                    Map<String, Object> r = executor.execute(conn, sql, null);
+                    Map<String, Object> r = executor.execute(conn, sql, null, timeout);
                     r.put("connectionId", connId);
                     return r;
                 });
@@ -166,8 +184,10 @@ public final class SqlRoutes {
 
         app.post("/api/edit/update", ctx -> {
             try {
+                @SuppressWarnings("unchecked")
                 Map<String, Object> body = ctx.bodyAsClass(Map.class);
                 String connId = String.valueOf(body.getOrDefault("connectionId", ""));
+                if (isReadOnly(connId)) { ctx.status(403).json(Map.of("error", "Conexão marcada como somente leitura.")); return; }
                 String schema = String.valueOf(body.getOrDefault("schema", ""));
                 String table = String.valueOf(body.getOrDefault("table", ""));
                 @SuppressWarnings("unchecked")
@@ -185,8 +205,10 @@ public final class SqlRoutes {
 
         app.post("/api/edit/insert", ctx -> {
             try {
+                @SuppressWarnings("unchecked")
                 Map<String, Object> body = ctx.bodyAsClass(Map.class);
                 String connId = String.valueOf(body.getOrDefault("connectionId", ""));
+                if (isReadOnly(connId)) { ctx.status(403).json(Map.of("error", "Conexão marcada como somente leitura.")); return; }
                 String schema = String.valueOf(body.getOrDefault("schema", ""));
                 String table = String.valueOf(body.getOrDefault("table", ""));
                 @SuppressWarnings("unchecked")
@@ -202,8 +224,10 @@ public final class SqlRoutes {
 
         app.post("/api/edit/delete", ctx -> {
             try {
+                @SuppressWarnings("unchecked")
                 Map<String, Object> body = ctx.bodyAsClass(Map.class);
                 String connId = String.valueOf(body.getOrDefault("connectionId", ""));
+                if (isReadOnly(connId)) { ctx.status(403).json(Map.of("error", "Conexão marcada como somente leitura.")); return; }
                 String schema = String.valueOf(body.getOrDefault("schema", ""));
                 String table = String.valueOf(body.getOrDefault("table", ""));
                 @SuppressWarnings("unchecked")
@@ -241,6 +265,40 @@ public final class SqlRoutes {
                 ctx.status(400).json(Map.of("error", e.getMessage()));
             }
         });
+    }
+
+    private Map<String, Object> runTest(Map<String, Object> cfg, ConnectionManager.Secrets secrets, String type) throws Exception {
+        long start = System.currentTimeMillis();
+        return connections.withConnectionConfig(cfg, secrets, conn -> {
+            try (var st = conn.createStatement()) {
+                st.setQueryTimeout(10);
+                st.execute(ConnectionManager.testQuery(type));
+            }
+            var md = conn.getMetaData();
+            Map<String, Object> out = new LinkedHashMap<>();
+            out.put("ok", true);
+            out.put("product", md == null ? type : md.getDatabaseProductName());
+            out.put("version", md == null ? "" : md.getDatabaseProductVersion());
+            out.put("elapsedMs", System.currentTimeMillis() - start);
+            return out;
+        });
+    }
+
+    private static String pickSecret(Object draftVal, String savedVal) {
+        if (draftVal != null) {
+            String s = String.valueOf(draftVal);
+            if (!s.isBlank()) return s;
+        }
+        return savedVal == null ? "" : savedVal;
+    }
+
+    private boolean isReadOnly(String connId) {
+        try {
+            Map<String, Object> c = store.get(connId);
+            return c != null && Boolean.TRUE.equals(c.get("readOnly"));
+        } catch (IOException e) {
+            return false;
+        }
     }
 
     private String dbTypeOf(String connId) {

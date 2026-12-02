@@ -21,6 +21,7 @@
     <mysql.version>8.4.0</mysql.version>
     <oracle.version>23.5.0.24.07</oracle.version>
     <mssql.version>12.8.1.jre11</mssql.version>
+    <jsch.version>0.2.21</jsch.version>
   </properties>
 
   <dependencies>
@@ -65,6 +66,12 @@
       <groupId>com.microsoft.sqlserver</groupId>
       <artifactId>mssql-jdbc</artifactId>
       <version>${mssql.version}</version>
+    </dependency>
+    <!-- SSH Tunnel (CloudBeaver-style port forwarding, modern ed25519/rsa-sha2) -->
+    <dependency>
+      <groupId>com.github.mwiede</groupId>
+      <artifactId>jsch</artifactId>
+      <version>${jsch.version}</version>
     </dependency>
 
     <dependency>

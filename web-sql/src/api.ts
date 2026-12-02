@@ -5,11 +5,82 @@ const token = (window as any).__PONTO_TOKEN__ ?? "";
 export interface Connection {
   id: string;
   name: string;
-  type: string;
+  type: "POSTGRESQL" | "MYSQL" | "ORACLE" | "SQLSERVER" | string;
+  connectionMode?: "HOST" | "URL";
+  jdbcUrl?: string;
   host: string;
   port: number;
   database: string;
   user: string;
+  authModel?: string;
+  environment?: "DEV" | "HOMOLOG" | "PROD" | "";
+  readOnly?: boolean;
+  autoCommit?: boolean;
+  connectTimeout?: number;
+  queryTimeout?: number;
+  // Oracle
+  oracleConnectBy?: "SERVICE" | "SID" | "TNS" | "CUSTOM";
+  oracleRole?: string;
+  tnsAdmin?: string;
+  oracleSslServerDnMatch?: boolean;
+  oracleSslServerCertDn?: string;
+  // PostgreSQL
+  currentSchema?: string;
+  applicationName?: string;
+  sslFactory?: string;
+  // MySQL
+  allowPublicKeyRetrieval?: boolean;
+  serverTimezone?: string;
+  zeroDateTimeBehavior?: string;
+  enabledTlsProtocols?: string;
+  // SQL Server
+  instanceName?: string;
+  domain?: string;
+  serverSpn?: string;
+  encrypt?: "" | "false" | "true" | "strict";
+  hostNameInCertificate?: string;
+  multiSubnetFailover?: boolean;
+  applicationIntent?: "" | "ReadWrite" | "ReadOnly";
+  // SSL / TLS
+  ssl?: boolean;
+  sslMode?: string;
+  sslProtocol?: string;
+  sslCaCert?: string;
+  sslClientCert?: string;
+  sslClientKey?: string;
+  sslTrustServer?: boolean;
+  sslWallet?: string;
+  sslTrustStore?: string;
+  sslKeyStore?: string;
+  // SSH Tunnel
+  sshEnabled?: boolean;
+  sshHost?: string;
+  sshPort?: number;
+  sshUser?: string;
+  sshAuthType?: "PASSWORD" | "PUBLIC_KEY" | "AGENT";
+  sshPrivateKeyPath?: string;
+  sshLocalPort?: number;
+  sshAliveIntervalMs?: number;
+  sshConnectTimeoutMs?: number;
+  // Driver properties
+  driverProperties?: Record<string, string>;
+}
+
+export type ConnectionDraft = Partial<Connection> & {
+  password?: string;
+  sslKeyPassword?: string;
+  sslTrustPassword?: string;
+  sshPassword?: string;
+  sshPrivateKey?: string;
+  sshPassphrase?: string;
+};
+
+export interface TestConnectionResult {
+  ok: boolean;
+  product?: string;
+  version?: string;
+  elapsedMs?: number;
+  error?: string;
 }
 
 export interface QueryResult {
@@ -51,17 +122,20 @@ async function api<T>(method: string, path: string, body?: unknown): Promise<T> 
 export const apiListConnections = () =>
   api<{ connections: Connection[]; revision: number }>("GET", "/api/connections");
 
-export const apiCreateConnection = (c: Partial<Connection> & { password?: string }) =>
+export const apiCreateConnection = (c: ConnectionDraft) =>
   api<Connection>("POST", "/api/connections", c);
 
-export const apiUpdateConnection = (id: string, c: Partial<Connection> & { password?: string }) =>
+export const apiUpdateConnection = (id: string, c: ConnectionDraft) =>
   api<Connection>("PUT", `/api/connections/${id}`, { ...c, id });
 
 export const apiDeleteConnection = (id: string) =>
   api<{ deleted: boolean }>("DELETE", `/api/connections/${id}`);
 
 export const apiTestConnection = (id: string) =>
-  api<{ ok: boolean; error?: string }>("POST", `/api/connections/${id}/test`);
+  api<TestConnectionResult>("POST", `/api/connections/${id}/test`);
+
+export const apiTestDraftConnection = (c: ConnectionDraft) =>
+  api<TestConnectionResult>("POST", "/api/connections/test-draft", c);
 
 export const apiExecute = (connectionId: string, sql: string) =>
   api<ExecuteResponse>("POST", "/api/execute", { connectionId, sql });

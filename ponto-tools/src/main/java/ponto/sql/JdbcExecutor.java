@@ -22,6 +22,12 @@ public final class JdbcExecutor {
     /** Executes the SQL string on the connection. */
     public Map<String, Object> execute(Connection conn, String sql, String requestedDriverType)
             throws SQLException {
+        return execute(conn, sql, requestedDriverType, 0);
+    }
+
+    /** Executes the SQL string on the connection with an optional statement query timeout (seconds). */
+    public Map<String, Object> execute(Connection conn, String sql, String requestedDriverType, int queryTimeoutSec)
+            throws SQLException {
         if (sql == null || sql.isBlank()) {
             throw new IllegalArgumentException("SQL vazio.");
         }
@@ -32,11 +38,11 @@ public final class JdbcExecutor {
         // Split a multi-statement script only when it is a script (more than one ;)
         boolean multi = trimmed.contains(";") && !isSingleStatement(trimmed);
         if (!multi) {
-            results.add(runOne(conn, trimmed, start));
+            results.add(runOne(conn, trimmed, queryTimeoutSec));
         } else {
             for (String stmt : splitStatements(trimmed)) {
                 if (stmt.isBlank()) continue;
-                results.add(runOne(conn, stmt, start));
+                results.add(runOne(conn, stmt, queryTimeoutSec));
             }
         }
         long elapsed = System.currentTimeMillis() - start;
@@ -46,9 +52,10 @@ public final class JdbcExecutor {
         return out;
     }
 
-    private Map<String, Object> runOne(Connection conn, String stmt, long start) throws SQLException {
+    private Map<String, Object> runOne(Connection conn, String stmt, int queryTimeoutSec) throws SQLException {
         var st = conn.createStatement();
         st.setMaxRows(HARD_MAX_ROWS);
+        if (queryTimeoutSec > 0) st.setQueryTimeout(queryTimeoutSec);
         try {
             boolean hadResult = st.execute(stmt);
             Map<String, Object> one = new LinkedHashMap<>();

@@ -1,18 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  apiListConnections, apiCreateConnection, apiDeleteConnection,
+  apiListConnections, apiCreateConnection, apiUpdateConnection, apiDeleteConnection,
   apiTestConnection, apiExecute,
 } from "../api";
-import type { Connection, QueryResult } from "../api";
-import { theme, Btn, Card, Field, inputStyle, ErrorBanner, Badge } from "../ui";
+import type { Connection, ConnectionDraft, QueryResult } from "../api";
+import { theme, Btn, Card, inputStyle, ErrorBanner, Badge } from "../ui";
 import { ResultGrid } from "../components/ResultGrid";
+import { ConnectionForm, connectionToDraft, emptyDraft } from "../components/ConnectionForm";
 import { SchemaTree } from "./SchemaTree";
 import { TableData } from "./TableData";
-
-const DB_TYPES = ["POSTGRESQL", "MYSQL", "ORACLE", "SQLSERVER"] as const;
-const DEFAULT_PORTS: Record<string, number> = {
-  POSTGRESQL: 5432, MYSQL: 3306, ORACLE: 1521, SQLSERVER: 1433,
-};
 
 export type View =
   | { kind: "connections" }
@@ -26,19 +22,37 @@ export interface EditorProps {
   openTable: (connId: string, schema: string, table: string, tableType: string) => void;
 }
 
+const ENV_COLOR: Record<string, string> = {
+  PROD: "#dc2626",
+  HOMOLOG: "#b45309",
+  DEV: "#2563eb",
+};
+
+function connectionSubtitle(c: Connection): string {
+  if (c.connectionMode === "URL" || (c.type === "ORACLE" && c.oracleConnectBy === "CUSTOM")) {
+    return c.jdbcUrl || "URL JDBC";
+  }
+  if (c.type === "ORACLE" && c.oracleConnectBy === "TNS") {
+    return `${c.user ? c.user + "@" : ""}TNS:${c.database}`;
+  }
+  const inst = c.type === "SQLSERVER" && c.instanceName ? `\\${c.instanceName}` : "";
+  const sep = c.type === "ORACLE" && c.oracleConnectBy === "SID" ? ":" : "/";
+  return `${c.user ? c.user + "@" : ""}${c.host}${inst}:${c.port}${c.database ? sep + c.database : ""}`;
+}
+
 export function Editor(props: EditorProps) {
-  const { view } = props;
-  const { goConnections, openEditor, openTable } = props;
+  const { view, goConnections, openEditor, openTable } = props;
   const [connections, setConnections] = useState<Connection[]>([]);
   const [connId, setConnId] = useState<string>(view.kind === "editor" ? view.connId : "");
   const conn = useMemo(() => connections.find(c => c.id === connId) ?? null, [connections, connId]);
-  void conn;
 
-  // --- connection form state
-  const [form, setForm] = useState({ name: "", type: "POSTGRESQL", host: "127.0.0.1", port: 5432, database: "", user: "", password: "" });
-  const [formErr, setFormErr] = useState<string | null>(null);
-  const [testing, setTesting] = useState(false);
-  const [testResult, setTestResult] = useState<string | null>(null);
+  // --- connection list & form state
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [formKey, setFormKey] = useState(0);
+  const [draft, setDraft] = useState<ConnectionDraft>(() => emptyDraft("POSTGRESQL"));
+  const [listErr, setListErr] = useState<string | null>(null);
+  const [testingId, setTestingId] = useState<string | null>(null);
+  const [testResult, setTestResult] = useState<{ ok: boolean; text: string } | null>(null);
 
   // --- editor state
   const [sql, setSql] = useState("SELECT 1;");
@@ -52,7 +66,7 @@ export function Editor(props: EditorProps) {
       const res = await apiListConnections();
       setConnections(res.connections);
       if (!connId && res.connections.length === 1) setConnId(res.connections[0].id);
-    } catch (e: any) { setFormErr(e.message); }
+    } catch (e: any) { setListErr(e.message); }
   }, [connId]);
 
   useEffect(() => { reload(); }, []);
@@ -61,30 +75,40 @@ export function Editor(props: EditorProps) {
     if (view.kind === "editor" && view.connId !== connId) setConnId(view.connId);
   }, [view.kind, (view as any).connId]);
 
-  const setFormType = (t: string) => setForm(f => ({ ...f, type: t, port: DEFAULT_PORTS[t] ?? f.port }));
+  const resetForm = (nextDraft = emptyDraft("POSTGRESQL"), nextEditId: string | null = null) => {
+    setEditingId(nextEditId);
+    setDraft(nextDraft);
+    setFormKey(k => k + 1);
+  };
 
-  const saveConnection = async (asDefault: boolean) => {
-    setFormErr(null); setTestResult(null);
-    if (!form.name.trim() || !form.host.trim() || !form.user.trim()) {
-      setFormErr("Preencha nome, host e usuário."); return;
-    }
-    try {
-      const created = await apiCreateConnection({ ...form, port: Number(form.port) });
-      await reload();
-      setConnId(created.id);
-      openEditor(created.id);
-      setForm(f => ({ ...f, name: "", password: "" }));
-      if (asDefault) { /* editor auto-selects */ }
-    } catch (e: any) { setFormErr(e.message); }
+  const saveConnection = async (next: ConnectionDraft, openAfter: boolean) => {
+    setListErr(null);
+    setTestResult(null);
+    const saved = editingId
+      ? await apiUpdateConnection(editingId, next)
+      : await apiCreateConnection(next);
+    await reload();
+    setConnId(saved.id);
+    resetForm(emptyDraft(saved.type), null);
+    if (openAfter) openEditor(saved.id);
   };
 
   const test = async (id: string) => {
-    setTesting(true); setTestResult(null);
+    setTestingId(id);
+    setTestResult(null);
     try {
       const res = await apiTestConnection(id);
-      setTestResult(res.ok ? "Conexão OK." : `Falha: ${res.error}`);
-    } catch (e: any) { setTestResult(`Falha: ${e.message}`); }
-    setTesting(false);
+      if (res.ok) {
+        const detail = [res.product, res.version?.split("\n")[0], res.elapsedMs != null ? `${res.elapsedMs} ms` : ""]
+          .filter(Boolean).join(" · ");
+        setTestResult({ ok: true, text: `Conexão OK${detail ? " — " + detail : "."}` });
+      } else {
+        setTestResult({ ok: false, text: `Falha: ${res.error}` });
+      }
+    } catch (e: any) {
+      setTestResult({ ok: false, text: `Falha: ${e.message}` });
+    }
+    setTestingId(null);
   };
 
   const run = async () => {
@@ -104,57 +128,78 @@ export function Editor(props: EditorProps) {
 
   if (view.kind === "connections") {
     return (
-      <Card style={{ maxWidth: 640, margin: "0 auto", padding: 28 }}>
+      <Card style={{ maxWidth: 820, width: "100%", margin: "0 auto", padding: 24, overflowY: "auto" }}>
         <h2 style={{ marginTop: 0, fontSize: 20 }}>Banco de dados</h2>
         <p style={{ color: theme.muted, fontSize: 13, lineHeight: 1.5 }}>
-          Adicione uma conexão ao seu banco local ou remoto — Oracle, PostgreSQL, MySQL ou SQL Server.
-          Senhas ficam no keychain do sistema, nunca em arquivo.
+          Configure conexões locais ou remotas para Oracle, PostgreSQL, MySQL ou SQL Server — com suporte a
+          URL JDBC, Oracle SID/Service/TNS/Role, SSL/TLS, Túnel SSH e Driver Properties (estilo CloudBeaver).
+          Senhas e chaves privadas ficam no keychain do sistema.
         </p>
 
+        <ErrorBanner msg={listErr} />
+
         {connections.length > 0 && (
-          <div style={{ marginBottom: 16 }}>
-            <h3 style={{ fontSize: 13, color: theme.muted, textTransform: "uppercase", letterSpacing: 0.5 }}>Conexões</h3>
+          <div style={{ marginBottom: 18 }}>
+            <h3 style={{ fontSize: 12, color: theme.muted, textTransform: "uppercase", letterSpacing: 0.5 }}>
+              Conexões ({connections.length})
+            </h3>
             {connections.map(c => (
               <div key={c.id} style={{
-                display: "flex", alignItems: "center", gap: 10, padding: "10px 12px",
-                background: "#f8fafc", border: `1px solid ${theme.border}`, borderRadius: 8, marginBottom: 8,
+                display: "flex", alignItems: "center", gap: 8, padding: "10px 12px",
+                background: editingId === c.id ? "#eff6ff" : "#f8fafc",
+                border: `1px solid ${editingId === c.id ? theme.accent : theme.border}`,
+                borderRadius: 8, marginBottom: 8,
               }}>
-                <div style={{ flex: 1 }}>
-                  <div style={{ fontWeight: 600, fontSize: 14 }}>{c.name} <Badge>{c.type}</Badge></div>
-                  <div style={{ color: theme.muted, fontSize: 12, fontFamily: "monospace" }}>
-                    {c.user}@{c.host}:{c.port}/{c.database}
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontWeight: 600, fontSize: 14, display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                    <span>{c.name}</span>
+                    <Badge>{c.type}</Badge>
+                    {c.environment && <Badge color={ENV_COLOR[c.environment]}>{c.environment}</Badge>}
+                    {c.ssl && <Badge color="#0f766e">SSL</Badge>}
+                    {c.sshEnabled && <Badge color="#7c3aed">SSH</Badge>}
+                    {c.readOnly && <Badge color="#475569">RO</Badge>}
+                    {c.type === "ORACLE" && c.oracleRole && c.oracleRole !== "NORMAL" && <Badge color="#b45309">{c.oracleRole}</Badge>}
+                  </div>
+                  <div style={{ color: theme.muted, fontSize: 12, fontFamily: "monospace", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                    {connectionSubtitle(c)}
                   </div>
                 </div>
-                <Btn variant="ghost" onClick={() => test(c.id)}>Testar</Btn>
+                <Btn variant="ghost" disabled={testingId === c.id} onClick={() => test(c.id)}>
+                  {testingId === c.id ? "…" : "Testar"}
+                </Btn>
+                <Btn variant="ghost" onClick={() => resetForm(connectionToDraft(c, false), c.id)}>Editar</Btn>
+                <Btn variant="ghost" onClick={() => resetForm(connectionToDraft(c, true), null)}>Duplicar</Btn>
                 <Btn variant="soft" onClick={() => openEditor(c.id)}>Abrir</Btn>
                 <Btn variant="danger" onClick={async () => {
-                  if (confirm(`Remover a conexão "${c.name}"?`)) { await apiDeleteConnection(c.id); reload(); }
+                  if (confirm(`Remover a conexão "${c.name}"?`)) {
+                    await apiDeleteConnection(c.id);
+                    if (editingId === c.id) resetForm();
+                    reload();
+                  }
                 }}>✕</Btn>
               </div>
             ))}
           </div>
         )}
-        {testing && <div style={{ color: theme.muted, fontSize: 12 }}>Testando…</div>}
-        {testResult && <div style={{ fontSize: 12, color: testResult.startsWith("Falha") ? theme.danger : theme.ok, marginBottom: 8 }}>{testResult}</div>}
 
-        <h3 style={{ fontSize: 13, color: theme.muted, textTransform: "uppercase", letterSpacing: 0.5 }}>Nova conexão</h3>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
-          <Field label="Nome"><input style={inputStyle} value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} /></Field>
-          <Field label="Tipo">
-            <select style={inputStyle} value={form.type} onChange={e => setFormType(e.target.value)}>
-              {DB_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
-            </select>
-          </Field>
-          <Field label="Host"><input style={inputStyle} value={form.host} onChange={e => setForm(f => ({ ...f, host: e.target.value }))} /></Field>
-          <Field label="Porta"><input style={inputStyle} type="number" value={form.port} onChange={e => setForm(f => ({ ...f, port: Number(e.target.value) }))} /></Field>
-          <Field label="Database"><input style={inputStyle} value={form.database} onChange={e => setForm(f => ({ ...f, database: e.target.value }))} placeholder="postgres" /></Field>
-          <Field label="Usuário"><input style={inputStyle} value={form.user} onChange={e => setForm(f => ({ ...f, user: e.target.value }))} /></Field>
-          <Field label="Senha"><input style={inputStyle} type="password" value={form.password} onChange={e => setForm(f => ({ ...f, password: e.target.value }))} placeholder="(guardada no keychain)" /></Field>
-        </div>
-        <ErrorBanner msg={formErr} />
-        <div style={{ display: "flex", gap: 8 }}>
-          <Btn onClick={() => saveConnection(true)}>Salvar e abrir</Btn>
-          <Btn variant="ghost" onClick={() => setForm(f => ({ ...f, name: "", password: "" }))}>Cancelar</Btn>
+        {testResult && (
+          <div style={{
+            fontSize: 12, padding: "8px 12px", borderRadius: 6, marginBottom: 12,
+            background: testResult.ok ? "#dcfce7" : theme.dangerSoft,
+            color: testResult.ok ? theme.ok : theme.danger,
+          }}>
+            {testResult.text}
+          </div>
+        )}
+
+        <div style={{ borderTop: `1px solid ${theme.border}`, paddingTop: 16 }}>
+          <ConnectionForm
+            key={formKey}
+            initial={draft}
+            editingId={editingId}
+            onSave={saveConnection}
+            onCancel={() => resetForm()}
+          />
         </div>
       </Card>
     );
@@ -177,6 +222,9 @@ export function Editor(props: EditorProps) {
                       onChange={e => setConnId(e.target.value)}>
                 {connections.map(c => <option key={c.id} value={c.id}>{c.name} ({c.type})</option>)}
               </select>
+              {conn?.environment && <Badge color={ENV_COLOR[conn.environment]}>{conn.environment}</Badge>}
+              {conn?.readOnly && <Badge color="#475569">Somente leitura</Badge>}
+              {conn?.sshEnabled && <Badge color="#7c3aed">SSH</Badge>}
               <div style={{ flex: 1 }} />
               <Btn onClick={run} disabled={running} style={{ opacity: running ? 0.6 : 1 }}>{running ? "Executando…" : "Executar ▸"}</Btn>
               <Btn variant="ghost" onClick={async () => {

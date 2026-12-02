@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
 
@@ -16,22 +17,55 @@ import java.util.concurrent.locks.ReentrantReadWriteLock;
  * Persists the connection list on disk. Default path:
  * {@code ~/.local/share/ponto-sql/connections.json}.
  *
- * Passwords never appear here: each connection carries {@code secret: true} and
- * a stable {@code key} under which the secret lives in the OS keychain.
+ * Passwords and private keys never appear here: each connection carries
+ * {@code secret: true} and secrets live in the OS keychain (or chmod-600
+ * fallback file when the OS keychain is unavailable).
  */
 public final class SqlStore {
+
+    private static final String[] STRING_FIELDS = {
+            // Mode / URL / Auth / Environment
+            "connectionMode", "jdbcUrl", "authModel", "environment",
+            // Oracle
+            "oracleConnectBy", "oracleRole", "tnsAdmin", "oracleSslServerCertDn",
+            // PostgreSQL
+            "currentSchema", "applicationName", "sslFactory",
+            // MySQL
+            "serverTimezone", "zeroDateTimeBehavior", "enabledTlsProtocols",
+            // SQL Server
+            "instanceName", "domain", "serverSpn", "encrypt", "hostNameInCertificate", "applicationIntent",
+            // SSL / TLS
+            "sslMode", "sslProtocol", "sslCaCert", "sslClientCert", "sslClientKey",
+            "sslWallet", "sslTrustStore", "sslKeyStore",
+            // SSH Tunnel (non-secret)
+            "sshHost", "sshUser", "sshAuthType", "sshPrivateKeyPath"
+    };
+
+    private static final String[] BOOL_FIELDS = {
+            "ssl", "sslTrustServer", "oracleSslServerDnMatch",
+            "allowPublicKeyRetrieval", "multiSubnetFailover",
+            "readOnly", "autoCommit", "sshEnabled"
+    };
+
+    private static final String[] INT_FIELDS = {
+            "connectTimeout", "queryTimeout",
+            "sshPort", "sshLocalPort", "sshAliveIntervalMs", "sshConnectTimeoutMs"
+    };
+
+    private static final Set<String> USER_OPTIONAL_AUTH = Set.of(
+            "OS", "WALLET", "WINDOWS_INTEGRATED", "AZURE_AD_MSI", "AZURE_AD_INTEGRATED",
+            "NO_AUTH", "PGPASS", "KERBEROS"
+    );
+
+    private static final String[] SECRET_SUFFIXES = {
+            "", ":sslkey", ":ssltrust", ":sshpass", ":sshkey", ":sshkeypass"
+    };
 
     private final Path file;
     private final tools.jackson.databind.json.JsonMapper json = new tools.jackson.databind.json.JsonMapper();
     private final ReentrantReadWriteLock lock = new ReentrantReadWriteLock();
     private volatile long revision;
 
-    /**
-     * When the OS keychain is unavailable (headless Linux without secret-tool,
-     * restricted Windows, …) passwords are stored in a sidecar file next to the
-     * connections file, chmod 600. Documented fallback — the keychain remains
-     * the preferred store.
-     */
     private Path passwordFile() {
         return file.resolveSibling("passwords.json");
     }
@@ -114,30 +148,51 @@ public final class SqlStore {
 
     public Map<String, Object> upsert(Map<String, Object> connection) throws IOException {
         if (connection == null) throw new IllegalArgumentException("Conexão vazia.");
-        String id = String.valueOf(connection.getOrDefault("id", "")).trim();
+        String id = str(connection.get("id"));
         if (id.isEmpty()) id = UUID.randomUUID().toString().replace("-", "").substring(0, 12);
-        String name = String.valueOf(connection.getOrDefault("name", "")).trim();
+        String name = str(connection.get("name"));
         if (name.isEmpty()) throw new IllegalArgumentException("Nome obrigatório.");
-        String type = String.valueOf(connection.getOrDefault("type", "")).trim().toUpperCase();
+        String type = str(connection.get("type")).toUpperCase();
         if (!List.of("POSTGRESQL", "MYSQL", "ORACLE", "SQLSERVER").contains(type)) {
             throw new IllegalArgumentException("Tipo de banco não suportado: " + type);
         }
-        String host = String.valueOf(connection.getOrDefault("host", "")).trim();
-        if (host.isEmpty()) throw new IllegalArgumentException("Host obrigatório.");
-        int port = 0;
-        Object portRaw = connection.get("port");
-        try { port = portRaw == null ? 0 : Integer.parseInt(String.valueOf(portRaw).trim()); }
-        catch (NumberFormatException e) { throw new IllegalArgumentException("Porta inválida."); }
-        if (port < 1 || port > 65535) throw new IllegalArgumentException("Porta inválida: " + port);
-        String database = String.valueOf(connection.getOrDefault("database", "")).trim();
-        String user = String.valueOf(connection.getOrDefault("user", "")).trim();
-        if (user.isEmpty()) throw new IllegalArgumentException("Usuário obrigatório.");
-        String password = connection.get("password") == null ? null : String.valueOf(connection.get("password"));
+
+        String mode = str(connection.get("connectionMode")).toUpperCase();
+        if (mode.isEmpty()) mode = "HOST";
+        String oracleConnectBy = str(connection.get("oracleConnectBy")).toUpperCase();
+        if ("ORACLE".equals(type) && "CUSTOM".equals(oracleConnectBy)) mode = "URL";
+
+        String jdbcUrl = str(connection.get("jdbcUrl"));
+        String host = str(connection.get("host"));
+        String database = str(connection.get("database"));
+        int port = parsePort(connection.get("port"), 0);
+
+        boolean isUrlMode = "URL".equals(mode);
+        boolean isOracleTns = "ORACLE".equals(type) && "TNS".equals(oracleConnectBy);
+        if (isUrlMode) {
+            if (jdbcUrl.isEmpty() || !jdbcUrl.toLowerCase().startsWith("jdbc:")) {
+                throw new IllegalArgumentException("URL JDBC inválida (deve começar com jdbc:).");
+            }
+        } else if (isOracleTns) {
+            if (database.isEmpty()) {
+                throw new IllegalArgumentException("Alias TNS obrigatório para conexão Oracle TNS.");
+            }
+        } else {
+            if (host.isEmpty()) throw new IllegalArgumentException("Host obrigatório.");
+            if (port < 1 || port > 65535) throw new IllegalArgumentException("Porta inválida: " + port);
+        }
+
+        String authModel = str(connection.get("authModel")).toUpperCase();
+        String user = str(connection.get("user"));
+        if (user.isEmpty() && !isUrlMode && !USER_OPTIONAL_AUTH.contains(authModel)) {
+            throw new IllegalArgumentException("Usuário obrigatório.");
+        }
 
         Map<String, Object> stored = new LinkedHashMap<>();
         stored.put("id", id);
         stored.put("name", name);
         stored.put("type", type);
+        stored.put("connectionMode", mode);
         stored.put("host", host);
         stored.put("port", port);
         stored.put("database", database);
@@ -145,7 +200,39 @@ public final class SqlStore {
         stored.put("key", id);
         stored.put("secret", true);
 
-        Map<String, Object> existing = get(id); // outside the write lock
+        for (String field : STRING_FIELDS) {
+            if ("connectionMode".equals(field)) continue;
+            String v = str(connection.get(field));
+            if (!v.isEmpty()) stored.put(field, v);
+        }
+        for (String field : BOOL_FIELDS) {
+            if (connection.containsKey(field) && connection.get(field) != null) {
+                Object raw = connection.get(field);
+                stored.put(field, raw instanceof Boolean b ? b : Boolean.parseBoolean(String.valueOf(raw)));
+            }
+        }
+        if (!stored.containsKey("ssl")) stored.put("ssl", false);
+        if (!stored.containsKey("autoCommit")) stored.put("autoCommit", true);
+
+        for (String field : INT_FIELDS) {
+            if (connection.containsKey(field) && connection.get(field) != null && !str(connection.get(field)).isEmpty()) {
+                int v = parseInt(connection.get(field), 0, field);
+                if (v >= 0) stored.put(field, v);
+            }
+        }
+
+        // Custom JDBC Driver Properties (key -> value)
+        if (connection.get("driverProperties") instanceof Map<?, ?> rawProps) {
+            Map<String, String> cleanProps = new LinkedHashMap<>();
+            for (Map.Entry<?, ?> e : rawProps.entrySet()) {
+                String k = e.getKey() == null ? "" : String.valueOf(e.getKey()).trim();
+                if (!k.isEmpty()) {
+                    cleanProps.put(k, e.getValue() == null ? "" : String.valueOf(e.getValue()));
+                }
+            }
+            if (!cleanProps.isEmpty()) stored.put("driverProperties", cleanProps);
+        }
+
         lock.writeLock().lock();
         try {
             List<Map<String, Object>> all = new ArrayList<>();
@@ -158,19 +245,30 @@ public final class SqlStore {
             data.put("connections", all);
             data.put("revision", revision);
             saveUnsafe(data);
-            // store password in keychain (fallback: local 600 file)
-            if (password != null && !password.isBlank()) {
-                if (Keychain.defaultKeychain().available()) {
-                    Keychain.defaultKeychain().put(Keychain.SERVICE, id, password);
-                } else {
-                    putPasswordFile(id, password);
-                }
-            } else if (existing == null) {
-                // nothing to store
-            }
+
+            // Persist any provided secrets in OS keychain (or chmod-600 fallback).
+            // Blank/omitted secrets preserve existing stored values during edits.
+            storeSecretIfPresent(id, "", connection.get("password"));
+            storeSecretIfPresent(id, ":sslkey", connection.get("sslKeyPassword"));
+            storeSecretIfPresent(id, ":ssltrust", connection.get("sslTrustPassword"));
+            storeSecretIfPresent(id, ":sshpass", connection.get("sshPassword"));
+            storeSecretIfPresent(id, ":sshkey", connection.get("sshPrivateKey"));
+            storeSecretIfPresent(id, ":sshkeypass", connection.get("sshPassphrase"));
             return stored;
         } finally {
             lock.writeLock().unlock();
+        }
+    }
+
+    private void storeSecretIfPresent(String id, String suffix, Object raw) throws IOException {
+        if (raw == null) return;
+        String value = String.valueOf(raw);
+        if (value.isBlank()) return;
+        String account = id + suffix;
+        if (Keychain.defaultKeychain().available()) {
+            Keychain.defaultKeychain().put(Keychain.SERVICE, account, value);
+        } else {
+            putPasswordFile(account, value);
         }
     }
 
@@ -185,22 +283,45 @@ public final class SqlStore {
             data.put("connections", all);
             data.put("revision", revision);
             saveUnsafe(data);
-            try {
-                Keychain.defaultKeychain().delete(Keychain.SERVICE, id);
-            } catch (Exception ignored) { }
-            deletePasswordFile(id);
+            for (String suffix : SECRET_SUFFIXES) {
+                String account = id + suffix;
+                try { Keychain.defaultKeychain().delete(Keychain.SERVICE, account); } catch (Exception ignored) { }
+                deletePasswordFile(account);
+            }
         } finally {
             lock.writeLock().unlock();
         }
     }
 
-    /** Reads the password for a connection from the OS keychain (fallback: local file). */
-    public String getPassword(String id) {
+    public String getSecret(String id, String suffix) {
+        if (id == null || id.isBlank()) return null;
+        String account = id + suffix;
         if (Keychain.defaultKeychain().available()) {
-            String v = Keychain.defaultKeychain().get(Keychain.SERVICE, id);
+            String v = Keychain.defaultKeychain().get(Keychain.SERVICE, account);
             if (v != null) return v;
         }
-        return getPasswordFile(id);
+        return getPasswordFile(account);
+    }
+
+    public String getPassword(String id) { return getSecret(id, ""); }
+    public String getSslKeyPassword(String id) { return getSecret(id, ":sslkey"); }
+    public String getSslTrustPassword(String id) { return getSecret(id, ":ssltrust"); }
+    public String getSshPassword(String id) { return getSecret(id, ":sshpass"); }
+    public String getSshPrivateKey(String id) { return getSecret(id, ":sshkey"); }
+    public String getSshPassphrase(String id) { return getSecret(id, ":sshkeypass"); }
+
+    private static String str(Object o) { return o == null ? "" : String.valueOf(o).trim(); }
+
+    private static int parsePort(Object raw, int def) {
+        if (raw == null || str(raw).isEmpty()) return def;
+        try { return Integer.parseInt(str(raw)); }
+        catch (NumberFormatException e) { throw new IllegalArgumentException("Porta inválida."); }
+    }
+
+    private static int parseInt(Object raw, int def, String field) {
+        if (raw instanceof Number n) return n.intValue();
+        try { return Integer.parseInt(str(raw)); }
+        catch (NumberFormatException e) { throw new IllegalArgumentException("Valor inteiro inválido em " + field + "."); }
     }
 
     @SuppressWarnings("unchecked")
@@ -247,6 +368,7 @@ public final class SqlStore {
         Path f = passwordFile();
         try {
             if (!Files.isRegularFile(f)) return;
+            @SuppressWarnings("unchecked")
             Map<String, Object> all = json.readValue(Files.readString(f, StandardCharsets.UTF_8), Map.class);
             if (all != null && all.remove(id) != null) {
                 Path tmp = f.resolveSibling(f.getFileName() + ".tmp");

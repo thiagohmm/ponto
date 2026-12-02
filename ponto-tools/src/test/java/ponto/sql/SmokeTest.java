@@ -54,6 +54,52 @@ class SmokeTest {
         assertTrue(out.contains("\"x\"\"y\""));
     }
 
+    @Test void sslUrlContainsVerifyFullAndCa() {
+        var c = new java.util.HashMap<String, Object>();
+        c.put("type", "POSTGRESQL");
+        c.put("host", "db.example.com");
+        c.put("port", 5432);
+        c.put("database", "app");
+        c.put("user", "app_user");
+        c.put("ssl", true);
+        c.put("sslMode", "verify-full");
+        c.put("sslCaCert", "/etc/ssl/certs/ca.pem");
+        var url = ConnectionManager.jdbcUrl(c);
+        assertTrue(url.contains("sslmode=verify-full"), "url: " + url);
+        assertTrue(url.contains("sslrootcert="), "url: " + url);
+        assertFalse(url.contains("sslpassword"), "password must not be in URL");
+    }
+
+    @Test void sslUrlMysqlUsesSslMode() {
+        var c = new java.util.HashMap<String, Object>();
+        c.put("type", "MYSQL");
+        c.put("host", "mysql.example.com");
+        c.put("port", 3306);
+        c.put("database", "app");
+        c.put("user", "u");
+        c.put("ssl", true);
+        c.put("sslMode", "verify-identity");
+        c.put("sslCaCert", "/etc/ssl/ca.pem");
+        var url = ConnectionManager.jdbcUrl(c);
+        assertTrue(url.contains("sslMode=VERIFY_IDENTITY"), "url: " + url);
+        assertTrue(url.contains("sslRootCA="), "url: " + url);
+    }
+
+    @Test void sslUrlSqlserverEncrypts() {
+        var c = new java.util.HashMap<String, Object>();
+        c.put("type", "SQLSERVER");
+        c.put("host", "sql.example.com");
+        c.put("port", 1433);
+        c.put("database", "app");
+        c.put("user", "u");
+        c.put("ssl", true);
+        c.put("sslTrustServer", false);
+        c.put("sslCaCert", "/etc/ssl/ca.pem");
+        var url = ConnectionManager.jdbcUrl(c);
+        assertTrue(url.contains("encrypt=true"), "url: " + url);
+        assertTrue(url.contains("trustServerCertificate=false"), "url: " + url);
+    }
+
     @Test
     void validationRejectsBadConnection() {
         SqlStore store = new SqlStore(tmp.resolve("c2.json"));
