@@ -1,26 +1,37 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   apiListConnections, apiCreateConnection, apiUpdateConnection, apiDeleteConnection,
-  apiTestConnection, apiExecute,
+  apiTestConnection,
 } from "../api";
-import type { Connection, ConnectionDraft, QueryResult } from "../api";
+import type { Connection, ConnectionDraft } from "../api";
 import { theme, Btn, Card, inputStyle, ErrorBanner, Badge } from "../ui";
-import { ResultGrid } from "../components/ResultGrid";
 import { ConnectionForm, connectionToDraft, emptyDraft } from "../components/ConnectionForm";
 import { SchemaTree } from "./SchemaTree";
-import { TableData } from "./TableData";
+import { SqlEditorTab } from "./SqlEditorTab";
+import { TableTab } from "./TableTab";
 
 export type View =
   | { kind: "connections" }
-  | { kind: "editor"; connId: string }
-  | { kind: "table"; connId: string; schema: string; table: string; tableType: string };
+  | { kind: "workspace"; connId: string };
 
 export interface EditorProps {
   view: View;
   goConnections: () => void;
-  openEditor: (connId: string) => void;
-  openTable: (connId: string, schema: string, table: string, tableType: string) => void;
+  openWorkspace: (connId: string) => void;
 }
+
+type WorkspaceTab =
+  | { id: string; kind: "sql"; title: string; initialSql?: string }
+  | {
+      id: string;
+      kind: "table";
+      title: string;
+      schema: string;
+      table: string;
+      tableType: string;
+      initialSubTab?: "data" | "columns" | "keys" | "ddl";
+      initialWhere?: string;
+    };
 
 const ENV_COLOR: Record<string, string> = {
   PROD: "#dc2626",
@@ -41,9 +52,9 @@ function connectionSubtitle(c: Connection): string {
 }
 
 export function Editor(props: EditorProps) {
-  const { view, goConnections, openEditor, openTable } = props;
+  const { view, goConnections, openWorkspace } = props;
   const [connections, setConnections] = useState<Connection[]>([]);
-  const [connId, setConnId] = useState<string>(view.kind === "editor" ? view.connId : "");
+  const [connId, setConnId] = useState<string>(view.kind === "workspace" ? view.connId : "");
   const conn = useMemo(() => connections.find(c => c.id === connId) ?? null, [connections, connId]);
 
   // --- connection list & form state
@@ -54,12 +65,12 @@ export function Editor(props: EditorProps) {
   const [testingId, setTestingId] = useState<string | null>(null);
   const [testResult, setTestResult] = useState<{ ok: boolean; text: string } | null>(null);
 
-  // --- editor state
-  const [sql, setSql] = useState("SELECT 1;");
-  const [results, setResults] = useState<QueryResult[]>([]);
-  const [elapsed, setElapsed] = useState<number | null>(null);
-  const [running, setRunning] = useState(false);
-  const [execErr, setExecErr] = useState<string | null>(null);
+  // --- workspace multi-tab state (CloudBeaver style)
+  const [tabs, setTabs] = useState<WorkspaceTab[]>([
+    { id: "sql-1", kind: "sql", title: "SQL-1", initialSql: "SELECT 1;" },
+  ]);
+  const [activeTabId, setActiveTabId] = useState<string>("sql-1");
+  const [sqlSeq, setSqlSeq] = useState(2);
 
   const reload = useCallback(async () => {
     try {
@@ -72,8 +83,10 @@ export function Editor(props: EditorProps) {
   useEffect(() => { reload(); }, []);
 
   useEffect(() => {
-    if (view.kind === "editor" && view.connId !== connId) setConnId(view.connId);
-  }, [view.kind, (view as any).connId]);
+    if (view.kind === "workspace" && view.connId !== connId) {
+      setConnId(view.connId);
+    }
+  }, [view]);
 
   const resetForm = (nextDraft = emptyDraft("POSTGRESQL"), nextEditId: string | null = null) => {
     setEditingId(nextEditId);
@@ -90,7 +103,7 @@ export function Editor(props: EditorProps) {
     await reload();
     setConnId(saved.id);
     resetForm(emptyDraft(saved.type), null);
-    if (openAfter) openEditor(saved.id);
+    if (openAfter) openWorkspace(saved.id);
   };
 
   const test = async (id: string) => {
@@ -111,20 +124,51 @@ export function Editor(props: EditorProps) {
     setTestingId(null);
   };
 
-  const run = async () => {
-    if (!connId) { setExecErr("Selecione ou crie uma conexão."); return; }
-    setRunning(true); setExecErr(null); setResults([]);
-    try {
-      const res = await apiExecute(connId, sql);
-      setResults(res.results);
-      setElapsed(res.elapsedMs);
-    } catch (e: any) {
-      setExecErr(e.message);
-    }
-    setRunning(false);
+  const openSqlTab = (initialSql = "", title?: string) => {
+    const id = `sql-${Date.now()}-${sqlSeq}`;
+    const label = title || `SQL-${sqlSeq}`;
+    setSqlSeq(s => s + 1);
+    setTabs(prev => [...prev, { id, kind: "sql", title: label, initialSql }]);
+    setActiveTabId(id);
   };
 
-  // ---------- render ----------
+  const openTableTab = (
+    schema: string,
+    table: string,
+    tableType: string,
+    initialSubTab: "data" | "columns" | "keys" | "ddl" = "data",
+    initialWhere?: string,
+  ) => {
+    // Reuse existing tab if same table and no custom filter
+    if (!initialWhere) {
+      const existing = tabs.find(t => t.kind === "table" && t.schema === schema && t.table === table && !t.initialWhere);
+      if (existing) {
+        setActiveTabId(existing.id);
+        return;
+      }
+    }
+    const id = `tbl-${schema}.${table}-${Date.now()}`;
+    const title = initialWhere ? `${table} (filtrado)` : `${schema}.${table}`;
+    setTabs(prev => [...prev, { id, kind: "table", title, schema, table, tableType, initialSubTab, initialWhere }]);
+    setActiveTabId(id);
+  };
+
+  const closeTab = (id: string) => {
+    setTabs(prev => {
+      const next = prev.filter(t => t.id !== id);
+      if (next.length === 0) {
+        const fresh: WorkspaceTab = { id: `sql-${Date.now()}`, kind: "sql", title: "SQL-1", initialSql: "" };
+        setActiveTabId(fresh.id);
+        return [fresh];
+      }
+      if (activeTabId === id) {
+        setActiveTabId(next[next.length - 1].id);
+      }
+      return next;
+    });
+  };
+
+  // ---------- render: connections manager ----------
 
   if (view.kind === "connections") {
     return (
@@ -169,7 +213,7 @@ export function Editor(props: EditorProps) {
                 </Btn>
                 <Btn variant="ghost" onClick={() => resetForm(connectionToDraft(c, false), c.id)}>Editar</Btn>
                 <Btn variant="ghost" onClick={() => resetForm(connectionToDraft(c, true), null)}>Duplicar</Btn>
-                <Btn variant="soft" onClick={() => openEditor(c.id)}>Abrir</Btn>
+                <Btn variant="soft" onClick={() => openWorkspace(c.id)}>Abrir</Btn>
                 <Btn variant="danger" onClick={async () => {
                   if (confirm(`Remover a conexão "${c.name}"?`)) {
                     await apiDeleteConnection(c.id);
@@ -205,68 +249,134 @@ export function Editor(props: EditorProps) {
     );
   }
 
-  // editor / table
-  const isTableView = view.kind === "table";
+  // ---------- render: CloudBeaver-style multi-tab workspace ----------
+
   return (
-    <div style={{ display: "flex", height: "100%" }}>
-      {!isTableView && <SchemaTree connId={connId} onOpenTable={(schema, table, ttype) => openTable(connId, schema, table, ttype)} />}
-      <div style={{ flex: 1, display: "flex", flexDirection: "column", minWidth: 0 }}>
-        {isTableView ? (
-          <TableData connId={view.connId} schema={(view as any).schema} table={(view as any).table}
-                     tableType={(view as any).tableType} onBack={() => openEditor(view.connId)} />
-        ) : (
-          <>
-            <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 16px", borderBottom: `1px solid ${theme.border}`, background: "#fff" }}>
-              <Btn variant="ghost" onClick={goConnections}>← Conexões</Btn>
-              <select style={{ ...inputStyle, width: "auto", fontWeight: 600 }} value={connId}
-                      onChange={e => setConnId(e.target.value)}>
-                {connections.map(c => <option key={c.id} value={c.id}>{c.name} ({c.type})</option>)}
-              </select>
-              {conn?.environment && <Badge color={ENV_COLOR[conn.environment]}>{conn.environment}</Badge>}
-              {conn?.readOnly && <Badge color="#475569">Somente leitura</Badge>}
-              {conn?.sshEnabled && <Badge color="#7c3aed">SSH</Badge>}
-              <div style={{ flex: 1 }} />
-              <Btn onClick={run} disabled={running} style={{ opacity: running ? 0.6 : 1 }}>{running ? "Executando…" : "Executar ▸"}</Btn>
-              <Btn variant="ghost" onClick={async () => {
-                if (!results.length) return;
-                const r = results.find(x => x.type === "select");
-                if (!r?.rows) return;
-                await import("../api").then(m => m.apiExport("csv", r.labels ?? [], r.rows ?? []));
-              }}>CSV</Btn>
-            </div>
+    <div style={{ display: "flex", flexDirection: "column", height: "100%", minHeight: 0 }}>
+      {/* Top Connection Bar */}
+      <div style={{
+        display: "flex", alignItems: "center", gap: 8, padding: "6px 12px",
+        borderBottom: `1px solid ${theme.border}`, background: "#fff",
+      }}>
+        <Btn variant="ghost" onClick={goConnections} style={{ padding: "4px 10px", fontSize: 12 }}>
+          ← Conexões
+        </Btn>
+        <select
+          style={{ ...inputStyle, width: "auto", fontWeight: 600, fontSize: 12, padding: "4px 8px" }}
+          value={connId}
+          onChange={e => {
+            const freshId = `sql-${Date.now()}`;
+            setConnId(e.target.value);
+            setTabs([{ id: freshId, kind: "sql", title: "SQL-1", initialSql: "SELECT 1;" }]);
+            setActiveTabId(freshId);
+          }}
+        >
+          {connections.map(c => <option key={c.id} value={c.id}>{c.name} ({c.type})</option>)}
+        </select>
+        {conn?.environment && <Badge color={ENV_COLOR[conn.environment]}>{conn.environment}</Badge>}
+        {conn?.readOnly && <Badge color="#475569">Somente leitura</Badge>}
+        {conn?.sshEnabled && <Badge color="#7c3aed">SSH</Badge>}
+        {conn?.ssl && <Badge color="#0f766e">SSL</Badge>}
+        <div style={{ flex: 1 }} />
+        <Btn variant="soft" onClick={() => openSqlTab("")} style={{ padding: "4px 10px", fontSize: 12 }}>
+          ＋ Novo Editor SQL
+        </Btn>
+      </div>
 
-            <textarea
-              value={sql}
-              onChange={e => setSql(e.target.value)}
-              spellCheck={false}
-              onKeyDown={e => {
-                if ((e.metaKey || e.ctrlKey) && e.key === "Enter") { e.preventDefault(); run(); }
-              }}
-              placeholder="-- Digite SQL aqui. ⌘/Ctrl+Enter executa."
-              style={{
-                flex: 1, resize: "none", border: "none", outline: "none",
-                background: theme.codeBg, color: theme.codeText,
-                fontFamily: "ui-monospace, Menlo, Consolas, monospace", fontSize: 14, lineHeight: 1.55,
-                padding: "16px 18px", boxSizing: "border-box",
-              }}
-            />
+      {/* Main Split: Persistent SchemaTree + Multi-Tab Panel */}
+      <div style={{ flex: 1, display: "flex", minHeight: 0, overflow: "hidden" }}>
+        <SchemaTree
+          connId={connId}
+          dbType={conn?.type}
+          onOpenTable={(schema, table, ttype, initialSubTab) => openTableTab(schema, table, ttype, initialSubTab)}
+          onRunSql={(sql, title) => openSqlTab(sql, title)}
+        />
 
-            <ErrorBanner msg={execErr} />
-            {elapsed !== null && (
-              <div style={{ padding: "4px 16px", fontSize: 11, color: theme.muted, background: "#fff", borderTop: `1px solid ${theme.border}` }}>
-                {elapsed} ms · {results.length} statement{results.length === 1 ? "" : "s"}
-              </div>
-            )}
-            <div style={{ flex: 1.2, overflow: "auto", background: "#fff", borderTop: `1px solid ${theme.border}` }}>
-              {results.length === 0 && !running && (
-                <div style={{ color: theme.muted, padding: 20, fontSize: 13 }}>
-                  Resultados aparecerão aqui após executar.
+        <div style={{ flex: 1, display: "flex", flexDirection: "column", minWidth: 0, minHeight: 0 }}>
+          {/* Tab Strip */}
+          <div style={{
+            display: "flex", alignItems: "center", gap: 2, padding: "4px 8px 0",
+            background: "#f1f5f9", borderBottom: `1px solid ${theme.border}`,
+            overflowX: "auto", flexShrink: 0,
+          }}>
+            {tabs.map(t => {
+              const active = t.id === activeTabId;
+              return (
+                <div
+                  key={t.id}
+                  onClick={() => setActiveTabId(t.id)}
+                  style={{
+                    display: "inline-flex", alignItems: "center", gap: 6,
+                    padding: "6px 10px", borderRadius: "6px 6px 0 0", cursor: "pointer",
+                    fontSize: 12, fontWeight: active ? 700 : 500,
+                    background: active ? "#fff" : "transparent",
+                    color: active ? theme.accent : theme.muted,
+                    border: active ? `1px solid ${theme.border}` : "1px solid transparent",
+                    borderBottom: active ? "1px solid #fff" : "1px solid transparent",
+                    marginBottom: -1, whiteSpace: "nowrap",
+                  }}
+                >
+                  <span>{t.kind === "sql" ? "⚡" : t.tableType.toUpperCase().includes("VIEW") ? "👁" : "▤"}</span>
+                  <span>{t.title}</span>
+                  <button
+                    onClick={e => { e.stopPropagation(); closeTab(t.id); }}
+                    title="Fechar aba"
+                    style={{
+                      border: "none", background: "none", cursor: "pointer", color: theme.muted,
+                      fontSize: 11, padding: "0 2px", lineHeight: 1,
+                    }}
+                  >
+                    ✕
+                  </button>
                 </div>
-              )}
-              {results.map((r, i) => <ResultGrid key={i} result={r} />)}
-            </div>
-          </>
-        )}
+              );
+            })}
+            <button
+              onClick={() => openSqlTab("")}
+              title="Nova aba SQL"
+              style={{
+                border: "none", background: "none", cursor: "pointer", color: theme.muted,
+                fontSize: 14, padding: "4px 8px", fontWeight: 700,
+              }}
+            >
+              ＋
+            </button>
+          </div>
+
+          {/* Tab Contents (kept mounted so state/results/staging survive tab switches) */}
+          <div style={{ flex: 1, minHeight: 0, position: "relative" }}>
+            {tabs.map(t => (
+              <div
+                key={t.id}
+                style={{
+                  display: t.id === activeTabId ? "flex" : "none",
+                  flexDirection: "column",
+                  height: "100%",
+                  width: "100%",
+                }}
+              >
+                {t.kind === "sql" ? (
+                  <SqlEditorTab connId={connId} dbType={conn?.type} initialSql={t.initialSql} />
+                ) : (
+                  <TableTab
+                    connId={connId}
+                    dbType={conn?.type}
+                    readOnlyConnection={conn?.readOnly}
+                    schema={t.schema}
+                    table={t.table}
+                    tableType={t.tableType}
+                    initialSubTab={t.initialSubTab}
+                    initialWhere={t.initialWhere}
+                    onOpenSql={(sql, title) => openSqlTab(sql, title)}
+                    onOpenRelatedTable={(refSchema, refTable, refWhere) =>
+                      openTableTab(refSchema, refTable, "TABLE", "data", refWhere)
+                    }
+                  />
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
       </div>
     </div>
   );

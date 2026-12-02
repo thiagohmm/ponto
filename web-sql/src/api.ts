@@ -89,6 +89,7 @@ export interface QueryResult {
   columns?: string[];
   labels?: string[];
   types?: number[];
+  typeNames?: string[];
   rows?: Record<string, unknown>[];
   rowCount?: number;
   truncated?: boolean;
@@ -99,6 +100,116 @@ export interface QueryResult {
 export interface ExecuteResponse {
   elapsedMs: number;
   results: QueryResult[];
+}
+
+export interface ExplainResponse {
+  elapsedMs: number;
+  sql: string;
+  columns?: string[];
+  labels?: string[];
+  rows?: Record<string, unknown>[];
+  rowCount?: number;
+}
+
+export interface OrderSpec {
+  column: string;
+  direction: "ASC" | "DESC";
+}
+
+export interface AggregateSpec {
+  func: "COUNT" | "SUM" | "AVG" | "MIN" | "MAX";
+  column: string;
+}
+
+export interface ColumnMeta {
+  name: string;
+  type: string;
+  sqlType: number;
+  size?: number;
+  scale?: number;
+  nullable: boolean;
+  default?: string | null;
+  position: number;
+  autoIncrement?: boolean;
+  remarks?: string;
+  primaryKey?: boolean;
+  foreignKey?: boolean;
+}
+
+export interface ForeignKeyInfo {
+  name: string;
+  fkSchema: string;
+  fkTable: string;
+  fkColumn: string;
+  pkSchema: string;
+  pkTable: string;
+  pkColumn: string;
+}
+
+export interface IndexInfo {
+  name: string;
+  unique: boolean;
+  columns: string[];
+}
+
+export interface TableDetails {
+  schema: string;
+  table: string;
+  columns: ColumnMeta[];
+  primaryKeys: string[];
+  importedKeys: ForeignKeyInfo[];
+  exportedKeys: ForeignKeyInfo[];
+  indexes: IndexInfo[];
+  ddl: string;
+}
+
+export interface TableDataResponse {
+  rows: Record<string, unknown>[];
+  columns: string[];
+  columnMeta?: ColumnMeta[];
+  primaryKeys?: string[];
+  rowCount: number;
+  hasMore?: boolean;
+  truncated: boolean;
+  executedSql?: string;
+}
+
+export interface GroupDataResponse {
+  columns: string[];
+  rows: Record<string, unknown>[];
+  rowCount: number;
+  executedSql: string;
+}
+
+export interface BatchEditRequest {
+  connectionId: string;
+  schema: string;
+  table: string;
+  inserts: Record<string, unknown>[];
+  updates: { where: Record<string, unknown>; set: Record<string, unknown> }[];
+  deletes: { where: Record<string, unknown> }[];
+  dryRun?: boolean;
+}
+
+export interface BatchEditResponse {
+  dryRun: boolean;
+  sql: string[];
+  inserted: number;
+  updated: number;
+  deleted: number;
+}
+
+export type ExportFormat = "csv" | "tsv" | "json" | "sql" | "markdown" | "html" | "xml";
+
+export interface ExportOptions {
+  format: ExportFormat;
+  labels: string[];
+  rows: Record<string, unknown>[];
+  delimiter?: string;
+  includeHeader?: boolean;
+  dbType?: string;
+  schema?: string;
+  table?: string;
 }
 
 async function api<T>(method: string, path: string, body?: unknown): Promise<T> {
@@ -137,8 +248,11 @@ export const apiTestConnection = (id: string) =>
 export const apiTestDraftConnection = (c: ConnectionDraft) =>
   api<TestConnectionResult>("POST", "/api/connections/test-draft", c);
 
-export const apiExecute = (connectionId: string, sql: string) =>
-  api<ExecuteResponse>("POST", "/api/execute", { connectionId, sql });
+export const apiExecute = (connectionId: string, sql: string, maxRows = 500) =>
+  api<ExecuteResponse>("POST", "/api/execute", { connectionId, sql, maxRows });
+
+export const apiExplain = (connectionId: string, sql: string) =>
+  api<ExplainResponse>("POST", "/api/explain", { connectionId, sql });
 
 export interface SchemaNode { kind: string; name: string; schema?: string; type?: string; columns?: any[]; children?: SchemaNode[]; }
 export const apiSchemas = (connectionId: string) =>
@@ -147,18 +261,46 @@ export const apiSchemas = (connectionId: string) =>
 export const apiTables = (connectionId: string, schema: string) =>
   api<{ tables: SchemaNode[] }>("GET", `/api/schema/${connectionId}/${encodeURIComponent(schema)}/tables`);
 
-export interface Column { name: string; type: string; sqlType: number; nullable: boolean; position: number; }
 export const apiColumns = (connectionId: string, schema: string, table: string) =>
-  api<{ columns: Column[] }>("GET",
+  api<{ columns: ColumnMeta[] }>("GET",
     `/api/schema/${connectionId}/${encodeURIComponent(schema)}/${encodeURIComponent(table)}/columns`);
 
 export const apiPrimaryKeys = (connectionId: string, schema: string, table: string) =>
   api<{ primaryKeys: string[] }>("GET",
     `/api/schema/${connectionId}/${encodeURIComponent(schema)}/${encodeURIComponent(table)}/primary-keys`);
 
-export interface TableData { rows: Record<string, unknown>[]; columns: string[]; rowCount: number; truncated: boolean; }
-export const apiTableData = (connectionId: string, schema: string, table: string, limit = 100, offset = 0) =>
-  api<TableData>("POST", "/api/table-data", { connectionId, schema, table, limit, offset });
+export const apiTableDetails = (connectionId: string, schema: string, table: string) =>
+  api<TableDetails>("GET",
+    `/api/schema/${connectionId}/${encodeURIComponent(schema)}/${encodeURIComponent(table)}/details`);
+
+export const apiTableData = (params: {
+  connectionId: string;
+  schema: string;
+  table: string;
+  limit?: number;
+  offset?: number;
+  where?: string;
+  orderBy?: OrderSpec[];
+  columns?: string[];
+}) =>
+  api<TableDataResponse>("POST", "/api/table-data", params);
+
+export const apiTableCount = (connectionId: string, schema: string, table: string, where?: string) =>
+  api<{ count: number }>("POST", "/api/table-data/count", { connectionId, schema, table, where });
+
+export const apiTableGroup = (params: {
+  connectionId: string;
+  schema: string;
+  table: string;
+  where?: string;
+  groupBy: string[];
+  aggregates: AggregateSpec[];
+  limit?: number;
+}) =>
+  api<GroupDataResponse>("POST", "/api/table-data/group", params);
+
+export const apiBatchEdit = (req: BatchEditRequest) =>
+  api<BatchEditResponse>("POST", "/api/edit/batch", req);
 
 export const apiUpdateRow = (connectionId: string, schema: string, table: string,
                               where: Record<string, unknown>, set: Record<string, unknown>) =>
@@ -172,20 +314,36 @@ export const apiDeleteRow = (connectionId: string, schema: string, table: string
                               where: Record<string, unknown>) =>
   api<{ deleted: number }>("POST", "/api/edit/delete", { connectionId, schema, table, where });
 
-export const apiExport = (format: "csv" | "json", labels: string[], rows: Record<string, unknown>[]) =>
-  fetch("/api/export", {
+const EXT_BY_FORMAT: Record<ExportFormat, string> = {
+  csv: "csv",
+  tsv: "tsv",
+  json: "json",
+  sql: "sql",
+  markdown: "md",
+  html: "html",
+  xml: "xml",
+};
+
+export async function apiExportText(opts: ExportOptions): Promise<string> {
+  const res = await fetch("/api/export", {
     method: "POST",
     headers: { "Content-Type": "application/json", "X-Ponto-Token": token },
-    body: JSON.stringify({ format, labels, rows }),
-  }).then(async res => {
-    if (!res.ok) throw new Error(await res.text());
-    const blob = await res.blob();
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = format === "csv" ? "resultado.csv" : "resultado.json";
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 5000);
+    body: JSON.stringify(opts),
   });
+  if (!res.ok) throw new Error(await res.text());
+  return res.text();
+}
+
+export async function apiExportDownload(opts: ExportOptions): Promise<void> {
+  const text = await apiExportText(opts);
+  const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  const base = (opts.table || "resultado").replace(/[^A-Za-z0-9_.-]/g, "_");
+  a.download = `${base}.${EXT_BY_FORMAT[opts.format]}`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
