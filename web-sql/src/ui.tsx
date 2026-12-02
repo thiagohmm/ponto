@@ -10,10 +10,10 @@ export const theme = {
   borderStrong: "#cbd2dd",
   text: "#1e2430",
   muted: "#64707f",
-  accent: "#4f46e5",
-  accentHover: "#4338ca",
-  accentSoft: "#e6e7fd",
-  accent2: "#0ea5e9",
+  accent: "#007aff",
+  accentHover: "#0062cc",
+  accentSoft: "#e5f0ff",
+  accent2: "#5ac8fa",
   danger: "#dc2626",
   dangerSoft: "#fee2e2",
   ok: "#15803d",
@@ -25,21 +25,21 @@ export const theme = {
   shadowLg: "0 12px 32px -12px rgba(16,24,40,.28)",
 };
 
-export function Btn(props: React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "ghost" | "danger" | "soft" | "success" }) {
-  const v = props.variant ?? "primary";
+export function Btn({ variant, style, ...props }: React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "ghost" | "danger" | "soft" | "success" }) {
+  const v = variant ?? "primary";
   const base: React.CSSProperties = {
     fontFamily: FONT, fontSize: 13, padding: "6px 14px", borderRadius: 8,
     border: "1px solid transparent", cursor: "pointer", fontWeight: 600,
     transition: "all .15s ease", letterSpacing: 0.1,
   };
   const styles: Record<string, React.CSSProperties> = {
-    primary: { ...base, background: `linear-gradient(180deg, ${theme.accent}, ${theme.accentHover})`, color: "#fff", boxShadow: "0 1px 2px rgba(79,70,229,.4)" },
+    primary: { ...base, background: theme.accent, color: "#fff", boxShadow: "0 1px 2px rgba(0,122,255,.35)" },
     soft: { ...base, background: theme.accentSoft, color: theme.accent, borderColor: "transparent" },
     ghost: { ...base, background: "#fff", color: theme.text, borderColor: theme.borderStrong, boxShadow: "0 1px 1px rgba(16,24,40,.04)" },
     danger: { ...base, background: theme.dangerSoft, color: theme.danger, borderColor: "transparent" },
     success: { ...base, background: "#16a34a", color: "#fff", boxShadow: "0 1px 2px rgba(22,163,74,.4)" },
   };
-  return <button style={{ ...styles[v], ...props.style }} {...props} />;
+  return <button {...props} style={{ ...styles[v], ...style }} />;
 }
 
 export function Card(props: React.HTMLAttributes<HTMLDivElement>) {

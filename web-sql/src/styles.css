@@ -5,9 +5,9 @@
   --ds-border-strong: #cbd2dd;
   --ds-text: #1e2430;
   --ds-muted: #64707f;
-  --ds-accent: #4f46e5;
-  --ds-accent-2: #0ea5e9;
-  --ds-accent-soft: #e6e7fd;
+  --ds-accent: #007aff;
+  --ds-accent-2: #5ac8fa;
+  --ds-accent-soft: #e5f0ff;
   --ds-ok: #15803d;
   --ds-danger: #dc2626;
   --ds-warn: #b45309;
@@ -71,7 +71,7 @@ body {
   transition: background 0.15s ease;
   z-index: 10;
 }
-.ds-resizer:hover, .ds-resizer.dragging { background: rgba(79, 70, 229, 0.18); }
+.ds-resizer:hover, .ds-resizer.dragging { background: rgba(0, 122, 255, 0.18); }
 .ds-resizer::after {
   content: "";
   position: absolute;
@@ -79,7 +79,7 @@ body {
   background: transparent;
   transition: background 0.15s ease;
 }
-.ds-resizer:hover::after, .ds-resizer.dragging::after { background: #4f46e5; }
+.ds-resizer:hover::after, .ds-resizer.dragging::after { background: #007aff; }
 
 .ds-resizer-v { width: 7px; margin: 0 -3px; cursor: col-resize; }
 .ds-resizer-v::after { top: 0; bottom: 0; left: 3px; width: 1px; }
@@ -94,7 +94,44 @@ body {
   cursor: col-resize;
   z-index: 5;
 }
-.ds-col-resizer:hover { background: rgba(79, 70, 229, 0.28); }
+.ds-col-resizer:hover { background: rgba(0, 122, 255, 0.28); }
 
 /* subtle row hover for grids */
 .ds-row:hover > td { background: #f5f7fd; }
+
+/* --- modal --- */
+@keyframes ds-modal-in {
+  from { opacity: 0; transform: translateY(14px) scale(0.97); }
+  to { opacity: 1; transform: none; }
+}
+.modal-overlay {
+  position: fixed; inset: 0; z-index: 2000;
+  background: rgba(0, 0, 0, 0.35);
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+  display: flex; align-items: center; justify-content: center;
+  padding: 24px;
+  animation: ds-fade-in 0.18s ease;
+}
+.modal-card {
+  background: #fff;
+  border-radius: 18px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.32), 0 2px 8px rgba(0, 0, 0, 0.12);
+  width: 100%; max-width: 780px; max-height: 88vh;
+  display: flex; flex-direction: column;
+  animation: ds-modal-in 0.24s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+  overflow: hidden;
+}
+.modal-head {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 16px; padding: 14px 20px 0;
+}
+.modal-title { font-size: 18px; font-weight: 800; letter-spacing: -0.3px; color: #1d1d1f; }
+.modal-sub { font-size: 12px; color: #6e6e73; margin-top: 3px; }
+.modal-close {
+  border: none; background: #f2f2f7; color: #6e6e73; width: 30px; height: 30px;
+  border-radius: 99px; cursor: pointer; font-size: 13px; flex-shrink: 0;
+  transition: all .15s ease;
+}
+.modal-close:hover { background: #e5e5ea; color: #1d1d1f; }
+.modal-body { overflow-y: auto; padding: 4px 22px 22px; }

@@ -64,6 +64,7 @@ export function Editor(props: EditorProps) {
   // --- connection list & form state
   const [editingId, setEditingId] = useState<string | null>(null);
   const [formKey, setFormKey] = useState(0);
+  const [formOpen, setFormOpen] = useState(false);
   const [draft, setDraft] = useState<ConnectionDraft>(() => emptyDraft("POSTGRESQL"));
   const [listErr, setListErr] = useState<string | null>(null);
   const [testingId, setTestingId] = useState<string | null>(null);
@@ -98,6 +99,23 @@ export function Editor(props: EditorProps) {
     setFormKey(k => k + 1);
   };
 
+  const openForm = (nextDraft: ConnectionDraft, nextEditId: string | null = null) => {
+    resetForm(nextDraft, nextEditId);
+    setFormOpen(true);
+  };
+
+  const closeForm = () => {
+    setFormOpen(false);
+    resetForm();
+  };
+
+  useEffect(() => {
+    if (!formOpen) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") closeForm(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [formOpen]);
+
   const saveConnection = async (next: ConnectionDraft, openAfter: boolean) => {
     setListErr(null);
     setTestResult(null);
@@ -106,6 +124,7 @@ export function Editor(props: EditorProps) {
       : await apiCreateConnection(next);
     await reload();
     setConnId(saved.id);
+    setFormOpen(false);
     resetForm(emptyDraft(saved.type), null);
     if (openAfter) openWorkspace(saved.id);
   };
@@ -176,8 +195,18 @@ export function Editor(props: EditorProps) {
 
   if (view.kind === "connections") {
     return (
+      <>
       <Card className="ds-fade-up" style={{ maxWidth: 860, width: "100%", margin: "0 auto", padding: 26, overflowY: "auto", height: "fit-content" }}>
-        <h2 style={{ marginTop: 0, fontSize: 22, fontWeight: 800, letterSpacing: -0.3 }}>Banco de dados</h2>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 14, marginTop: 0 }}>
+          <h2 style={{ marginTop: 0, fontSize: 24, fontWeight: 800, letterSpacing: -0.4 }}>Banco de dados</h2>
+          <Btn
+            variant="primary"
+            style={{ padding: "9px 18px", fontSize: 14 }}
+            onClick={() => openForm(emptyDraft("POSTGRESQL"))}
+          >
+            + Nova conexão
+          </Btn>
+        </div>
         <p style={{ color: theme.muted, fontSize: 13.5, lineHeight: 1.6, marginTop: 4 }}>
           Configure conexões locais ou remotas para Oracle, PostgreSQL, MySQL ou SQL Server — com suporte a
           URL JDBC, Oracle SID/Service/TNS/Role, SSL/TLS, Túnel SSH e Driver Properties (estilo CloudBeaver).
@@ -215,13 +244,13 @@ export function Editor(props: EditorProps) {
                 <Btn variant="ghost" disabled={testingId === c.id} onClick={() => test(c.id)}>
                   {testingId === c.id ? "…" : "Testar"}
                 </Btn>
-                <Btn variant="ghost" onClick={() => resetForm(connectionToDraft(c, false), c.id)}>Editar</Btn>
-                <Btn variant="ghost" onClick={() => resetForm(connectionToDraft(c, true), null)}>Duplicar</Btn>
+                <Btn variant="ghost" onClick={() => openForm(connectionToDraft(c, false), c.id)}>Editar</Btn>
+                <Btn variant="ghost" onClick={() => openForm(connectionToDraft(c, true))}>Duplicar</Btn>
                 <Btn variant="soft" onClick={() => openWorkspace(c.id)}>Abrir</Btn>
                 <Btn variant="danger" onClick={async () => {
                   if (confirm(`Remover a conexão "${c.name}"?`)) {
                     await apiDeleteConnection(c.id);
-                    if (editingId === c.id) resetForm();
+                    if (editingId === c.id) closeForm();
                     reload();
                   }
                 }}>✕</Btn>
@@ -240,16 +269,34 @@ export function Editor(props: EditorProps) {
           </div>
         )}
 
-        <div style={{ borderTop: `1px solid ${theme.border}`, paddingTop: 16 }}>
-          <ConnectionForm
-            key={formKey}
-            initial={draft}
-            editingId={editingId}
-            onSave={saveConnection}
-            onCancel={() => resetForm()}
-          />
-        </div>
       </Card>
+
+      {formOpen && (
+        <div className="modal-overlay" onClick={closeForm}>
+          <div
+            className="modal-card"
+            role="dialog"
+            aria-modal="true"
+            aria-label={editingId ? "Editar conexão" : "Nova conexão"}
+            onClick={e => e.stopPropagation()}
+          >
+            <div className="modal-head">
+              <div className="modal-sub" style={{ marginTop: 2 }}>Oracle · PostgreSQL · MySQL · SQL Server</div>
+              <button className="modal-close" onClick={closeForm} title="Fechar" aria-label="Fechar">✕</button>
+            </div>
+            <div className="modal-body">
+              <ConnectionForm
+                key={formKey}
+                initial={draft}
+                editingId={editingId}
+                onSave={saveConnection}
+                onCancel={closeForm}
+              />
+            </div>
+          </div>
+        </div>
+      )}
+      </>
     );
   }
 

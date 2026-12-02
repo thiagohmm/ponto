@@ -127,7 +127,7 @@ export function TableTab(props: TableTabProps) {
         <div style={{ fontWeight: 700, fontSize: 13, padding: "8px 0", display: "flex", alignItems: "center", gap: 6 }}>
           <span>{isView ? "👁" : "▤"}</span>
           <span>{schema}.{table}</span>
-          <Badge color={isView ? "#7c3aed" : "#4f46e5"}>{isView ? "VIEW" : "TABLE"}</Badge>
+          <Badge color={isView ? "#7c3aed" : "#007aff"}>{isView ? "VIEW" : "TABLE"}</Badge>
         </div>
 
         <div style={{ display: "flex", gap: 2, marginLeft: 12 }}>

@@ -131,13 +131,13 @@ export function SchemaTree(props: SchemaTreeProps) {
   if (collapsed) {
     return (
       <div style={{
-        width: 40, background: "linear-gradient(180deg, #312e81, #1e1b4b)",
+        width: 40, background: "linear-gradient(180deg, #14367a, #0a1f44)",
         display: "flex", flexDirection: "column", alignItems: "center", paddingTop: 12,
       }}>
         <button
           onClick={() => setCollapsed(false)}
           title="Expandir Navegador de Objetos"
-          style={{ border: "none", background: "rgba(255,255,255,.1)", borderRadius: 8, cursor: "pointer", fontSize: 13, color: "#c7d2fe", padding: "6px 8px" }}
+          style={{ border: "none", background: "rgba(255,255,255,.1)", borderRadius: 8, cursor: "pointer", fontSize: 13, color: "#c9d7f9", padding: "6px 8px" }}
         >
           ▸
         </button>
@@ -154,7 +154,7 @@ export function SchemaTree(props: SchemaTreeProps) {
       <div style={{
         display: "flex", alignItems: "center", gap: 6, padding: "10px 12px",
         borderBottom: `1px solid ${theme.border}`,
-        background: "linear-gradient(135deg, #1e1b4b, #312e81 70%)",
+        background: "linear-gradient(135deg, #0a1f44, #14367a 75%)",
       }}>
         <span style={{ fontSize: 12, fontWeight: 800, color: "#fff", letterSpacing: 0.4, flex: 1 }}>
           🗄 Navegador
@@ -162,14 +162,14 @@ export function SchemaTree(props: SchemaTreeProps) {
         <button
           onClick={loadSchemas}
           title="Atualizar objetos"
-          style={{ border: "none", background: "rgba(255,255,255,.1)", borderRadius: 6, cursor: "pointer", fontSize: 12, color: "#c7d2fe", padding: "3px 6px" }}
+          style={{ border: "none", background: "rgba(255,255,255,.1)", borderRadius: 6, cursor: "pointer", fontSize: 12, color: "#c9d7f9", padding: "3px 6px" }}
         >
           ↻
         </button>
         <button
           onClick={() => setCollapsed(true)}
           title="Recolher navegador"
-          style={{ border: "none", background: "rgba(255,255,255,.1)", borderRadius: 6, cursor: "pointer", fontSize: 12, color: "#c7d2fe", padding: "3px 6px" }}
+          style={{ border: "none", background: "rgba(255,255,255,.1)", borderRadius: 6, cursor: "pointer", fontSize: 12, color: "#c9d7f9", padding: "3px 6px" }}
         >
           ◂
         </button>
