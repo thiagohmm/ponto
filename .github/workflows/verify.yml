@@ -34,10 +34,14 @@ jobs:
         with:
           node-version: '24'
           cache: npm
-          cache-dependency-path: web/package-lock.json
+          cache-dependency-path: |
+            web/package-lock.json
+            web-sql/package-lock.json
       - run: sudo apt-get update && sudo apt-get install -y zsh postgresql-client
-      - run: mvn -B -f http-tool/pom.xml verify
-      - run: mkdir -p web/public/downloads && cp http-tool/target/ponto-http.jar web/public/downloads/
+      - run: npm --prefix web-sql ci
+      - run: npm --prefix web-sql run build
+      - run: mvn -B -f ponto-tools/pom.xml verify
+      - run: mkdir -p web/public/downloads && cp ponto-tools/target/ponto-tools.jar web/public/downloads/
       - run: npm --prefix web ci
       - run: npm --prefix web test
       - run: npm --prefix web run build

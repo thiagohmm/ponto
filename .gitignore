@@ -19,7 +19,7 @@ ponto-*.csv
 # PlantUML renderer downloaded on demand (see docs/README.md)
 tools/plantuml.jar
 
-# Fat JAR gerado pelo módulo http-tool (copiado no build para download)
+# Fat JAR gerado pelo módulo ponto-tools (copiado no build para download)
 web/public/downloads/*.jar
 !web/public/downloads/.gitkeep
 

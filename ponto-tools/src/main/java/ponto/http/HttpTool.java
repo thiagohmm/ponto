@@ -92,6 +92,16 @@ public final class HttpTool {
             return;
         }
 
+        start(port, openBrowser, keepScreenEnabled, teamsIdleEnabled, maxBytes);
+    }
+
+    /**
+     * Boots the HTTP server. Does not exit the JVM on failure — the caller
+     * ({@link ponto.tools.PontoTools}) handles startup errors and keeps either
+     * tool alive on its own.
+     */
+    public static void start(int port, boolean openBrowser, boolean keepScreenEnabled,
+                             boolean teamsIdleEnabled, long maxBytes) {
         String windowsHost = Wsl.windowsHostIp();
         String token = TokenUtil.generate();
         CollectionStore collection = CollectionStore.defaultStore();
@@ -169,10 +179,7 @@ public final class HttpTool {
         try {
             app.start("127.0.0.1", port);
         } catch (Exception e) {
-            System.err.println("Não foi possível abrir a porta " + port + ": " + e.getMessage());
-            System.err.println("Tente outra porta: java -jar ponto-http.jar --port=1985");
-            System.exit(1);
-            return;
+            throw new IllegalStateException("Não foi possível abrir a porta " + port + ": " + e.getMessage());
         }
 
         String url = "http://127.0.0.1:" + port;

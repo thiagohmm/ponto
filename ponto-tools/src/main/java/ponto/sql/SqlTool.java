@@ -53,6 +53,14 @@ public final class SqlTool {
             return;
         }
 
+        start(port, openBrowser);
+    }
+
+    /**
+     * Boots the SQL server. Does not exit the JVM on failure — the caller
+     * ({@link ponto.tools.PontoTools}) handles startup errors.
+     */
+    public static void start(int port, boolean openBrowser) {
         String token = TokenUtil.generate();
         SqlStore store = SqlStore.defaultStore();
         Map<String, Object> env = new LinkedHashMap<>();
@@ -129,10 +137,7 @@ public final class SqlTool {
         try {
             app.start("127.0.0.1", port);
         } catch (Exception e) {
-            System.err.println("Não foi possível abrir a porta " + port + ": " + e.getMessage());
-            System.err.println("Tente outra porta: java -jar ponto-sql.jar --port=1991");
-            System.exit(1);
-            return;
+            throw new IllegalStateException("Não foi possível abrir a porta " + port + ": " + e.getMessage());
         }
 
         String url = "http://127.0.0.1:" + port;

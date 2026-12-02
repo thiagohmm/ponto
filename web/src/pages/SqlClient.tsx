@@ -10,8 +10,8 @@ export function SqlClientPage() {
         (Java 17+), rode localmente e conecte-se direto ao seu banco — seus dados ficam com você.
       </p>
       <div className="row actions" style={{ marginTop: 16, gap: 12, flexWrap: "wrap" }}>
-        <a className="btn primary" href="/downloads/ponto-sql.jar" download="ponto-sql.jar">
-          Baixar ponto-sql.jar
+        <a className="btn primary" href="/downloads/ponto-tools.jar" download="ponto-tools.jar">
+          Baixar ponto-tools.jar
         </a>
         <a className="btn" href="http://127.0.0.1:1990" target="_blank" rel="noreferrer">
           Abrir UI local
@@ -21,7 +21,8 @@ export function SqlClientPage() {
       <ol className="muted" style={{ lineHeight: 1.7, paddingLeft: 20 }}>
         <li>Instale um JDK 17+ (<code>java -version</code>).</li>
         <li>
-          No terminal: <code>java -jar ponto-sql.jar</code>
+          No terminal: <code>java -jar ponto-tools.jar</code>
+          <span className="muted"> (o mesmo JAR também traz o cliente HTTP — ver aba HTTP)</span>
         </li>
         <li>Na UI, adicione uma conexão (host, porta, database, usuário e senha).</li>
         <li>
@@ -41,9 +42,11 @@ export function SqlClientPage() {
         no Windows). Conexões em <code>connections.json</code>.
       </p>
       <p className="muted" style={{ marginTop: 12 }}>
-        Porta alternativa: <code>java -jar ponto-sql.jar --port=9090</code>
+        Porta alternativa: <code>java -jar ponto-tools.jar --sql-port=9090</code>
         {" · "}
         Sem abrir o browser: <code>--no-open</code>
+        {" · "}
+        Só SQL (sem HTTP): <code>--no-http</code>
       </p>
     </div>
   );

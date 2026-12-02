@@ -86,8 +86,9 @@ without reopening the page — the balance asks for confirmation over
 overlapping pairs.
 
 ```sh
-mvn -f http-tool/pom.xml package
-mkdir -p web/public/downloads && cp http-tool/target/ponto-http.jar web/public/downloads/
+cd web-sql && npm install && npm run build && cd ..   # gera web-sql/dist
+mvn -f ponto-tools/pom.xml package   # gera ponto-tools/target/ponto-tools.jar (HTTP + SQL)
+mkdir -p web/public/downloads && cp ponto-tools/target/ponto-tools.jar web/public/downloads/
 npm --prefix web ci && npm --prefix web run build   # writes web/dist; Maven packages it
 mvn package
 ./ponto --serve --port=8090
@@ -212,17 +213,32 @@ and a verifier — no plaintext, no hints, no "last used", nothing to hand over.
 The Java and the browser implementations are pinned to the same bytes by `test/vault-fixtures.json`, and
 `test/vault-node.mjs` (WebCrypto in Node) is the third implementation both test suites must agree with.
 
-### Cliente HTTP local (`ponto-http`)
+### Ferramentas locais (`ponto-tools`)
 
-APIs só alcançáveis da sua rede/VPN não funcionam se a chamada sair do servidor.
-A aba **HTTP** na web oferece o JAR `ponto-http` (bytecode Java 17, roda em JDK 17–25).
-Na sua máquina:
+Um único JAR com dois clientes locais (bytecode Java 17, roda em JDK 17–25),
+nas abas **HTTP** e **SQL** na web. Na sua máquina:
 
 ```sh
-java -jar ponto-http.jar          # UI em http://127.0.0.1:1984
-java -jar ponto-http.jar --port=9090
-java -jar ponto-http.jar --no-open
-java -jar ponto-http.jar --no-keep-screen-on
+java -jar ponto-tools.jar              # HTTP em :1984 e SQL em :1990
+java -jar ponto-tools.jar --port=9090  # porta do cliente HTTP
+java -jar ponto-tools.jar --sql-port=9190  # porta do cliente SQL
+java -jar ponto-tools.jar --no-open    # não abrir o browser
+java -jar ponto-tools.jar --no-keep-screen-on
+java -jar ponto-tools.jar --no-teams-idle
+java -jar ponto-tools.jar --no-http    # só o cliente SQL
+java -jar ponto-tools.jar --no-sql     # só o cliente HTTP
+```
+
+### Cliente HTTP local
+
+APIs só alcançáveis da sua rede/VPN não funcionam se a chamada sair do servidor.
+O cliente HTTP está embutido no `ponto-tools.jar` (porta 1984).
+
+```sh
+java -jar ponto-tools.jar          # UI em http://127.0.0.1:1984
+java -jar ponto-tools.jar --port=9090
+java -jar ponto-tools.jar --no-open
+java -jar ponto-tools.jar --no-keep-screen-on
 ```
 
 O JAR usa `java.net.http.HttpClient` localmente (importar curl, headers, body).
@@ -231,9 +247,9 @@ A **collection** fica em disco (`~/.local/share/ponto-http/collection.json`, ou
 vê os mesmos requests. No **Windows / WSL2**, mantém automaticamente a tela e o sistema
 ligados enquanto roda (restaura ao encerrar com `Ctrl+C`; use `--no-keep-screen-on` ou o
 checkbox na UI para desativar). No **WSL2**, abre o browser do Windows e pode mapear
-`localhost` da URL de destino para o IP do host Windows. Módulo e testes: `http-tool/`.
+`localhost` da URL de destino para o IP do host Windows.
 
-### Cliente SQL local (`ponto-sql`)
+### Cliente SQL local
 
 Client SQL local inspirado no SQL Developer / DBeaver / CloudBeaver: editor SQL,
 navegação de schemas/tabelas, visualização e edição de linhas, export para
@@ -242,15 +258,15 @@ CSV/JSON. Suporta **Oracle, PostgreSQL, MySQL e SQL Server** via JDBC.
 ```sh
 # build do frontend (React + Vite)
 cd web-sql && npm install && npm run build && cd ..
-# build do JAR (embarca web-sql/dist)
-mvn -f sql-tool/pom.xml package  # gera sql-tool/target/ponto-sql.jar
-java -jar ponto-sql.jar          # UI em http://127.0.0.1:1990
-java -jar ponto-sql.jar --port=1991
-java -jar ponto-sql.jar --no-open
+# build do JAR (embarca web-sql/dist e os fontes http/ e sql/)
+mvn -f ponto-tools/pom.xml package  # gera ponto-tools/target/ponto-tools.jar
+java -jar ponto-tools.jar            # UI em http://127.0.0.1:1990
+java -jar ponto-tools.jar --sql-port=1991
+java -jar ponto-tools.jar --no-open
 ```
 
 O frontend React fica em `web-sql/` (React 19 + Vite + TypeScript) e é empacotado
-no JAR do `sql-tool/`. Conexões ficam em
+no JAR do `ponto-tools/`. Conexões ficam em
 `~/.local/share/ponto-sql/connections.json` (`%LOCALAPPDATA%\ponto-sql` no
 Windows); senhas ficam no keychain do sistema (macOS Keychain, Windows Credential
 Manager, Linux libsecret). Quando o keychain não está disponível (Linux sem
@@ -493,11 +509,11 @@ src/main/java/ponto/
     Web, Auth, VaultRoutes, NoteRoutes, KanbanRoutes, DiarioRoutes, AssistRoutes
 test/         JUnit, feed.txt + feed-cofre.txt, Verify.java, expected.txt, smoke.sh,
               vault-node.mjs (the browser mirror), vault-fixtures.json
-sql-tool/     o Cliente SQL local (`ponto-sql`): pom.xml (shade), ponto/sql/*.java
+ponto-tools/  o JAR único com os dois clientes locais: pom.xml (shade), ponto/http/*.java e ponto/sql/*.java
               (SqlTool, SqlRoutes, ConnectionManager, JdbcExecutor, SchemaBrowser,
               EditService, ExportService, SqlStore, Keychain, SecurityGuard, …),
               src/test (SmokeTest)
-web-sql/      o frontend React do ponto-sql (React 19 + Vite + TypeScript)
+web-sql/      o frontend React do cliente SQL (React 19 + Vite + TypeScript)
 ```
 
 Dependency rule: `controller -> model`, `view -> model`, and `controller ->`

@@ -7,13 +7,14 @@ export function HttpClientPage() {
         da sua rede, VPN ou localhost.
       </p>
       <p className="muted">
-        Baixe o JAR (Java 17–25), rode localmente e sincronize a collection com o banco
-        deste servidor. Curls importados ficam em Postgres e são baixados de{" "}
+        O JAR <code>ponto-tools.jar</code> é a <strong>unificação de dois clientes locais</strong>:
+        HTTP e SQL. Baixe e rode na sua máquina (Java 17–25); a collection sincroniza com o
+        banco deste servidor. Curls importados ficam em Postgres e são baixados de{" "}
         <code>https://ponto-thiagohmm1.us1.pitunnel.net</code>.
       </p>
       <div className="row actions" style={{ marginTop: 16, gap: 12, flexWrap: "wrap" }}>
-        <a className="btn primary" href="/downloads/ponto-http.jar" download="ponto-http.jar">
-          Baixar ponto-http.jar
+        <a className="btn primary" href="/downloads/ponto-tools.jar" download="ponto-tools.jar">
+          Baixar ponto-tools.jar
         </a>
         <a className="btn" href="http://127.0.0.1:1984" target="_blank" rel="noreferrer">
           Abrir UI local
@@ -23,7 +24,7 @@ export function HttpClientPage() {
       <ol className="muted" style={{ lineHeight: 1.7, paddingLeft: 20 }}>
         <li>Instale um JDK 17+ (<code>java -version</code>) — no WSL, o Java do próprio WSL.</li>
         <li>
-          No terminal: <code>java -jar ponto-http.jar</code>
+          No terminal: <code>java -jar ponto-tools.jar</code>
         </li>
         <li>
           Na UI local, clique em ☁ Sync: URL
@@ -44,7 +45,7 @@ export function HttpClientPage() {
         abre sozinho ao subir o JAR.
       </p>
       <p className="muted" style={{ marginTop: 12 }}>
-        Porta alternativa: <code>java -jar ponto-http.jar --port=9090</code>
+        Porta alternativa: <code>java -jar ponto-tools.jar --port=9090</code>
         {" · "}
         Sem abrir o browser: <code>--no-open</code>
         {" · "}
