@@ -146,7 +146,7 @@ export function SqlEditorTab(props: SqlEditorTabProps) {
       {/* SQL Editor Toolbar (CloudBeaver SQL Editor style) */}
       <div style={{
         display: "flex", alignItems: "center", gap: 6, padding: "6px 10px",
-        borderBottom: `1px solid ${theme.border}`, background: "#f8fafc", flexWrap: "wrap",
+        borderBottom: `1px solid ${theme.border}`, background: "linear-gradient(180deg, #ffffff, #f7f8fc)", flexWrap: "wrap",
       }}>
         <button
           onClick={() => executeSql("statement")}
@@ -214,7 +214,7 @@ export function SqlEditorTab(props: SqlEditorTabProps) {
       </div>
 
       {/* Editor + Optional History Drawer */}
-      <div style={{ height: `${editorHeightPct}%`, minHeight: 110, display: "flex", overflow: "hidden", background: theme.codeBg }}>
+      <div style={{ height: `${editorHeightPct}%`, minHeight: 110, display: "flex", overflow: "hidden", background: "linear-gradient(180deg, #101530, #0d1220)" }}>
         {/* Line numbers gutter */}
         <div style={{
           width: 42, padding: "12px 6px", textAlign: "right", color: "#64748b",
@@ -289,12 +289,11 @@ export function SqlEditorTab(props: SqlEditorTabProps) {
 
       {/* Resizable Divider */}
       <div
+        className="ds-resizer ds-resizer-h"
         onMouseDown={startResize}
         title="Arraste para redimensionar editor e resultados"
-        style={{
-          height: 5, cursor: "row-resize", background: "#e2e8f0",
-          borderTop: `1px solid ${theme.border}`, borderBottom: `1px solid ${theme.border}`,
-        }}
+        role="separator"
+        aria-orientation="horizontal"
       />
 
       {execErr && <div style={{ padding: "0 10px" }}><ErrorBanner msg={execErr} /></div>}

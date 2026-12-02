@@ -131,13 +131,13 @@ export function SchemaTree(props: SchemaTreeProps) {
   if (collapsed) {
     return (
       <div style={{
-        width: 34, background: "#fff", borderRight: `1px solid ${theme.border}`,
-        display: "flex", flexDirection: "column", alignItems: "center", paddingTop: 10,
+        width: 40, background: "linear-gradient(180deg, #312e81, #1e1b4b)",
+        display: "flex", flexDirection: "column", alignItems: "center", paddingTop: 12,
       }}>
         <button
           onClick={() => setCollapsed(false)}
           title="Expandir Navegador de Objetos"
-          style={{ border: "none", background: "none", cursor: "pointer", fontSize: 14, color: theme.muted, padding: 6 }}
+          style={{ border: "none", background: "rgba(255,255,255,.1)", borderRadius: 8, cursor: "pointer", fontSize: 13, color: "#c7d2fe", padding: "6px 8px" }}
         >
           ▸
         </button>
@@ -147,42 +147,46 @@ export function SchemaTree(props: SchemaTreeProps) {
 
   return (
     <div style={{
-      width: 270, minWidth: 210, maxWidth: 360, background: "#fff",
-      borderRight: `1px solid ${theme.border}`, display: "flex", flexDirection: "column",
+      width: "100%", minWidth: 0, background: "linear-gradient(180deg, #ffffff, #fbfcff)",
+      display: "flex", flexDirection: "column", flex: 1,
       fontSize: 12, userSelect: "none", position: "relative",
     }}>
       <div style={{
-        display: "flex", alignItems: "center", gap: 6, padding: "8px 10px",
-        borderBottom: `1px solid ${theme.border}`, background: "#f8fafc",
+        display: "flex", alignItems: "center", gap: 6, padding: "10px 12px",
+        borderBottom: `1px solid ${theme.border}`,
+        background: "linear-gradient(135deg, #1e1b4b, #312e81 70%)",
       }}>
-        <span style={{ fontSize: 11, fontWeight: 700, color: theme.muted, textTransform: "uppercase", letterSpacing: 0.5, flex: 1 }}>
-          Navegador
+        <span style={{ fontSize: 12, fontWeight: 800, color: "#fff", letterSpacing: 0.4, flex: 1 }}>
+          🗄 Navegador
         </span>
         <button
           onClick={loadSchemas}
           title="Atualizar objetos"
-          style={{ border: "none", background: "none", cursor: "pointer", fontSize: 13, color: theme.muted, padding: "2px 4px" }}
+          style={{ border: "none", background: "rgba(255,255,255,.1)", borderRadius: 6, cursor: "pointer", fontSize: 12, color: "#c7d2fe", padding: "3px 6px" }}
         >
           ↻
         </button>
         <button
           onClick={() => setCollapsed(true)}
           title="Recolher navegador"
-          style={{ border: "none", background: "none", cursor: "pointer", fontSize: 13, color: theme.muted, padding: "2px 4px" }}
+          style={{ border: "none", background: "rgba(255,255,255,.1)", borderRadius: 6, cursor: "pointer", fontSize: 12, color: "#c7d2fe", padding: "3px 6px" }}
         >
           ◂
         </button>
       </div>
 
-      <div style={{ padding: "6px 8px", borderBottom: `1px solid ${theme.border}` }}>
+      <div style={{ padding: "10px 10px 8px", borderBottom: `1px solid ${theme.border}` }}>
         <input
           value={filter}
           onChange={e => setFilter(e.target.value)}
-          placeholder="Filtrar tabelas ou schemas…"
+          placeholder="🔍  Filtrar tabelas ou schemas…"
           style={{
-            width: "100%", boxSizing: "border-box", fontSize: 12, padding: "5px 8px",
-            borderRadius: 5, border: `1px solid ${theme.borderStrong}`, outline: "none",
+            width: "100%", boxSizing: "border-box", fontSize: 12.5, padding: "7px 10px",
+            borderRadius: 9, border: `1px solid ${theme.borderStrong}`, outline: "none",
+            background: "#f7f8fc", transition: "all .15s ease",
           }}
+          onFocus={e => { e.target.style.borderColor = theme.accent; e.target.style.background = "#fff"; e.target.style.boxShadow = "0 0 0 3px rgba(79,70,229,.12)"; }}
+          onBlur={e => { e.target.style.borderColor = theme.borderStrong; e.target.style.background = "#f7f8fc"; e.target.style.boxShadow = "none"; }}
         />
       </div>
 
@@ -203,8 +207,8 @@ export function SchemaTree(props: SchemaTreeProps) {
                 onClick={() => toggleSchema(s.name)}
                 style={{
                   width: "100%", textAlign: "left", background: "none", border: "none",
-                  cursor: "pointer", padding: "4px 10px", fontWeight: 600, fontSize: 12,
-                  color: theme.text, display: "flex", gap: 6, alignItems: "center",
+                  cursor: "pointer", padding: "6px 12px", fontWeight: 700, fontSize: 12.5,
+                  color: theme.text, display: "flex", gap: 7, alignItems: "center", borderRadius: 7,
                 }}
               >
                 <span style={{ color: theme.muted, width: 10 }}>{isOpen ? "▾" : "▸"}</span>
@@ -231,10 +235,10 @@ export function SchemaTree(props: SchemaTreeProps) {
                             setCtx({ x: e.clientX, y: e.clientY, schema: s.name, table: t.name, tableType: t.type ?? "TABLE" });
                           }}
                           style={{
-                            display: "flex", alignItems: "center", gap: 4, padding: "3px 8px",
-                            borderRadius: 4, cursor: "pointer",
+                            display: "flex", alignItems: "center", gap: 5, padding: "4px 10px",
+                            borderRadius: 8, cursor: "pointer", margin: "1px 6px 1px 0",
                           }}
-                          onMouseEnter={e => (e.currentTarget.style.background = "#f1f5f9")}
+                          onMouseEnter={e => (e.currentTarget.style.background = "#eef0fd")}
                           onMouseLeave={e => (e.currentTarget.style.background = "transparent")}
                         >
                           <button
@@ -267,8 +271,10 @@ export function SchemaTree(props: SchemaTreeProps) {
                                 key={c.name}
                                 style={{
                                   display: "flex", alignItems: "center", gap: 5, padding: "2px 6px",
-                                  fontSize: 11, color: theme.text,
+                                  fontSize: 11, color: theme.text, borderRadius: 5,
                                 }}
+                                onMouseEnter={e => (e.currentTarget.style.background = "#eef0fd")}
+                                onMouseLeave={e => (e.currentTarget.style.background = "transparent")}
                                 title={`${c.name}: ${c.type}${c.nullable ? " (NULL)" : " (NOT NULL)"}`}
                               >
                                 <span style={{ width: 14, textAlign: "center", fontSize: 10 }}>
@@ -299,9 +305,9 @@ export function SchemaTree(props: SchemaTreeProps) {
           onClick={e => e.stopPropagation()}
           style={{
             position: "fixed", left: ctx.x, top: ctx.y, zIndex: 1000,
-            background: "#fff", border: `1px solid ${theme.borderStrong}`,
-            borderRadius: 8, boxShadow: "0 10px 25px rgba(15,23,42,0.16)",
-            minWidth: 210, padding: "4px 0", fontSize: 12,
+            background: "#fff", border: `1px solid ${theme.border}`,
+            borderRadius: 12, boxShadow: "0 14px 40px rgba(15,23,42,0.22)",
+            minWidth: 220, padding: "5px 0", fontSize: 12,
           }}
         >
           <div style={{ padding: "5px 12px", fontWeight: 700, fontSize: 11, color: theme.muted, borderBottom: `1px solid ${theme.border}` }}>

@@ -120,13 +120,14 @@ export function TableTab(props: TableTabProps) {
     <div style={{ display: "flex", flexDirection: "column", height: "100%", minHeight: 0, background: "#fff" }}>
       {/* Entity Header & Sub-tabs (CloudBeaver Properties / Data / DDL) */}
       <div style={{
-        display: "flex", alignItems: "center", gap: 10, padding: "0 12px",
-        borderBottom: `1px solid ${theme.border}`, background: "#f8fafc",
+        display: "flex", alignItems: "center", gap: 10, padding: "0 16px",
+        borderBottom: `1px solid ${theme.border}`,
+        background: "linear-gradient(180deg, #ffffff, #f8f9fd)",
       }}>
         <div style={{ fontWeight: 700, fontSize: 13, padding: "8px 0", display: "flex", alignItems: "center", gap: 6 }}>
           <span>{isView ? "👁" : "▤"}</span>
           <span>{schema}.{table}</span>
-          <Badge>{isView ? "VIEW" : "TABLE"}</Badge>
+          <Badge color={isView ? "#7c3aed" : "#4f46e5"}>{isView ? "VIEW" : "TABLE"}</Badge>
         </div>
 
         <div style={{ display: "flex", gap: 2, marginLeft: 12 }}>
@@ -140,10 +141,11 @@ export function TableTab(props: TableTabProps) {
               key={t.id}
               onClick={() => setSubTab(t.id)}
               style={{
-                border: "none", background: "none", cursor: "pointer", padding: "9px 10px",
+                border: "none", background: subTab === t.id ? theme.accentSoft : "transparent",
+                cursor: "pointer", padding: "6px 14px", borderRadius: 8,
                 fontSize: 12, fontWeight: subTab === t.id ? 700 : 500,
                 color: subTab === t.id ? theme.accent : theme.muted,
-                borderBottom: subTab === t.id ? `2px solid ${theme.accent}` : "2px solid transparent",
+                marginBottom: 4, transition: "all .12s ease",
               }}
             >
               {t.label}
@@ -232,7 +234,7 @@ export function TableTab(props: TableTabProps) {
             <ErrorBanner msg="Metadados indisponíveis." />
           ) : (
             <>
-              <section>
+              <section className="ds-fade-up">
                 <h4 style={sectionTitle}>Chave Primária</h4>
                 {details.primaryKeys.length === 0 ? (
                   <div style={{ color: theme.muted, fontSize: 12 }}>Nenhuma chave primária definida.</div>
@@ -327,8 +329,9 @@ export function TableTab(props: TableTabProps) {
               </div>
               <pre style={{
                 flex: 1, margin: 0, padding: 14, overflow: "auto", borderRadius: 8,
-                background: theme.codeBg, color: theme.codeText,
-                fontFamily: "ui-monospace, Menlo, Consolas, monospace", fontSize: 13, lineHeight: 1.55,
+                background: "linear-gradient(180deg, #101530, #0d1220)", color: theme.codeText,
+                fontFamily: "ui-monospace, Menlo, Consolas, monospace", fontSize: 12.5, lineHeight: 1.6,
+                border: `1px solid #1e2433`, boxShadow: "inset 0 1px 0 rgba(255,255,255,.04)",
               }}>
                 {details?.ddl || "-- DDL indisponível."}
               </pre>
@@ -341,12 +344,13 @@ export function TableTab(props: TableTabProps) {
 }
 
 const metaTh: React.CSSProperties = {
-  textAlign: "left", padding: "6px 10px", background: "#f8fafc",
-  borderBottom: `1px solid ${theme.borderStrong}`, fontWeight: 600, color: theme.text,
+  textAlign: "left", padding: "7px 12px", background: "#f4f5fa",
+  borderBottom: `1px solid ${theme.borderStrong}`, fontWeight: 700, color: theme.text,
+  fontSize: 11.5, textTransform: "uppercase", letterSpacing: 0.3, whiteSpace: "nowrap",
 };
 
 const metaTd: React.CSSProperties = {
-  padding: "6px 10px", color: theme.text,
+  padding: "6px 12px", color: theme.text, borderBottom: `1px solid ${theme.border}`,
 };
 
 const sectionTitle: React.CSSProperties = {

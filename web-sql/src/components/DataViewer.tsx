@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { apiBatchEdit } from "../api";
 import type { ColumnMeta, ForeignKeyInfo, OrderSpec } from "../api";
 import { theme, Btn, ErrorBanner, Loading } from "../ui";
+import { useColumnDrag } from "./Resizable";
 import {
   appendWhereClause, buildFilterExpr, computeColumnStats, formatRowsForCopy, quoteIdent,
 } from "../utils/sqlFormat";
@@ -114,6 +115,28 @@ export function DataViewer(props: DataViewerProps) {
   const [chartType, setChartType] = useState<"bar" | "line" | "pie">("bar");
   const [chartLabelCol, setChartLabelCol] = useState<string>("");
   const [chartValueCol, setChartValueCol] = useState<string>("");
+
+  // Resizable columns (persisted per table)
+  const colKey = `ponto-sql-colwidths-${connectionId ?? "ro"}-${schema ?? "x"}.${table ?? "x"}`;
+  const [colWidths, setColWidths] = useState<Record<string, number>>(() => {
+    try { return JSON.parse(localStorage.getItem(colKey) ?? "{}"); } catch { return {}; }
+  });
+  useEffect(() => {
+    try { setColWidths(JSON.parse(localStorage.getItem(colKey) ?? "{}")); } catch { setColWidths({}); }
+  }, [colKey]);
+  const dragCol = useColumnDrag();
+  const getColWidth = (c: string) => colWidths[c] ?? 190;
+  const setColWidth = (c: string, w: number) => {
+    setColWidths(prev => {
+      const next = { ...prev, [c]: w };
+      try { localStorage.setItem(colKey, JSON.stringify(next)); } catch { /* ignore */ }
+      return next;
+    });
+  };
+  const resetColWidths = () => {
+    setColWidths({});
+    try { localStorage.removeItem(colKey); } catch { /* ignore */ }
+  };
 
   const effectiveOrder = orderBy ?? localOrder;
   const setEffectiveOrder = (next: OrderSpec[]) => {
@@ -644,6 +667,21 @@ export function DataViewer(props: DataViewerProps) {
         </div>
       )}
 
+      {Object.keys(colWidths).length > 0 && (
+        <div style={{
+          display: "flex", alignItems: "center", gap: 6, padding: "3px 10px",
+          borderBottom: `1px solid ${theme.border}`, background: "#fffbeb", fontSize: 11,
+        }}>
+          <span style={{ color: theme.warn }}>↔ Colunas redimensionadas</span>
+          <button
+            onClick={resetColWidths}
+            style={{ border: "none", background: "none", color: theme.accent, cursor: "pointer", fontWeight: 700, fontSize: 11, padding: 0, textDecoration: "underline" }}
+          >
+            Redefinir largura
+          </button>
+        </div>
+      )}
+
       {(error || actionErr) && (
         <div style={{ padding: "0 10px" }}>
           <ErrorBanner msg={error || actionErr} />
@@ -687,7 +725,12 @@ export function DataViewer(props: DataViewerProps) {
             displayRows.length === 0 && newRows.length === 0 ? (
               <div style={{ padding: 24, color: theme.muted, fontSize: 13 }}>(sem linhas para exibir)</div>
             ) : (
-              <table style={{ borderCollapse: "collapse", width: "max-content", minWidth: "100%", fontSize: 12 }}>
+              <table style={{ borderCollapse: "collapse", width: "max-content", minWidth: "100%", fontSize: 12, tableLayout: "fixed" }}>
+                <colgroup>
+                  <col style={{ width: 32 }} />
+                  <col style={{ width: 42 }} />
+                  {visibleColumns.map(c => <col key={c} style={{ width: getColWidth(c) }} />)}
+                </colgroup>
                 <thead>
                   <tr>
                     <th style={{ ...thStyle, width: 32, textAlign: "center", left: 0, zIndex: 4 }}>
@@ -713,6 +756,10 @@ export function DataViewer(props: DataViewerProps) {
                         <th
                           key={c}
                           onClick={e => toggleColumnSort(c, e.ctrlKey || e.metaKey)}
+                          onMouseDown={e => {
+                            // clicking the resizer handle must not sort
+                            if ((e.target as HTMLElement).classList?.contains("ds-col-resizer")) return;
+                          }}
                           title={`${c}${tLabel ? ` (${tLabel})` : ""}\nClique para ordenar · Ctrl/Cmd+Clique para ordenação multi-coluna`}
                           style={{
                             ...thStyle,
@@ -738,6 +785,18 @@ export function DataViewer(props: DataViewerProps) {
                               </span>
                             )}
                           </div>
+                          <div
+                            className="ds-col-resizer"
+                            title="Arraste para redimensionar"
+                            onMouseDown={e => {
+                              e.stopPropagation();
+                              e.preventDefault();
+                              const startX = e.clientX;
+                              const startWidth = getColWidth(c);
+                              dragCol(startX, startWidth, dx => setColWidth(c, Math.max(64, startWidth + dx)));
+                            }}
+                            onClick={e => e.stopPropagation()}
+                          />
                         </th>
                       );
                     })}
@@ -765,7 +824,7 @@ export function DataViewer(props: DataViewerProps) {
                             key={c}
                             onClick={() => setActiveCell({ rowIndex: -1, col: c, isNew: true, newId: nr.id })}
                             onDoubleClick={() => setEditingCell({ rowIndex: -1, col: c, isNew: true, newId: nr.id })}
-                            style={{ ...tdStyle, maxWidth: 320 }}
+                            style={{ ...tdStyle }}
                           >
                             {isEditing ? (
                               <input
@@ -856,8 +915,7 @@ export function DataViewer(props: DataViewerProps) {
                               title={val == null ? "NULL" : String(val)}
                               style={{
                                 ...tdStyle,
-                                maxWidth: 340,
-                                background: isModified
+                                                                background: isModified
                                   ? "#fef3c7"
                                   : isSearchHit
                                     ? "#fef08a"
@@ -1512,11 +1570,13 @@ const thStyle: React.CSSProperties = {
   textAlign: "left", padding: "5px 8px", borderBottom: `1px solid ${theme.borderStrong}`,
   borderRight: `1px solid ${theme.border}`, background: "#f8fafc", position: "sticky",
   top: 0, zIndex: 2, fontWeight: 600, color: theme.text, whiteSpace: "nowrap",
+  overflow: "hidden", textOverflow: "ellipsis",
 };
 
 const tdStyle: React.CSSProperties = {
   padding: "4px 8px", borderBottom: `1px solid ${theme.border}`,
   borderRight: `1px solid #f1f5f9`, color: theme.text,
+  overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
 };
 
 const cellInputStyle: React.CSSProperties = {

@@ -1,0 +1,100 @@
+:root {
+  --ds-bg: #eef1f7;
+  --ds-panel: #ffffff;
+  --ds-border: #e2e6ee;
+  --ds-border-strong: #cbd2dd;
+  --ds-text: #1e2430;
+  --ds-muted: #64707f;
+  --ds-accent: #4f46e5;
+  --ds-accent-2: #0ea5e9;
+  --ds-accent-soft: #e6e7fd;
+  --ds-ok: #15803d;
+  --ds-danger: #dc2626;
+  --ds-warn: #b45309;
+  --ds-radius: 12px;
+  --ds-shadow: 0 1px 2px rgba(16, 24, 40, 0.06), 0 1px 3px rgba(16, 24, 40, 0.1);
+  --ds-shadow-lg: 0 12px 32px -12px rgba(16, 24, 40, 0.25);
+}
+
+* { box-sizing: border-box; }
+
+html, body, #root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--ds-bg);
+  color: var(--ds-text);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* --- scrollbars --- */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #c4ccd8 transparent;
+}
+*::-webkit-scrollbar { width: 10px; height: 10px; }
+*::-webkit-scrollbar-thumb {
+  background: #c4ccd8;
+  border-radius: 8px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+*::-webkit-scrollbar-thumb:hover { background: #9aa6b5; background-clip: padding-box; border: 2px solid transparent; }
+*::-webkit-scrollbar-corner { background: transparent; }
+
+/* --- animations --- */
+@keyframes ds-fade-up {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes ds-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes ds-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
+}
+
+.ds-fade-up { animation: ds-fade-up 0.28s ease both; }
+.ds-fade-in { animation: ds-fade-in 0.2s ease both; }
+.ds-pulse { animation: ds-pulse 1.2s ease-in-out infinite; }
+
+/* --- resizers --- */
+.ds-resizer {
+  flex-shrink: 0;
+  background: transparent;
+  position: relative;
+  transition: background 0.15s ease;
+  z-index: 10;
+}
+.ds-resizer:hover, .ds-resizer.dragging { background: rgba(79, 70, 229, 0.18); }
+.ds-resizer::after {
+  content: "";
+  position: absolute;
+  border-radius: 2px;
+  background: transparent;
+  transition: background 0.15s ease;
+}
+.ds-resizer:hover::after, .ds-resizer.dragging::after { background: #4f46e5; }
+
+.ds-resizer-v { width: 7px; margin: 0 -3px; cursor: col-resize; }
+.ds-resizer-v::after { top: 0; bottom: 0; left: 3px; width: 1px; }
+.ds-resizer-h { height: 7px; margin: -3px 0; cursor: row-resize; }
+.ds-resizer-h::after { left: 0; right: 0; top: 3px; height: 1px; }
+
+/* column resize handle in tables */
+.ds-col-resizer {
+  position: absolute;
+  top: 0; bottom: 0; right: -4px;
+  width: 8px;
+  cursor: col-resize;
+  z-index: 5;
+}
+.ds-col-resizer:hover { background: rgba(79, 70, 229, 0.28); }
+
+/* subtle row hover for grids */
+.ds-row:hover > td { background: #f5f7fd; }

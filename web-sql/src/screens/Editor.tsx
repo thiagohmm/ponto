@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   apiListConnections, apiCreateConnection, apiUpdateConnection, apiDeleteConnection,
   apiTestConnection,
 } from "../api";
 import type { Connection, ConnectionDraft } from "../api";
 import { theme, Btn, Card, inputStyle, ErrorBanner, Badge } from "../ui";
+import { PanelResizer, loadStoredNumber, storeNumber } from "../components/Resizable";
 import { ConnectionForm, connectionToDraft, emptyDraft } from "../components/ConnectionForm";
 import { SchemaTree } from "./SchemaTree";
 import { SqlEditorTab } from "./SqlEditorTab";
@@ -55,6 +56,9 @@ export function Editor(props: EditorProps) {
   const { view, goConnections, openWorkspace } = props;
   const [connections, setConnections] = useState<Connection[]>([]);
   const [connId, setConnId] = useState<string>(view.kind === "workspace" ? view.connId : "");
+  const [sidebarWidth, setSidebarWidth] = useState(() => loadStoredNumber("ponto-sql-sidebar-width", 320));
+  const sidebarStart = useRef(sidebarWidth);
+  const sidebarWidthRef = useRef(sidebarWidth);
   const conn = useMemo(() => connections.find(c => c.id === connId) ?? null, [connections, connId]);
 
   // --- connection list & form state
@@ -172,9 +176,9 @@ export function Editor(props: EditorProps) {
 
   if (view.kind === "connections") {
     return (
-      <Card style={{ maxWidth: 820, width: "100%", margin: "0 auto", padding: 24, overflowY: "auto" }}>
-        <h2 style={{ marginTop: 0, fontSize: 20 }}>Banco de dados</h2>
-        <p style={{ color: theme.muted, fontSize: 13, lineHeight: 1.5 }}>
+      <Card className="ds-fade-up" style={{ maxWidth: 860, width: "100%", margin: "0 auto", padding: 26, overflowY: "auto", height: "fit-content" }}>
+        <h2 style={{ marginTop: 0, fontSize: 22, fontWeight: 800, letterSpacing: -0.3 }}>Banco de dados</h2>
+        <p style={{ color: theme.muted, fontSize: 13.5, lineHeight: 1.6, marginTop: 4 }}>
           Configure conexões locais ou remotas para Oracle, PostgreSQL, MySQL ou SQL Server — com suporte a
           URL JDBC, Oracle SID/Service/TNS/Role, SSL/TLS, Túnel SSH e Driver Properties (estilo CloudBeaver).
           Senhas e chaves privadas ficam no keychain do sistema.
@@ -184,15 +188,15 @@ export function Editor(props: EditorProps) {
 
         {connections.length > 0 && (
           <div style={{ marginBottom: 18 }}>
-            <h3 style={{ fontSize: 12, color: theme.muted, textTransform: "uppercase", letterSpacing: 0.5 }}>
+            <h3 style={{ fontSize: 12, color: theme.muted, textTransform: "uppercase", letterSpacing: 0.6, margin: "0 0 10px" }}>
               Conexões ({connections.length})
             </h3>
             {connections.map(c => (
               <div key={c.id} style={{
                 display: "flex", alignItems: "center", gap: 8, padding: "10px 12px",
-                background: editingId === c.id ? "#eff6ff" : "#f8fafc",
+                background: editingId === c.id ? theme.accentSoft : "#f8fafc",
                 border: `1px solid ${editingId === c.id ? theme.accent : theme.border}`,
-                borderRadius: 8, marginBottom: 8,
+                borderRadius: 12, marginBottom: 10, boxShadow: "0 1px 2px rgba(16,24,40,.04)",
               }}>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontWeight: 600, fontSize: 14, display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
@@ -255,8 +259,9 @@ export function Editor(props: EditorProps) {
     <div style={{ display: "flex", flexDirection: "column", height: "100%", minHeight: 0 }}>
       {/* Top Connection Bar */}
       <div style={{
-        display: "flex", alignItems: "center", gap: 8, padding: "6px 12px",
-        borderBottom: `1px solid ${theme.border}`, background: "#fff",
+        display: "flex", alignItems: "center", gap: 8, padding: "7px 14px",
+        borderBottom: `1px solid ${theme.border}`,
+        background: "linear-gradient(180deg, #ffffff, #f7f8fc)",
       }}>
         <Btn variant="ghost" onClick={goConnections} style={{ padding: "4px 10px", fontSize: 12 }}>
           ← Conexões
@@ -285,18 +290,30 @@ export function Editor(props: EditorProps) {
 
       {/* Main Split: Persistent SchemaTree + Multi-Tab Panel */}
       <div style={{ flex: 1, display: "flex", minHeight: 0, overflow: "hidden" }}>
-        <SchemaTree
-          connId={connId}
-          dbType={conn?.type}
-          onOpenTable={(schema, table, ttype, initialSubTab) => openTableTab(schema, table, ttype, initialSubTab)}
-          onRunSql={(sql, title) => openSqlTab(sql, title)}
+        <div style={{ width: sidebarWidth, minWidth: 180, maxWidth: 560, flexShrink: 0, display: "flex", flexDirection: "column", borderRight: `1px solid ${theme.border}`, background: "#fff" }}>
+          <SchemaTree
+            connId={connId}
+            dbType={conn?.type}
+            onOpenTable={(schema, table, ttype, initialSubTab) => openTableTab(schema, table, ttype, initialSubTab)}
+            onRunSql={(sql, title) => openSqlTab(sql, title)}
+          />
+        </div>
+        <PanelResizer
+          direction="vertical"
+          onDragStart={() => { sidebarStart.current = sidebarWidth; }}
+          onDelta={delta => {
+            const next = Math.min(560, Math.max(180, sidebarStart.current + delta));
+            sidebarWidthRef.current = next;
+            setSidebarWidth(next);
+          }}
+          onDragEnd={() => storeNumber("ponto-sql-sidebar-width", sidebarWidthRef.current)}
         />
 
         <div style={{ flex: 1, display: "flex", flexDirection: "column", minWidth: 0, minHeight: 0 }}>
           {/* Tab Strip */}
           <div style={{
-            display: "flex", alignItems: "center", gap: 2, padding: "4px 8px 0",
-            background: "#f1f5f9", borderBottom: `1px solid ${theme.border}`,
+            display: "flex", alignItems: "flex-end", gap: 4, padding: "8px 10px 0",
+            background: "linear-gradient(180deg, #eceef5, #f4f5fa)", borderBottom: `1px solid ${theme.border}`,
             overflowX: "auto", flexShrink: 0,
           }}>
             {tabs.map(t => {
@@ -307,13 +324,14 @@ export function Editor(props: EditorProps) {
                   onClick={() => setActiveTabId(t.id)}
                   style={{
                     display: "inline-flex", alignItems: "center", gap: 6,
-                    padding: "6px 10px", borderRadius: "6px 6px 0 0", cursor: "pointer",
+                    padding: "7px 12px", borderRadius: "8px 8px 0 0", cursor: "pointer",
                     fontSize: 12, fontWeight: active ? 700 : 500,
-                    background: active ? "#fff" : "transparent",
+                    background: active ? "#fff" : "rgba(255,255,255,.45)",
                     color: active ? theme.accent : theme.muted,
                     border: active ? `1px solid ${theme.border}` : "1px solid transparent",
                     borderBottom: active ? "1px solid #fff" : "1px solid transparent",
-                    marginBottom: -1, whiteSpace: "nowrap",
+                    boxShadow: active ? "0 -2px 6px rgba(16,24,40,.05)" : "none",
+                    marginBottom: -1, whiteSpace: "nowrap", transition: "all .12s ease",
                   }}
                 >
                   <span>{t.kind === "sql" ? "⚡" : t.tableType.toUpperCase().includes("VIEW") ? "👁" : "▤"}</span>
