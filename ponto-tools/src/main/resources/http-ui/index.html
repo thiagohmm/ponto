@@ -43,6 +43,8 @@
       </div>
     </aside>
 
+    <div class="resizer resizer-v" id="sidebar-resizer" role="separator" aria-orientation="vertical" title="Arraste para redimensionar"></div>
+
     <main class="workspace">
       <div class="url-bar">
         <select id="method" class="method" aria-label="Método">
@@ -62,7 +64,7 @@
       <input id="req-name" class="req-name" type="text" placeholder="Nome da requisição" spellcheck="false" />
 
       <div class="pane-split">
-        <section class="pane request-pane">
+        <section class="pane request-pane pane-request">
           <div class="tabs-row">
             <div class="tabs" role="tablist">
               <button type="button" class="tab on" data-tab="headers" role="tab">Headers</button>
@@ -176,7 +178,9 @@
           </div>
         </section>
 
-        <section class="pane response-pane">
+        <div class="resizer resizer-h" id="pane-resizer" role="separator" aria-orientation="horizontal" title="Arraste para redimensionar"></div>
+
+        <section class="pane response-pane pane-response">
           <div class="resp-bar">
             <h2>Response</h2>
             <span id="resp-meta" class="muted">—</span>

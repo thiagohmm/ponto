@@ -2668,8 +2668,10 @@
       return;
     }
     sendBtn.disabled = true;
+    sendBtn.textContent = "Sending…";
     respError.classList.add("hidden");
     respMeta.textContent = "Sending…";
+    respMeta.classList.add("resp-meta-sending");
     respBody.textContent = "";
     respHeaders.textContent = "";
     if (respTruncated) respTruncated.classList.add("hidden");
@@ -2730,6 +2732,8 @@
       showTestsTab([], "Falha na comunicação com o servidor.");
     } finally {
       sendBtn.disabled = false;
+      sendBtn.textContent = "Send";
+      respMeta.classList.remove("resp-meta-sending");
     }
   }
 
@@ -3111,6 +3115,66 @@
   $("btn-export-close") && $("btn-export-close").addEventListener("click", () => $("import-export-dialog").close());
   $("btn-curl-export-close") && $("btn-curl-export-close").addEventListener("click", () => $("curl-export-dialog").close());
 
+
+  // —— resizable panels (persisted in localStorage) ——
+  const loadStored = (k, d) => { try { const v = Number(localStorage.getItem(k)); return Number.isFinite(v) && v > 0 ? v : d; } catch { return d; } };
+  const storeStored = (k, v) => { try { localStorage.setItem(k, String(Math.round(v))); } catch { /* ignore */ } };
+
+  const sidebarResizer = $("sidebar-resizer");
+  const paneResizer = $("pane-resizer");
+  const paneSplit = document.querySelector(".pane-split");
+
+  const applySidebarWidth = (w) => {
+    const clamped = Math.min(480, Math.max(200, w));
+    document.documentElement.style.setProperty("--sidebar-w", `${clamped}px`);
+    storeStored("ponto-http-sidebar-w", clamped);
+  };
+  const applyPaneTop = (pct) => {
+    const clamped = Math.min(78, Math.max(22, pct));
+    document.documentElement.style.setProperty("--pane-top", `${clamped}%`);
+    storeStored("ponto-http-pane-top", clamped);
+  };
+
+  function attachDrag(el, { axis, onStart, onMove }) {
+    if (!el) return;
+    el.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      const isX = axis === "x";
+      const startPos = isX ? e.clientX : e.clientY;
+      const ctx = onStart ? onStart() : {};
+      document.body.classList.add(isX ? "resizing-v" : "resizing-h");
+      el.classList.add("dragging");
+      const move = (ev) => {
+        const pos = isX ? ev.clientX : ev.clientY;
+        onMove(pos - startPos, ctx);
+      };
+      const up = () => {
+        el.classList.remove("dragging");
+        document.body.classList.remove("resizing-v", "resizing-h");
+        window.removeEventListener("pointermove", move);
+        window.removeEventListener("pointerup", up);
+      };
+      window.addEventListener("pointermove", move);
+      window.addEventListener("pointerup", up);
+    });
+  }
+
+  if (sidebarResizer) {
+    applySidebarWidth(loadStored("ponto-http-sidebar-w", 300));
+    attachDrag(sidebarResizer, {
+      axis: "x",
+      onStart: () => ({ startW: parseInt(getComputedStyle(document.documentElement).getPropertyValue("--sidebar-w")) || 300 }),
+      onMove: (delta, { startW }) => applySidebarWidth(startW + delta),
+    });
+  }
+  if (paneResizer && paneSplit) {
+    applyPaneTop(loadStored("ponto-http-pane-top", 50));
+    attachDrag(paneResizer, {
+      axis: "y",
+      onStart: () => ({ h: paneSplit.getBoundingClientRect().height, top: parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--pane-top")) || 50 }),
+      onMove: (delta, { h, top }) => applyPaneTop(top + (delta / h) * 100),
+    });
+  }
 
   paintMethod();
   loadEnv();
