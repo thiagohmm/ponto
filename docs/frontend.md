@@ -50,7 +50,7 @@ web/src/
 | Rota | Página | O que faz |
 |---|---|---|
 | `/login` | `LoginPage` (`Auth.tsx`) | Login (cookie `ponto_session`) |
-| `/` | `pages/Home.tsx` | Painel: dia atual, saldo do mês, atalho de lançamento rápido (`useQuickPunch`) |
+| `/` | `pages/Home.tsx` | Dashboard unificado: KPIs (horas, saldo, pendências, bloqueios, previsão de fechamento, hoje), gráficos (saldo acumulado, horas/semana, tarefas por coluna, bloqueios por tipo), tarefas pendentes, bloqueios ativos e atividades recentes (`pages/Dashboard.tsx` + `pages/useDashboard.ts`); depois a lista de registros com filtros e gráficos de dia/banco |
 | `/novo` e `/edit/:id` | `pages/Form.tsx` | Formulário com máscara `NN:NN` e "Salvar e lançar outra" |
 | `/soma` | `pages/Sum.tsx` | Totais por dia, banco de horas, gráfico de 12 meses |
 | `/diario` | `pages/Diario.tsx` | Tudo do dia: ponto + notas + kanban + resumo IA |

@@ -8,6 +8,7 @@ import { isEscuro, toggleTema } from "../theme";
 import type { BankDay, Entry } from "../types";
 import { ApiError } from "../types";
 import { useHomeData } from "./useHomeData";
+import { Dashboard } from "./Dashboard";
 import { useQuickPunch } from "./useQuickPunch";
 
 /** "YYYY-MM-DD" do relógio local — dia da batida rápida. */
@@ -267,14 +268,7 @@ export function HomePage() {
       </section>
       {punchMsg && <p className="ok" role="status">{punchMsg}</p>}
 
-      {home && (
-        <section className="stats">
-          <div className="stat"><b>{home.monthHours} h</b><span>Horas trabalhadas neste mês</span></div>
-          <div className="stat"><b>{home.monthLabel}</b><span>este mês · {home.monthHours} h</span></div>
-          <div className="stat"><b>{home.open}</b><span>abertos{home.openSince ? " desde " + home.openSince : ""}</span></div>
-          <div className="stat"><b>{home.records}</b><span>{home.from} … {home.to}</span></div>
-        </section>
-      )}
+      <Dashboard home={home} bank={bank} />
 
       <div className="toolbar">
         <label>Buscar justificativa<input placeholder="Ex.: atestado" value={q}
