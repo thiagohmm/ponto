@@ -1,56 +1,71 @@
+import { ToolPage } from "./ToolPage";
+
+const ICON_HTTP = "M4 8h16M4 16h16M8 4v16M16 4v16";
+
 export function HttpClientPage() {
   return (
-    <div className="card" style={{ maxWidth: 720 }}>
-      <p>
-        Cliente HTTP no estilo Postman/Bruno que roda <strong>na sua máquina</strong>.
-        A requisição não passa pelo servidor do Ponto — assim alcança APIs só acessíveis
-        da sua rede, VPN ou localhost.
-      </p>
-      <p className="muted">
-        O JAR <code>ponto-tools.jar</code> é a <strong>unificação de dois clientes locais</strong>:
-        HTTP e SQL. Baixe e rode na sua máquina (Java 17–25); a collection sincroniza com o
-        banco deste servidor. Curls importados ficam em Postgres e são baixados de{" "}
-        <code>https://ponto-thiagohmm1.us1.pitunnel.net</code>.
-      </p>
-      <div className="row actions" style={{ marginTop: 16, gap: 12, flexWrap: "wrap" }}>
-        <a className="btn primary" href="/downloads/ponto-tools.jar" download="ponto-tools.jar">
-          Baixar ponto-tools.jar
-        </a>
-        <a className="btn" href="http://127.0.0.1:1984" target="_blank" rel="noreferrer">
-          Abrir UI local
-        </a>
-      </div>
-      <h2 style={{ marginTop: 28, fontSize: "1.05rem" }}>Como usar</h2>
-      <ol className="muted" style={{ lineHeight: 1.7, paddingLeft: 20 }}>
-        <li>Instale um JDK 17+ (<code>java -version</code>) — no WSL, o Java do próprio WSL.</li>
-        <li>
-          No terminal: <code>java -jar ponto-tools.jar</code>
-        </li>
-        <li>
-          Na UI local, clique em ☁ Sync: URL
-          <code>https://ponto-thiagohmm1.us1.pitunnel.net</code>, usuário/senha do Ponto,
-          companyId da empresa ativa, depois <em>Baixar</em> / <em>Enviar</em>.
-        </li>
-      </ol>
-      <h2 style={{ marginTop: 24, fontSize: "1.05rem" }}>Onde fica</h2>
-      <p className="muted" style={{ lineHeight: 1.7 }}>
-        Fonte da verdade: tabela <code>http_client_collection</code> no Postgres (por empresa).
-        Cache local do JAR: <code>~/.local/share/ponto-http/</code>.
-      </p>
-      <h2 style={{ marginTop: 24, fontSize: "1.05rem" }}>Windows e WSL2</h2>
-      <p className="muted" style={{ lineHeight: 1.7 }}>
-        Enquanto o JAR estiver rodando no Windows ou WSL2, a tela e o sistema são mantidos
-        ligados automaticamente (restaurado ao sair com <code>Ctrl+C</code>). Se a API estiver
-        no Windows via WSL2, use a opção <em>localhost → Windows</em>; o browser do Windows
-        abre sozinho ao subir o JAR.
-      </p>
-      <p className="muted" style={{ marginTop: 12 }}>
-        Porta alternativa: <code>java -jar ponto-tools.jar --port=9090</code>
-        {" · "}
-        Sem abrir o browser: <code>--no-open</code>
-        {" · "}
-        Sem manter tela ligada: <code>--no-keep-screen-on</code>
-      </p>
-    </div>
+    <ToolPage
+      iconPath={ICON_HTTP}
+      kicker="Cliente HTTP local"
+      title="Ponto Tools · HTTP"
+      tagline="No estilo Postman/Bruno — roda na sua máquina."
+      description="A requisição não passa pelo servidor do Ponto — assim alcança APIs só acessíveis da sua rede, VPN ou localhost. O mesmo JAR também traz o cliente SQL (ver aba SQL)."
+      badges={["Roda na sua máquina", "Java 17+", "Collection por empresa"]}
+      downloadHref="/downloads/ponto-tools.jar"
+      localUrl="http://127.0.0.1:1984"
+      localPort={1984}
+      featuresTitle="Recursos"
+      features={[
+        {
+          icon: "M8 4h8l1 3H7zM5 8h14v12H5zM9 12h6",
+          title: "Collection",
+          desc: "Requisições organizadas por pasta, com variáveis de ambiente e históricos locais.",
+        },
+        {
+          icon: "M13 2L3 14h7l-1 8 10-12h-7l1-8z",
+          title: "Enviadas localmente",
+          desc: "A chamada sai da sua máquina — alcançáveis atrás de VPN, rede local ou localhost.",
+        },
+        {
+          icon: "M4 7h16M4 12h16M4 17h10",
+          title: "Import/Export",
+          desc: "Curls importados viram collection; exportação em massa e sincronização com o banco.",
+        },
+        {
+          icon: "M12 3l7 4v6c0 4.5-3 7.5-7 8-4-.5-7-3.5-7-8V7l7-4z",
+          title: "Dados privados",
+          desc: "A collection fica no Postgres desta empresa (via ☁ Sync); o cache é só local.",
+        },
+      ]}
+      stepsTitle="Como usar"
+      steps={[
+        { title: "Instale um JDK 17+", desc: "Confira com `java -version`. No WSL, use o Java do próprio WSL." },
+        { title: "Baixe e rode", desc: "`java -jar ponto-tools.jar` — a tela e o sistema são mantidos ligados enquanto a UI HTTP estiver aberta." },
+        { title: "Clique em ☁ Sync: URL", desc: "Cole `https://ponto-thiagohmm1.us1.pitunnel.net`, usuário/senha do Ponto e o companyId da empresa ativa, depois Baixar / Enviar." },
+      ]}
+      pathsTitle="Onde fica"
+      paths={[
+        { label: "Fonte da verdade", value: "http_client_collection · Postgres (por empresa)" },
+        { label: "Cache local", value: "~/.local/share/ponto-http/" },
+        { label: "Importados", value: "curl → Postgres" },
+      ]}
+      flagsTitle="Flags úteis"
+      flags={[
+        { flag: "--port=9090", desc: "porta alternativa da UI HTTP" },
+        { flag: "--no-open", desc: "não abre o browser automaticamente" },
+        { flag: "--no-keep-screen-on", desc: "não mantém tela ligada" },
+      ]}
+      note={
+        <>
+          <h3>Windows e WSL2</h3>
+          <p className="muted" style={{ lineHeight: 1.6 }}>
+            Enquanto o JAR estiver rodando no Windows ou WSL2, a tela e o sistema são mantidos
+            ligados automaticamente (restaurado ao sair com <code>Ctrl+C</code>). Se a API estiver
+            no Windows via WSL2, use a opção <em>localhost → Windows</em>; o browser do Windows
+            abre sozinho ao subir o JAR.
+          </p>
+        </>
+      }
+    />
   );
 }

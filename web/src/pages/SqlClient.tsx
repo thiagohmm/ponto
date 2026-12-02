@@ -1,53 +1,71 @@
+import { ToolPage } from "./ToolPage";
+
+const ICON_SQL = "M5 12h14M5 5h14M5 19h14M9 5v14M15 5v14";
+
 export function SqlClientPage() {
   return (
-    <div className="card" style={{ maxWidth: 720 }}>
-      <p>
-        Cliente SQL local no estilo SQL Developer / DBeaver. Roda <strong>na sua máquina</strong> —
-        as queries não passam pelo servidor do Ponto.
-      </p>
-      <p className="muted">
-        Suporta <strong>Oracle, PostgreSQL, MySQL e SQL Server</strong> via JDBC. Baixe o JAR
-        (Java 17+), rode localmente e conecte-se direto ao seu banco — seus dados ficam com você.
-      </p>
-      <div className="row actions" style={{ marginTop: 16, gap: 12, flexWrap: "wrap" }}>
-        <a className="btn primary" href="/downloads/ponto-tools.jar" download="ponto-tools.jar">
-          Baixar ponto-tools.jar
-        </a>
-        <a className="btn" href="http://127.0.0.1:1990" target="_blank" rel="noreferrer">
-          Abrir UI local
-        </a>
-      </div>
-      <h2 style={{ marginTop: 28, fontSize: "1.05rem" }}>Como usar</h2>
-      <ol className="muted" style={{ lineHeight: 1.7, paddingLeft: 20 }}>
-        <li>Instale um JDK 17+ (<code>java -version</code>).</li>
-        <li>
-          No terminal: <code>java -jar ponto-tools.jar</code>
-          <span className="muted"> (o mesmo JAR também traz o cliente HTTP — ver aba HTTP)</span>
-        </li>
-        <li>Na UI, adicione uma conexão (host, porta, database, usuário e senha).</li>
-        <li>
-          Senha fica no keychain do sistema (macOS Keychain, Windows Credential Manager,
-          Linux libsecret) — nunca em arquivo. Sem keychain, fica em <code>passwords.json</code>{" "}
-          com permissões 600, ao lado de <code>connections.json</code>.
-        </li>
-      </ol>
-      <h2 style={{ marginTop: 24, fontSize: "1.05rem" }}>Recursos</h2>
-      <p className="muted" style={{ lineHeight: 1.7 }}>
-        Editor SQL com múltiplas statements, navegação de schemas/tabelas/views, grid de dados
-        editável (inline edit, inserção e exclusão), export para CSV/JSON.
-      </p>
-      <h2 style={{ marginTop: 24, fontSize: "1.05rem" }}>Onde fica</h2>
-      <p className="muted" style={{ lineHeight: 1.7 }}>
-        Cache local: <code>~/.local/share/ponto-sql/</code> (ou <code>%LOCALAPPDATA%\ponto-sql</code>{" "}
-        no Windows). Conexões em <code>connections.json</code>.
-      </p>
-      <p className="muted" style={{ marginTop: 12 }}>
-        Porta alternativa: <code>java -jar ponto-tools.jar --sql-port=9090</code>
-        {" · "}
-        Sem abrir o browser: <code>--no-open</code>
-        {" · "}
-        Só SQL (sem HTTP): <code>--no-http</code>
-      </p>
-    </div>
+    <ToolPage
+      iconPath={ICON_SQL}
+      kicker="Cliente SQL local"
+      title="Ponto Tools · SQL"
+      tagline="No estilo SQL Developer / DBeaver — roda na sua máquina."
+      description="Suporta Oracle, PostgreSQL, MySQL e SQL Server via JDBC. As queries nunca passam pelo servidor do Ponto — seus dados ficam com você. O mesmo JAR também traz o cliente HTTP (ver aba HTTP)."
+      badges={["Roda na sua máquina", "Java 17+", "4 bancos via JDBC"]}
+      downloadHref="/downloads/ponto-tools.jar"
+      localUrl="http://127.0.0.1:1990"
+      localPort={1990}
+      featuresTitle="Recursos"
+      features={[
+        {
+          icon: "M8 4h8l1 3H7zM5 8h14v12H5zM9 12h6",
+          title: "Editor SQL",
+          desc: "Múltiplas statements, autocomplete e navegação de schemas/tabelas/views.",
+        },
+        {
+          icon: "M4 6h16M4 12h16M4 18h10",
+          title: "Grid editável",
+          desc: "Inline edit, inserção e exclusão direto no resultado da query.",
+        },
+        {
+          icon: "M12 4v12M8 12l4 4 4-4M5 20h14",
+          title: "Export CSV / JSON",
+          desc: "Exporte o resultado em CSV ou JSON sem sair da UI local.",
+        },
+        {
+          icon: "M6 10h12v11H6zM9 10V7a3 3 0 0 1 6 0v3",
+          title: "Senhas no keychain",
+          desc: "macOS Keychain, Windows Credential Manager ou libsecret — nunca em arquivo.",
+        },
+      ]}
+      stepsTitle="Como usar"
+      steps={[
+        { title: "Instale um JDK 17+", desc: "Confira com `java -version`." },
+        { title: "Baixe e rode", desc: "`java -jar ponto-tools.jar` (o mesmo JAR também traz o cliente HTTP — ver aba HTTP)." },
+        { title: "Adicione uma conexão", desc: "Host, porta, database, usuário e senha. A senha vai para o keychain do sistema." },
+        { title: "Conecte-se e consulte", desc: "Execute queries direto no banco — a conexão nunca passa pelo servidor do Ponto." },
+      ]}
+      pathsTitle="Onde fica"
+      paths={[
+        { label: "Cache local", value: "~/.local/share/ponto-sql/ (ou %LOCALAPPDATA%\\ponto-sql no Windows)" },
+        { label: "Conexões", value: "connections.json" },
+        { label: "Senhas (sem keychain)", value: "passwords.json (permissões 600)" },
+      ]}
+      flagsTitle="Flags úteis"
+      flags={[
+        { flag: "--sql-port=9090", desc: "porta alternativa da UI SQL" },
+        { flag: "--no-open", desc: "não abre o browser automaticamente" },
+        { flag: "--no-http", desc: "só SQL (sem HTTP)" },
+      ]}
+      note={
+        <>
+          <h3>Privacidade</h3>
+          <p className="muted" style={{ lineHeight: 1.6 }}>
+            O cliente SQL roda inteiramente na sua máquina: nenhuma query, tabela ou dado passa
+            pelo servidor do Ponto. O JAR é um binário independente do servidor; a collection
+            HTTP (aba HTTP) é a única parte sincronizada com o banco desta empresa.
+          </p>
+        </>
+      }
+    />
   );
 }

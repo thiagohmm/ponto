@@ -89,6 +89,10 @@ As `Routes` são remontadas com `key={companyId}` — trocar a empresa remonta a
 - **Cofre** também exige contexto seguro: em HTTP da LAN o browser não expõe `crypto.subtle` e a tela avisa para abrir via HTTPS (túnel) ou localhost — a mensagem antiga que culpava o browser era falsa.
 - Sem rede a casca abre, mas os dados pedem conexão — o `ui/Connection` avisa.
 
+## Páginas de ferramentas locais (HTTP & SQL)
+
+As abas **HTTP** e **SQL** (`/http`, `/sql`) são páginas de divulgação do JAR local `ponto-tools.jar`, compartilhando a mesma casca visual: `pages/ToolPage.tsx` é um componente genérico (herói com ícone, grade de recursos, passos numerados, caminhos e flags) parametrizado pelo conteúdo de cada ferramenta. Mesmas cores do app (`var(--accent)`, `--card`, `--line`, `--muted`) e mesmo formato de dados (`ponto-tools.jar`, porta local, flags) — só as features, passos e caminhos mudam.
+
 ## UX que vale saber
 
 - **Máscara de hora** (`mask.ts`): só dígitos; digitar `830` vira `08:30`; botão **agora** preenche o relógio.
