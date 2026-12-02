@@ -1081,3 +1081,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .workspace {
   background: var(--surface);
 }
+
+/* response pane: let the code block own the space */
+.response-pane .tabs { flex: 0 0 auto; min-height: 42px; align-items: flex-end; }
+.response-pane .resp-bar { flex: 0 0 auto; }
+.code { font-size: 13.5px; line-height: 1.55; }
