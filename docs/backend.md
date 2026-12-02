@@ -19,12 +19,12 @@ Requisitos: Java 25, PostgreSQL rodando. Maven só serve para compilar.
 
 | Pacote | Papel | Regras |
 |---|---|---|
-| `ponto` (raiz) | `Main` (entrada), `HealthCheck` (usado pelo compose), exceções (`Bad`, `NotFound`, `Conflict`, `NeedConfirm`, `StorageFailure`, `Problema`, `Eof`) e `Ver` (versão) | — |
-| `controller` | Menu CLI (`App`), API HTTP (`Web`), `Auth`, rotas por recurso (`NoteRoutes`, `KanbanRoutes`, `DiarioRoutes`, `AssistRoutes`) | **Nunca** fala com `infra` direto — só com `Service`. Nunca contém regra de negócio. |
-| `app` | Fachada `Service` + apps por capacidade (`TimesheetApp`, `CompanyApp`, `NotesApp`, `KanbanApp`, `FilesApp`, `DiarioApp`) | Orquestra; valida; lança as exceções de negócio. |
-| `model` | Records (`Entry`, `Company`, `Note`, `Kanban*`, `Report`, `Bank`, `Tag`, `Folder`…) e regras puras (`BankRules`, `Holidays`, `Parse`, `Str`, `Dur`, `Time`) | Sem SQL, sem HTTP. Testável isoladamente. |
-| `infra` | `Db` (conexão + migrações), stores com SQL (`Repo`, `NotesStore`, `KanbanStore`, `CompaniesStore`, `Diario`), `Files` + `Minio` (anexos), `Assist` (Ollama), `Embedder` (embeddings via Ollama) | Único lugar com SQL. |
-| `view` | `Json`/`Json3` (HTTP), `Csv`/`Xls`/`Pdf` (exportação), `In`/`Out` (terminal) | Formatação, não regra. |
+| `ponto` (raiz) | `Main` (entrada), `HealthCheck`, `Ver` | Mantém o contrato de entrada do JAR (`ponto.Main`). |
+| `domain` | `model` (records + regras puras `BankRules`, `TimesheetRules`, `Holidays`, `Parse`, `Str`, `Dur`, `Time`, `VaultCrypto`, `Cols`) e `exception` (`Bad`, `NotFound`, `Conflict`, `NeedConfirm`, `VaultSealed`, `StorageFailure`, `Problema`, `Eof`) | Zero dependências de frameworks ou camadas externas. |
+| `application` | `port.in` (`CompanyScope` + Commands/Queries CQRS), `port.out` (repositórios, storage, AI, export, transação, cache) e `usecase` (Interactors CQRS) | Depende **apenas** de `domain` e JDK. Testável em memória sem banco (`PureUseCaseUnitTest`). |
+| `adapter.in` | `web` (`Web`, `Auth`, `TrustedProxy`, `Json`, `Json3`, `*Routes`) e `cli` (`App`, `In`, `Out`) | Fala **apenas** com `application.port.in` e `domain` — nunca importa `adapter.out`. |
+| `adapter.out` | `persistence` (`Db`, `Migrations`, `Repo`, `*Store`, `Files`, `Diario`), `storage` (`Minio`), `ai` (`Assist`, `Embedder`), `export` (`Pdf`, `Xls`, `Csv`, `ReportExportAdapter`, `VaultFileAdapter`), `cache` (`ReadCache`) | Implementa `application.port.out`; único lugar com SQL, S3, Ollama e geração de arquivos. |
+| `bootstrap` | `PontoApplication` (Composition Root) | Único ponto que conhece `adapter.out` e `application.usecase` para montar o grafo de dependências por `companyId`. |
 
 ## Ciclo de vida de uma requisição HTTP
 

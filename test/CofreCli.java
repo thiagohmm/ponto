@@ -1,5 +1,8 @@
 package ponto;
 
+
+import ponto.domain.exception.Bad;
+import ponto.domain.exception.VaultSealed;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.SQLException;
@@ -8,13 +11,16 @@ import java.util.List;
 
 import javax.crypto.SecretKey;
 
-import ponto.infra.Db;
-import ponto.app.Service;
-import ponto.model.VaultCrypto;
-import ponto.model.VaultPayload;
-import ponto.model.VaultItem;
-import ponto.model.VaultRewrap;
-import ponto.view.VaultFile;
+import ponto.adapter.out.persistence.Db;
+import ponto.bootstrap.PontoApplication;
+import ponto.application.port.in.timesheet.RegisterEntryUseCase;
+import ponto.application.port.in.timesheet.UpdateEntryUseCase;
+import ponto.domain.model.*;
+import ponto.domain.model.VaultCrypto;
+import ponto.domain.model.VaultPayload;
+import ponto.domain.model.VaultItem;
+import ponto.domain.model.VaultRewrap;
+import ponto.adapter.out.export.VaultFile;
 
 /**
  * The cofre, end to end, against the real database. Run after compile:
@@ -43,32 +49,32 @@ public final class CofreCli {
     public static void main(String[] args) throws Exception {
         String url = args.length > 0 ? args[0] : ponto.TestDb.freshUrl();
         try (Db db = Db.open(java.nio.file.Path.of(System.getProperty("java.io.tmpdir") + "/ponto-cofre-cli"), url)) {
-            Service s = new Service(db);
-            int company = s.activeCompany().id();
-            int other = s.createCompany("Another", "", "8").id();
+            PontoApplication s = new PontoApplication(db);
+            int company = s.getCompany().active().id();
+            int other = s.createCompany().execute("Another", "", "8").id();
 
-            var meta = s.vaultMeta();
+            var meta = s.getVaultMeta().execute();
             if (meta.sealed()) die("a fresh schema's cofre is already sealed");
-            try { s.createVaultItem(company, sealedNoise(1)); die("an item was stored in a cofre that was never created"); }
+            try { s.createVaultItem().execute(company, sealedNoise(1)); die("an item was stored in a cofre that was never created"); }
             catch (VaultSealed ignored) { }
 
             // ---- seal -------------------------------------------------------
             String salt = VaultCrypto.encode(VaultCrypto.randomSalt());
             SecretKey key = VaultCrypto.deriveKey(MASTER, VaultCrypto.decode(salt), VaultCrypto.ITERATIONS);
-            s.vaultCreate(VaultCrypto.KDF, salt, VaultCrypto.ITERATIONS, VaultCrypto.checkBlob(key));
-            if (!s.vaultMeta().sealed()) die("the cofre did not seal");
-            if (!VaultCrypto.checkOk(key, s.vaultMeta().check())) die("the cofre will not open with its own password");
+            s.sealVault().execute(VaultCrypto.KDF, salt, VaultCrypto.ITERATIONS, VaultCrypto.checkBlob(key));
+            if (!s.getVaultMeta().execute().sealed()) die("the cofre did not seal");
+            if (!VaultCrypto.checkOk(key, s.getVaultMeta().execute().check())) die("the cofre will not open with its own password");
             var wrong = VaultCrypto.deriveKey("not it", VaultCrypto.decode(salt), VaultCrypto.ITERATIONS);
-            if (VaultCrypto.checkOk(wrong, s.vaultMeta().check())) die("a wrong password opened the cofre");
+            if (VaultCrypto.checkOk(wrong, s.getVaultMeta().execute().check())) die("a wrong password opened the cofre");
 
             // ---- two companies, one key -------------------------------------
             List<String> secrets = List.of("alpha-s3cr3t-one", "bravo-s3cr3t-two", "charlie-s3cr3t-three");
             add(s, key, company, "Gmail", "ana", secrets.get(0));
             add(s, key, other, "VPN", "ana", secrets.get(1));
             add(s, key, company, "Jira", "ana.santae", secrets.get(2));
-            if (s.vaultCount() != 3) die("count " + s.vaultCount());
-            if (s.vaultItems(other).size() != 1) die("company filter");
-            for (VaultItem it : s.vaultItems(0)) {
+            if (s.getVaultMeta().count() != 3) die("count " + s.getVaultMeta().count());
+            if (s.listVaultItems().execute(other).size() != 1) die("company filter");
+            for (VaultItem it : s.listVaultItems().execute(0)) {
                 VaultPayload.Plain p = open(key, it);
                 if (p.pass().isEmpty()) die("an empty secret came back");
             }
@@ -76,7 +82,7 @@ public final class CofreCli {
             // ---- a file written here, opened by the browser ---------------
             Path file = Path.of(System.getProperty("java.io.tmpdir") + "/ponto-cofre-" + System.currentTimeMillis() + ".json");
             List<VaultFile.Open> all = new ArrayList<>();
-            for (VaultItem it : s.vaultItems(0)) all.add(new VaultFile.Open(open(key, it), it.revision()));
+            for (VaultItem it : s.listVaultItems().execute(0)) all.add(new VaultFile.Open(open(key, it), it.revision()));
             Files.writeString(file, VaultFile.write(key, all, salt, VaultCrypto.ITERATIONS), java.nio.charset.StandardCharsets.UTF_8);
             String byBrowser = runNode("filerd", MASTER, Files.readString(file, java.nio.charset.StandardCharsets.UTF_8));
             for (String want : secrets)
@@ -89,31 +95,31 @@ public final class CofreCli {
             // ---- nothing readable in the database -------------------------
             List<String> plain = plaintextInDb(db, secrets);
             if (!plain.isEmpty()) die("plaintext in the database: " + plain);
-            try { s.createVaultItem(company, "dG90aXlz"); die("text that is not sealed was accepted"); }
+            try { s.createVaultItem().execute(company, "dG90aXlz"); die("text that is not sealed was accepted"); }
             catch (Bad ignored) { }
 
             // ---- forget one company, keep the other -----------------------
-            int kept = s.vaultCount(company);
-            if (s.deleteVaultCompany(other) != 1) die("wipe count");
-            if (s.vaultCount(other) != 0 || s.vaultCount(company) != kept) die("the wipe took more than it was asked to");
+            int kept = s.getVaultMeta().countCompany(company);
+            if (s.wipeCompanyVault().execute(other) != 1) die("wipe count");
+            if (s.getVaultMeta().countCompany(other) != 0 || s.getVaultMeta().countCompany(company) != kept) die("the wipe took more than it was asked to");
 
             // ---- re-key: every blob must move -----------------------------
             List<String> before = new ArrayList<>();
-            for (VaultItem it : s.vaultItems(0)) before.add(it.blob());
+            for (VaultItem it : s.listVaultItems().execute(0)) before.add(it.blob());
             String newSalt = VaultCrypto.encode(VaultCrypto.randomSalt());
             SecretKey newer = VaultCrypto.deriveKey(NEW_MASTER, VaultCrypto.decode(newSalt), 120_000);
             List<VaultRewrap> items = new ArrayList<>();
-            for (VaultItem it : s.vaultItems(0)) {
+            for (VaultItem it : s.listVaultItems().execute(0)) {
                 VaultPayload.Plain p = open(key, it);
                 items.add(new VaultRewrap(it.id(),
                         VaultCrypto.encryptText(newer, VaultPayload.json(p), VaultCrypto.aadItem(it.companyId())),
                         it.revision()));
             }
-            var after = s.vaultRekey(VaultCrypto.KDF, newSalt, 120_000, VaultCrypto.checkBlob(newer), items);
+            var after = s.rekeyVault().execute(VaultCrypto.KDF, newSalt, 120_000, VaultCrypto.checkBlob(newer), items);
             if (VaultCrypto.checkOk(key, after.check())) die("the abandoned master password still opens the cofre");
             if (!VaultCrypto.checkOk(newer, after.check())) die("the new master password does not open the cofre");
-            if (s.vaultItems(0).size() != items.size()) die("the re-key lost a record");
-            for (VaultItem it : s.vaultItems(0)) {
+            if (s.listVaultItems().execute(0).size() != items.size()) die("the re-key lost a record");
+            for (VaultItem it : s.listVaultItems().execute(0)) {
                 if (before.contains(it.blob())) die("an old blob survived the re-key at #" + it.id());
                 // the abandoned master password must not open a single record — if it
                 // still did, the old key would be a second door into the same vault
@@ -129,15 +135,15 @@ public final class CofreCli {
             catch (Bad e) { if (!e.getMessage().contains("in the clear")) die("wrong message: " + e.getMessage()); }
 
             // ---- the key is the only door ------------------------------------
-            if (s.vaultMeta().iterations() < VaultCrypto.MIN_ITERATIONS) die("iterations");
+            if (s.getVaultMeta().execute().iterations() < VaultCrypto.MIN_ITERATIONS) die("iterations");
             if (Files.exists(file)) { Files.deleteIfExists(file); }
             System.out.println("PASS  cofre   seal + two companies + backup both ways + re-key + wipe, nothing in the clear");
         }
     }
 
-    private static void add(Service s, SecretKey key, int company, String app, String user, String pass) {
+    private static void add(PontoApplication s, SecretKey key, int company, String app, String user, String pass) {
         VaultPayload.Plain p = new VaultPayload.Plain(app, user, pass, "", company);
-        s.createVaultItem(company, VaultCrypto.encryptText(key, VaultPayload.json(p), VaultCrypto.aadItem(company)));
+        s.createVaultItem().execute(company, VaultCrypto.encryptText(key, VaultPayload.json(p), VaultCrypto.aadItem(company)));
     }
 
     private static VaultPayload.Plain open(SecretKey key, VaultItem it) {

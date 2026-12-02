@@ -1,0 +1,71 @@
+package ponto.application.usecase.timesheet;
+
+import ponto.application.port.in.timesheet.GetHomeQuery;
+import ponto.application.port.out.DatabaseInfoPort;
+import ponto.application.port.out.ReadCachePort;
+import ponto.application.port.out.TimesheetRepository;
+import ponto.application.port.out.TransactionPort;
+import ponto.domain.model.*;
+
+import java.time.LocalDate;
+import java.time.YearMonth;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.function.Supplier;
+
+public final class GetHomeInteractor implements GetHomeQuery {
+    private final TransactionPort tx;
+    private final TimesheetRepository repo;
+    private final DatabaseInfoPort dbInfo;
+    private final ReadCachePort cache;
+    private final Holidays calendar;
+    private final Supplier<Company> activeCompany;
+    private final Supplier<String> who;
+
+    public GetHomeInteractor(TransactionPort tx, TimesheetRepository repo, DatabaseInfoPort dbInfo,
+                             ReadCachePort cache, Holidays calendar,
+                             Supplier<Company> activeCompany, Supplier<String> who) {
+        this.tx = tx;
+        this.repo = repo;
+        this.dbInfo = dbInfo;
+        this.cache = cache;
+        this.calendar = calendar;
+        this.activeCompany = activeCompany;
+        this.who = who;
+    }
+
+    @Override
+    public HomeView execute() {
+        return cache.get(dbInfo.companyId(), CacheDomain.TIMESHEET, "home:" + Time.today(), () ->
+                tx.execute(() -> {
+                    LocalDate today = Time.today();
+                    LocalDate from = today.withDayOfMonth(1);
+                    List<Entry> monthRows = repo.between(from, today);
+                    long mins = 0;
+                    for (Entry e : monthRows) if (e.min() > 0) mins += e.min();
+                    List<Entry> half = repo.openAll().stream().filter(Entry::open).toList();
+                    String since = "";
+                    if (!half.isEmpty() && half.getFirst().dia().isBefore(from))
+                        since = Str.d(half.getFirst().dia());
+                    TimesheetStats st = repo.stats();
+                    Company c = activeCompany.get();
+                    int daily = TimesheetRules.dailyMinutes(c);
+                    DayFlags flags = repo.allFlags();
+                    Set<LocalDate> fl = new HashSet<>(flags.faltas());
+                    Set<LocalDate> nm = new HashSet<>(flags.normais());
+                    Set<LocalDate> extraOff = calendar.extraDays();
+                    BankSummary b = TimesheetCalculations.computeBank(
+                            YearMonth.from(today), today, daily, TimesheetCalculations.dayMins(monthRows),
+                            fl, nm, calendar, extraOff);
+                    return new HomeView(
+                            who.get(), c.name(), c.id(), st.count(),
+                            mins, Dur.hm(mins), Str.n(mins / 60.0),
+                            b.saldoLabel(), b.saldoMins(), b.planLabel(), b.neg(),
+                            half.size(), since, TimesheetRules.maskDbUrl(dbInfo.url()),
+                            st.min() == null ? "" : Str.iso(st.min()),
+                            st.max() == null ? "" : Str.iso(st.max()),
+                            Str.d(st.min()), Str.d(st.max()));
+                }));
+    }
+}

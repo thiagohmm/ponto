@@ -1,7 +1,8 @@
 package ponto.tools;
 
-import ponto.http.HttpTool;
-import ponto.sql.SqlTool;
+import ponto.tools.http.bootstrap.HttpTool;
+import ponto.tools.http.domain.HttpModels;
+import ponto.tools.sql.bootstrap.SqlTool;
 
 /**
  * Unified local tools launcher. Binds only to 127.0.0.1 so both tools leave
@@ -30,7 +31,7 @@ public final class PontoTools {
         boolean openBrowser = true;
         boolean noHttp = false;
         boolean noSql = false;
-        long maxBytes = ponto.http.HttpExecutor.DEFAULT_MAX_BYTES;
+        long maxBytes = HttpModels.DEFAULT_MAX_BYTES;
         boolean keepScreenEnabled = true;
         boolean teamsIdleEnabled = true;
 
@@ -60,8 +61,8 @@ public final class PontoTools {
             } else if (a.startsWith("--max-bytes=")) {
                 try {
                     maxBytes = Long.parseLong(a.substring("--max-bytes=".length()).trim());
-                    if (maxBytes < 1024 || maxBytes > ponto.http.HttpExecutor.MAX_ALLOWED_BYTES) {
-                        System.err.println("--max-bytes fora do intervalo 1024–" + ponto.http.HttpExecutor.MAX_ALLOWED_BYTES + ".");
+                    if (maxBytes < 1024 || maxBytes > HttpModels.MAX_ALLOWED_BYTES) {
+                        System.err.println("--max-bytes fora do intervalo 1024–" + HttpModels.MAX_ALLOWED_BYTES + ".");
                         System.exit(2);
                         return;
                     }

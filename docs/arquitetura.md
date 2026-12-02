@@ -25,7 +25,7 @@ navegador (React SPA) ─┘
 | Decisão | Por quê |
 |---|---|
 | **Monólito em um JAR** | Aplicação pessoal: um comando (`./ponto` ou `./ponto --serve`) roda tudo. Sem rede externa — o calendário de feriados é código (`model/Holidays.java`). |
-| **Camadas simples** `controller → app → infra/model` | Fácil de navegar sem container de DI. `Service` é o ponto de composição: ele instancia os apps e os stores. |
+| **Arquitetura Hexagonal (Ports & Adapters + CQRS)** | `domain` e `application` (`port.in`, `port.out`, `usecase`) são 100% livres de SQL, Javalin, MinIO e Ollama. `bootstrap.PontoApplication` atua como Composition Root sem container de DI, e `HexagonalArchitectureTest` valida as fronteiras automaticamente no CI. |
 | **Uma conexão JDBC, um `lock`** | Todos os escopos de empresa compartilham a mesma conexão e um objeto de trava. Simples e correto para uma pessoa usuária. |
 | **`companyId` explícito na web** | Cada aba do navegador lembra a própria empresa (`sessionStorage`) sem mexer na preferência do terminal. O backend cria um escopo `Service.forCompany(id)` por requisição. |
 | **Empresas como partições** | Empresa é uma partição dos dados do mesmo usuário, **não** um tenant com autorização independente. O schema garante isso com `company_id` + FKs compostas. |
@@ -38,17 +38,23 @@ navegador (React SPA) ─┘
 
 ```
 src/main/java/ponto/
-├── Main.java          # ponto de entrada: --serve, --db, menu, --help
-├── controller/        # presentation: menu CLI (v = cofre), rotas HTTP, Auth, VaultRoutes
-├── app/               # FACHADA Service + apps por capacity (VaultApp, TimesheetApp…)
-├── model/             # records + regras puras (Entry, BankRules, Holidays…)
-│                      #   + VaultCrypto (PBKDF2/AES-GCM), VaultPayload, VaultGen
-├── infra/            # JDBC, migrações (v7), stores com SQL (VaultStore), MinIO, Ollama
-└── view/              # saída: Json (HTTP), Csv/Xls/Pdf, In (text, secret)/Out (terminal)
-                       #   + VaultFile (backup ponto-cofre/1)
+├── Main.java               # ponto de entrada: --serve, --db, menu, --help
+├── HealthCheck.java / Ver  # metadados e healthcheck
+├── domain/                 # núcleo puro (sem frameworks):
+│   ├── model/              #   records + regras (Entry, BankRules, TimesheetRules, Holidays, VaultCrypto…)
+│   └── exception/          #   Bad, NotFound, Conflict, NeedConfirm, VaultSealed, StorageFailure, Problema, Eof
+├── application/            # casos de uso e contratos (sem frameworks):
+│   ├── port/in/            #   CompanyScope + Commands/Queries CQRS por subdomínio
+│   ├── port/out/           #   repositórios, ObjectStorePort, AiAssistPort, EmbeddingPort, Export, Tx, Cache
+│   └── usecase/            #   Interactors CQRS implementando port.in via port.out
+├── adapter/                # adaptadores de entrada e saída:
+│   ├── in/web/             #   Web (Javalin), Auth, TrustedProxy, Json/Json3, *Routes
+│   ├── in/cli/             #   App (menu CLI), In, Out
+│   └── out/                #   persistence (PostgreSQL), storage (MinIO), ai (Ollama), export (PDF/XLS/CSV/VaultFile), cache
+└── bootstrap/              # Composition Root: PontoApplication (wiring de adapters e use cases)
 ```
 
-`VaultApp` and `VaultRoutes` exist because the cofre has its own rules (seal before any record, rekey all or nothing) and its own endpoints: it is a capacity, not a column in `TimesheetApp`. `VaultCrypto` lives in `model/` because it is a rule about bytes; `VaultFile` lives in `view/` because it is one way of rendering those blobs to a file.
+`ponto-tools` segue a mesma estrutura hexagonal em `ponto.tools.{shared,http,sql}` (unificando `SecretStorePort`, Keychain e `SecurityGuard`/`JsonMap`/`TokenUtil` em `ponto.tools.shared`).
 
 Detalhes em [backend.md](backend.md).
 

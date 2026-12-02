@@ -1,0 +1,24 @@
+package ponto.application.usecase.company;
+
+import ponto.application.port.in.company.CreateCompanyUseCase;
+import ponto.application.port.out.CompanyRepository;
+import ponto.application.port.out.ReadCachePort;
+import ponto.domain.model.CacheDomain;
+import ponto.domain.model.Company;
+
+public final class CreateCompanyInteractor implements CreateCompanyUseCase {
+    private final CompanyRepository repo;
+    private final ReadCachePort cache;
+
+    public CreateCompanyInteractor(CompanyRepository repo, ReadCachePort cache) {
+        this.repo = repo;
+        this.cache = cache;
+    }
+
+    @Override
+    public Company execute(String name, String off, String daily) {
+        Company c = repo.create(name, off, daily);
+        cache.invalidateDomain(CacheDomain.COMPANY);
+        return c;
+    }
+}

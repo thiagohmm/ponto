@@ -1,7 +1,10 @@
 package ponto;
 
-import ponto.infra.Db;
-import ponto.app.Service;
+import ponto.adapter.out.persistence.Db;
+import ponto.bootstrap.PontoApplication;
+import ponto.application.port.in.timesheet.RegisterEntryUseCase;
+import ponto.application.port.in.timesheet.UpdateEntryUseCase;
+import ponto.domain.model.*;
 
 import java.nio.file.Path;
 
@@ -16,7 +19,7 @@ public final class BackupFixture {
     public static void main(String[] args) {
         if (args.length < 1) { System.out.println("x need <jdbc-url>"); System.exit(2); }
         try (Db db = Db.open(Path.of(System.getProperty("java.io.tmpdir")), args[0])) {
-            new Service(db).createNote("nota de backup", "corpo preservado pelo backup");
+            new PontoApplication(db).createNote().execute("nota de backup", "corpo preservado pelo backup");
             System.out.println("fixture ok");
         }
     }

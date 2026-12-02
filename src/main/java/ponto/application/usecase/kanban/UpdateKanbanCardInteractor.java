@@ -1,0 +1,27 @@
+package ponto.application.usecase.kanban;
+
+import ponto.application.port.in.kanban.UpdateKanbanCardUseCase;
+import ponto.application.port.out.KanbanRepository;
+import ponto.application.port.out.ReadCachePort;
+import ponto.domain.model.CacheDomain;
+import ponto.domain.model.KanbanCard;
+import java.util.function.IntSupplier;
+
+public final class UpdateKanbanCardInteractor implements UpdateKanbanCardUseCase {
+    private final KanbanRepository repo;
+    private final ReadCachePort cache;
+    private final IntSupplier companyId;
+
+    public UpdateKanbanCardInteractor(KanbanRepository repo, ReadCachePort cache, IntSupplier companyId) {
+        this.repo = repo;
+        this.cache = cache;
+        this.companyId = companyId;
+    }
+
+    @Override
+    public KanbanCard execute(int id, String title, String body, String done, int revision) {
+        KanbanCard c = repo.updateCard(id, title, body, done, revision);
+        cache.invalidate(companyId.getAsInt(), CacheDomain.KANBAN, CacheDomain.DIARIO);
+        return c;
+    }
+}

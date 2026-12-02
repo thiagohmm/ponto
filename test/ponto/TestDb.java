@@ -1,6 +1,6 @@
 package ponto;
 
-import ponto.infra.Db;
+import ponto.adapter.out.persistence.Db;
 
 import java.nio.file.Files;
 import java.nio.file.Path;

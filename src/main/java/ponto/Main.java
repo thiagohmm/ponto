@@ -1,9 +1,12 @@
 package ponto;
 
-import ponto.controller.App;
-import ponto.controller.Web;
-import ponto.infra.Db;
-import ponto.app.Service;
+
+import ponto.domain.exception.Eof;
+import ponto.domain.exception.Problema;
+import ponto.adapter.in.cli.App;
+import ponto.adapter.in.web.Web;
+import ponto.adapter.out.persistence.Db;
+import ponto.bootstrap.PontoApplication;
 
 /**
  * Entry point.
@@ -79,10 +82,10 @@ public final class Main {
                 return;
             }
             if (flag(args, "--serve")) {
-                try (Db d = Db.open(db)) { new Web(new Service(d), port(args)).start(); }
+                try (Db d = Db.open(db)) { new Web(new PontoApplication(d), port(args)).start(); }
                 return;
             }
-            try (Db d = Db.open(db)) { new App(new Service(d)).run(); }
+            try (Db d = Db.open(db)) { new App(new PontoApplication(d)).run(); }
             System.out.flush();
         } catch (Problema e) {
             System.out.flush();

@@ -1,5 +1,5 @@
 @startuml backend-camadas
-title Ponto — Camadas do backend (pontos/)
+title Ponto — Arquitetura Hexagonal (Ports & Adapters + CQRS)
 
 skinparam shadowing false
 skinparam rectangle {
@@ -8,38 +8,44 @@ skinparam rectangle {
 }
 skinparam arrowColor #444444
 
-rectangle "controller\nApp (menu CLI, v = cofre)\nWeb · Auth · VaultRoutes\nNoteRoutes · KanbanRoutes\nDiarioRoutes · AssistRoutes" as ctrl #E3F2FD
+rectangle "adapter.in (Driving Adapters)\nweb: Web · Auth · TrustedProxy · Json · Json3\n     NoteRoutes · KanbanRoutes · DiarioRoutes\n     VaultRoutes · AssistRoutes · HttpClientRoutes\ncli: App · In · Out" as in_adapter #E3F2FD
 
-rectangle "app\nService (fachada) · VaultApp\nTimesheetApp · CompanyApp\nNotesApp · KanbanApp\nFilesApp · DiarioApp" as app #F3E5F5
+rectangle "application.port.in (Inbound Ports)\nCompanyScope\nCommands & Queries CQRS por subdomínio\n(timesheet, company, notes, kanban, files,\ndiario, vault, assist, config, httpclient)" as port_in #E8EAF6
 
-rectangle "model\nEntry · Company · Note · Kanban*\nReport · BankRules · Holidays · Parse\nStr · Dur · Time · VaultCrypto\nVaultPayload · VaultGen · Minio" as model #FFF8E1
+rectangle "application.usecase (Interactors CQRS)\nRegisterEntry · UpdateEntry · GetHome · GetBankSnapshot\nSearchNotes · GenerateDailyDigest · RekeyVault · ..." as usecase #F3E5F5
 
-rectangle "infra\nDb · Migrations (v7)\nRepo · NotesStore · KanbanStore\nCompaniesStore · Diario\nVaultStore · Files · Minio · Assist" as infra #ECEFF1
+rectangle "domain (Núcleo Puro)\nmodel: Entry · Company · Note · Kanban* · Vault*\n       BankRules · TimesheetRules · Holidays · Parse · Cols\nexception: Bad · NotFound · Conflict · NeedConfirm\n           VaultSealed · StorageFailure · Problema · Eof" as domain #FFF8E1
 
-rectangle "view\nIn (text, secret) · Out (CLI)\nJson · Csv · Xls · Pdf · Cols\nVaultFile (ponto-cofre/1)" as view #E8F5E9
+rectangle "application.port.out (Outbound Ports)\nTimesheetRepository · CompanyRepository · NotesRepository\nKanbanRepository · AttachmentRepository · DiarioRepository\nVaultRepository · HttpClientCollectionRepository\nObjectStorePort · AiAssistPort · EmbeddingPort\nTransactionPort · ConfigStorePort · DatabaseInfoPort\nReadCachePort · ReportExporterPort · VaultBackupPort" as port_out #E0F2F1
 
-rectangle "raiz ponto/\nMain · Ver · HealthCheck\nBad · NotFound · Conflict · VaultSealed\nNeedConfirm · StorageFailure\nProblema · Eof" as root #FBE9E7
+rectangle "adapter.out (Driven Adapters)\npersistence: Db · Migrations (v11) · Repo · *Store · Files · Diario\nstorage: Minio\nai: Assist · Embedder\nexport: Pdf · Xls · Csv · ReportExportAdapter · VaultFileAdapter\ncache: ReadCache" as out_adapter #ECEFF1
+
+rectangle "bootstrap (Composition Root)\nPontoApplication\n+ raiz: Main · Ver · HealthCheck" as boot #FBE9E7
 
 database "PostgreSQL" as db
 cloud "MinIO / S3" as s3
+cloud "Ollama (opcional)" as ai
 
-ctrl --> app : só fala com Service
-app --> model
-app --> infra
-model ..> infra : Holidays usa CompanyApp (dias da empresa)
-infra --> db : SQL + migrações v7
-infra --> s3 : anexos
-ctrl --> view : Json/Csv/Xls/Pdf
-app ..> root : lança Bad/NeedConfirm/Conflict/VaultSealed
+in_adapter --> port_in : depende só de port.in + domain
+usecase ..|> port_in : implementa
+usecase --> domain
+usecase --> port_out : depende só de interfaces
+out_adapter ..|> port_out : implementa
+out_adapter --> domain
+out_adapter --> db : SQL + migrações v11
+out_adapter --> s3 : anexos
+out_adapter --> ai : sugestões e embeddings
+boot --> in_adapter
+boot --> usecase
+boot --> out_adapter
 
 note as N1
-  Regras de negócio puras ficam em model
-  (BankRules, Holidays, Dur, Parse).
-  Stores em infra montam o SQL.
-  VaultStore só guarda blobs opaqueous:
-  no cipher, no plaintext, no key.
-  Controllers (e o menu CLI) nunca falam
-  direto com os stores — sempre via Service.
+  Regra de Dependência garantida em CI por
+  HexagonalArchitectureTest (JUnit puro):
+  - domain: zero dependências externas
+  - application: apenas domain + JDK
+  - adapter.in nunca importa adapter.out
+  - adapter.out nunca importa adapter.in
 end note
-infra .. N1
+boot .. N1
 @enduml

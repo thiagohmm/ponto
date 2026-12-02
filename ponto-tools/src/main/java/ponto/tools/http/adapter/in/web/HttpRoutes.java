@@ -1,0 +1,438 @@
+package ponto.tools.http.adapter.in.web;
+
+import io.javalin.Javalin;
+import io.javalin.http.Context;
+import ponto.tools.http.application.port.in.HttpToolScope;
+import ponto.tools.http.application.port.in.SendHttpRequestUseCase;
+import ponto.tools.http.domain.CurlParser;
+import ponto.tools.http.domain.HttpModels;
+
+import java.util.*;
+
+/** REST API for the local HTTP client — depends exclusively on HttpToolScope inbound ports. */
+public final class HttpRoutes {
+    private final HttpToolScope scope;
+
+    public HttpRoutes(HttpToolScope scope) {
+        this.scope = scope;
+    }
+
+    public void register(Javalin app) {
+        app.post("/api/send", this::send);
+        app.post("/api/import-curl", this::importCurl);
+        app.get("/api/collection", this::getCollection);
+        app.put("/api/collection", this::putCollection);
+        app.get("/api/remote", this::getRemote);
+        app.put("/api/remote", this::putRemote);
+        app.post("/api/remote/pull", this::pullRemote);
+        app.post("/api/remote/push", this::pushRemote);
+        app.get("/api/keep-screen-on", this::getKeepScreenOn);
+        app.put("/api/keep-screen-on", this::putKeepScreenOn);
+        app.get("/api/keychain/status", this::keychainStatus);
+        app.put("/api/keychain/set", this::keychainSet);
+        app.delete("/api/keychain/delete", this::keychainDelete);
+        app.post("/api/oauth/start", this::oauthStart);
+        app.get("/api/oauth/status", this::oauthStatus);
+        app.post("/api/oauth/refresh", this::oauthRefresh);
+        app.post("/api/oauth/disconnect", this::oauthDisconnect);
+        app.post("/api/openapi/import", this::openApiImport);
+        app.get("/api/health", ctx -> ctx.json(Map.of("ok", true)));
+    }
+
+    public void registerCallback(Javalin app) {
+        app.get("/oauth/callback", this::oauthCallback);
+    }
+
+    private void keychainStatus(Context ctx) {
+        ctx.json(Map.of("available", scope.manageKeychainSecret().available()));
+    }
+
+    @SuppressWarnings("unchecked")
+    private void keychainSet(Context ctx) {
+        Map<?, ?> body = ctx.bodyAsClass(Map.class);
+        String account = body == null ? null : String.valueOf(body.get("account"));
+        Object secret = body == null ? null : body.get("secret");
+        if (account == null || account.isBlank()) { ctx.status(400).json(Map.of("error", "account obrigatório.")); return; }
+        if (secret == null || secret.toString().isEmpty()) { ctx.status(400).json(Map.of("error", "secret obrigatório.")); return; }
+        if (!scope.manageKeychainSecret().available()) { ctx.status(400).json(Map.of("error", "Keychain não disponível neste computador.")); return; }
+        try {
+            scope.manageKeychainSecret().put(account.trim(), secret.toString());
+            ctx.json(Map.of("ok", true));
+        } catch (Exception e) {
+            ctx.status(500).json(Map.of("error", e.getMessage() == null ? "Falha ao gravar no keychain." : e.getMessage()));
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private void keychainDelete(Context ctx) {
+        Map<?, ?> body = ctx.bodyAsClass(Map.class);
+        String account = body == null ? null : String.valueOf(body.get("account"));
+        if (account == null || account.isBlank()) { ctx.status(400).json(Map.of("error", "account obrigatório.")); return; }
+        if (!scope.manageKeychainSecret().available()) { ctx.status(400).json(Map.of("error", "Keychain não disponível neste computador.")); return; }
+        try {
+            scope.manageKeychainSecret().delete(account.trim());
+            ctx.json(Map.of("ok", true));
+        } catch (Exception e) {
+            ctx.status(500).json(Map.of("error", e.getMessage() == null ? "Falha ao apagar do keychain." : e.getMessage()));
+        }
+    }
+
+    private void getKeepScreenOn(Context ctx) {
+        ctx.json(scope.manageKeepScreenOn().status());
+    }
+
+    private void putKeepScreenOn(Context ctx) {
+        Map<String, Object> cur = scope.manageKeepScreenOn().status();
+        if (!Boolean.TRUE.equals(cur.get("supported"))) {
+            ctx.status(400).json(Map.of("error", "Recurso disponível apenas no Windows/WSL2."));
+            return;
+        }
+        Map<?, ?> body = ctx.bodyAsClass(Map.class);
+        boolean enabled = body != null && Boolean.TRUE.equals(body.get("enabled"));
+        ctx.json(scope.manageKeepScreenOn().setEnabled(enabled));
+    }
+
+    private void getCollection(Context ctx) {
+        try { ctx.json(scope.getCollection().execute()); }
+        catch (Exception e) { ctx.status(500).json(Map.of("error", e.getMessage() == null ? "Falha ao ler collection." : e.getMessage())); }
+    }
+
+    @SuppressWarnings("unchecked")
+    private void putCollection(Context ctx) {
+        try {
+            Map<String, Object> body = ctx.bodyAsClass(Map.class);
+            if (body == null) { ctx.status(400).json(Map.of("error", "Corpo inválido.")); return; }
+            Map<String, Object> saved = scope.saveCollection().execute(body);
+            HttpModels.RemoteConfig cfg = scope.manageRemoteSync().getConfig();
+            if (scope.manageRemoteSync().isConfigured(cfg)) {
+                try {
+                    Map<String, Object> pushed = scope.manageRemoteSync().push(saved);
+                    if (pushed.get("revision") != null) saved.put("remoteRevision", pushed.get("revision"));
+                    saved.put("synced", true);
+                } catch (Exception e) {
+                    saved.put("synced", false);
+                    saved.put("syncError", e.getMessage());
+                }
+            }
+            ctx.json(saved);
+        } catch (IllegalArgumentException e) {
+            ctx.status(400).json(Map.of("error", e.getMessage()));
+        } catch (Exception e) {
+            ctx.status(500).json(Map.of("error", e.getMessage() == null ? "Falha ao gravar collection." : e.getMessage()));
+        }
+    }
+
+    private void getRemote(Context ctx) {
+        HttpModels.RemoteConfig cfg = scope.manageRemoteSync().getConfig();
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("url", cfg.url());
+        out.put("user", cfg.user());
+        out.put("password", cfg.password().isEmpty() ? "" : "********");
+        out.put("hasPassword", !cfg.password().isEmpty());
+        out.put("companyId", cfg.companyId());
+        out.put("enabled", cfg.enabled());
+        out.put("configured", scope.manageRemoteSync().isConfigured(cfg));
+        out.put("configPath", scope.manageRemoteSync().configPath());
+        ctx.json(out);
+    }
+
+    @SuppressWarnings("unchecked")
+    private void putRemote(Context ctx) {
+        try {
+            Map<String, Object> body = ctx.bodyAsClass(Map.class);
+            if (body == null) { ctx.status(400).json(Map.of("error", "Corpo inválido.")); return; }
+            HttpModels.RemoteConfig cur = scope.manageRemoteSync().getConfig();
+            String url = str(body.get("url"), cur.url());
+            String user = str(body.get("user"), cur.user());
+            String password = str(body.get("password"), cur.password());
+            if ("********".equals(password)) password = cur.password();
+            int companyId = body.get("companyId") instanceof Number n ? n.intValue() : cur.companyId();
+            boolean enabled = body.get("enabled") == null ? cur.enabled() : Boolean.TRUE.equals(body.get("enabled"));
+            HttpModels.RemoteConfig saved = scope.manageRemoteSync().saveConfig(new HttpModels.RemoteConfig(url, user, password, companyId, enabled));
+            Map<String, Object> out = new LinkedHashMap<>();
+            out.put("url", saved.url());
+            out.put("user", saved.user());
+            out.put("hasPassword", !saved.password().isEmpty());
+            out.put("companyId", saved.companyId());
+            out.put("enabled", saved.enabled());
+            out.put("configured", scope.manageRemoteSync().isConfigured(saved));
+            out.put("ok", true);
+            ctx.json(out);
+        } catch (Exception e) {
+            ctx.status(400).json(Map.of("error", e.getMessage() == null ? "Falha ao salvar." : e.getMessage()));
+        }
+    }
+
+    private void pullRemote(Context ctx) {
+        try {
+            HttpModels.RemoteConfig cfg = scope.manageRemoteSync().getConfig();
+            if (!scope.manageRemoteSync().isConfigured(cfg)) {
+                ctx.status(400).json(Map.of("error", "Configure URL, usuário e senha do Ponto (aba Sync)."));
+                return;
+            }
+            Map<String, Object> remoteData = scope.manageRemoteSync().pull();
+            Map<String, Object> saved = scope.saveCollection().execute(remoteData);
+            saved.put("synced", true);
+            saved.put("source", "remote");
+            ctx.json(saved);
+        } catch (Exception e) {
+            ctx.status(502).json(Map.of("error", e.getMessage() == null ? "Falha no pull." : e.getMessage()));
+        }
+    }
+
+    private void pushRemote(Context ctx) {
+        try {
+            HttpModels.RemoteConfig cfg = scope.manageRemoteSync().getConfig();
+            if (!scope.manageRemoteSync().isConfigured(cfg)) {
+                ctx.status(400).json(Map.of("error", "Configure URL, usuário e senha do Ponto (aba Sync)."));
+                return;
+            }
+            Map<String, Object> local = scope.getCollection().execute();
+            Map<String, Object> pushed = scope.manageRemoteSync().push(local);
+            pushed.put("synced", true);
+            ctx.json(pushed);
+        } catch (Exception e) {
+            ctx.status(502).json(Map.of("error", e.getMessage() == null ? "Falha no push." : e.getMessage()));
+        }
+    }
+
+    private void send(Context ctx) {
+        SendIn in = ctx.bodyAsClass(SendIn.class);
+        if (in == null) { ctx.status(400).json(Map.of("error", "Corpo inválido.")); return; }
+        List<HttpModels.Header> headers = new ArrayList<>();
+        if (in.headers != null) {
+            for (HeaderIn h : in.headers) {
+                if (h == null || h.name == null || h.name.isBlank()) continue;
+                if (h.enabled != null && !h.enabled) continue;
+                headers.add(new HttpModels.Header(h.name, h.value == null ? "" : h.value));
+            }
+        }
+        try {
+            long maxBytes = in.maxBytes == null ? scope.sendHttpRequest().defaultMaxBytes() : in.maxBytes;
+            SendHttpRequestUseCase.SendResult sr = scope.sendHttpRequest().execute(new SendHttpRequestUseCase.SendCommand(
+                    in.method, in.url, headers, in.body,
+                    in.followRedirects == null || in.followRedirects,
+                    in.timeoutSeconds == null ? 30 : in.timeoutSeconds,
+                    maxBytes, Boolean.TRUE.equals(in.mapWindowsHost),
+                    in.secretKeys, in.oauthConnectionId));
+            HttpModels.HttpResponse res = sr.response();
+            Map<String, Object> out = new LinkedHashMap<>();
+            out.put("status", res.status());
+            out.put("statusText", res.statusText());
+            out.put("elapsedMs", res.elapsedMs());
+            out.put("contentType", res.contentType());
+            out.put("body", res.body());
+            out.put("bodyBase64", res.bodyBase64());
+            out.put("bodyBytes", res.body() == null ? 0 : res.body().length());
+            out.put("error", res.error());
+            out.put("url", sr.resolvedUrl());
+            if (res.truncated()) {
+                out.put("truncated", true);
+                out.put("truncatedBytes", res.truncatedBytes());
+                out.put("maxBytes", sr.maxBytes());
+            }
+            if (sr.mappedFrom() != null) out.put("mappedFrom", sr.mappedFrom());
+            List<Map<String, String>> hs = new ArrayList<>();
+            for (HttpModels.Header h : res.headers()) {
+                hs.add(Map.of("name", h.name(), "value", h.value() == null ? "" : h.value()));
+            }
+            out.put("headers", hs);
+            if (sr.oauthJwtHeader() != null || sr.oauthJwtPayload() != null) {
+                out.put("oauth", Map.of(
+                        "header", sr.oauthJwtHeader() == null ? Map.of() : sr.oauthJwtHeader(),
+                        "payload", sr.oauthJwtPayload() == null ? Map.of() : sr.oauthJwtPayload()));
+            }
+            ctx.json(out);
+        } catch (IllegalArgumentException e) {
+            ctx.status(400).json(Map.of("error", e.getMessage()));
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private void oauthStart(Context ctx) {
+        Map<?, ?> body = ctx.bodyAsClass(Map.class);
+        Map<String, Object> config = new HashMap<>();
+        if (body != null) body.forEach((k, v) -> { if (k != null) config.put(String.valueOf(k), v); });
+        String connectionId = String.valueOf(config.get("connectionId") == null ? "" : config.get("connectionId"));
+        if (connectionId.isBlank()) { ctx.status(400).json(Map.of("error", "connectionId obrigatório.")); return; }
+        if (config.get("redirectUri") == null || String.valueOf(config.get("redirectUri")).isBlank()) {
+            ctx.status(400).json(Map.of("error", "redirectUri obrigatório."));
+            return;
+        }
+        try {
+            String authorizeUrl = scope.manageOAuth2().start(config);
+            scope.manageOAuth2().rememberConnection(connectionId,
+                    str(config.get("tokenUrl"), ""), str(config.get("clientId"), ""), str(config.get("clientSecret"), ""));
+            ctx.json(Map.of("ok", true, "authorizeUrl", authorizeUrl, "connectionId", connectionId));
+        } catch (IllegalArgumentException e) {
+            ctx.status(400).json(Map.of("error", e.getMessage()));
+        }
+    }
+
+    private void oauthStatus(Context ctx) {
+        String connectionId = ctx.queryParam("connectionId");
+        if (connectionId == null || connectionId.isBlank()) { ctx.status(400).json(Map.of("error", "connectionId obrigatório.")); return; }
+        boolean connected = scope.manageOAuth2().connected(connectionId);
+        String token = connected ? scope.manageOAuth2().accessToken(connectionId) : null;
+        Map<String, Object> jwt = token == null ? null : scope.manageOAuth2().jwtPayload(token);
+        Map<String, Object> hdr = token == null ? null : scope.manageOAuth2().jwtHeader(token);
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("ok", true);
+        out.put("connected", connected);
+        out.put("jwt", jwt == null ? Map.of() : jwt);
+        out.put("jwtHeader", hdr == null ? Map.of() : hdr);
+        out.put("jwtUsable", token != null && scope.manageOAuth2().jwtUsable(token));
+        ctx.json(out);
+    }
+
+    @SuppressWarnings("unchecked")
+    private void oauthRefresh(Context ctx) {
+        Map<?, ?> body = ctx.bodyAsClass(Map.class);
+        String connectionId = body == null ? null : String.valueOf(body.get("connectionId"));
+        if (connectionId == null || connectionId.isBlank()) { ctx.status(400).json(Map.of("error", "connectionId obrigatório.")); return; }
+        try {
+            String token = scope.manageOAuth2().refresh(connectionId);
+            Map<String, Object> jwt = token == null ? null : scope.manageOAuth2().jwtPayload(token);
+            ctx.json(Map.of("ok", true, "connected", token != null, "jwt", jwt == null ? Map.of() : jwt));
+        } catch (Exception e) {
+            ctx.status(400).json(Map.of("error", e.getMessage() == null ? "Falha ao renovar." : e.getMessage()));
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private void oauthDisconnect(Context ctx) {
+        Map<?, ?> body = ctx.bodyAsClass(Map.class);
+        String connectionId = body == null ? null : String.valueOf(body.get("connectionId"));
+        if (connectionId == null || connectionId.isBlank()) { ctx.status(400).json(Map.of("error", "connectionId obrigatório.")); return; }
+        scope.manageOAuth2().disconnect(connectionId);
+        ctx.json(Map.of("ok", true));
+    }
+
+    private void oauthCallback(Context ctx) {
+        String code = ctx.queryParam("code");
+        String state = ctx.queryParam("state");
+        String error = ctx.queryParam("error");
+        String errorDesc = ctx.queryParam("error_description");
+        ctx.contentType("text/html");
+        if (error != null && !error.isBlank()) {
+            ctx.status(400).result(oauthPage("Falha na conexão OAuth2", error + (errorDesc == null ? "" : ": " + errorDesc)));
+            return;
+        }
+        if (code == null || state == null) {
+            ctx.status(400).result(oauthPage("Callback incompleto", "Parâmetros code/state ausentes."));
+            return;
+        }
+        try {
+            scope.manageOAuth2().callback(code, state);
+            ctx.status(200).result(oauthPage("Conectado", "Token salvo no cofre do sistema. Pode fechar esta aba e voltar ao http-tool."));
+        } catch (Exception e) {
+            ctx.status(400).result(oauthPage("Falha na conexão OAuth2", e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage()));
+        }
+    }
+
+    private static String oauthPage(String title, String body) {
+        return "<!doctype html><html><head><meta charset=\"utf-8\">"
+                + "<title>" + title + "</title></head><body style=\"font-family:system-ui,sans-serif;background:#0f1419;color:#e5e7eb;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0\">"
+                + "<div style=\"max-width:520px;padding:32px;border-radius:12px;background:#161c23;border:1px solid #2a3441\">"
+                + "<h1 style=\"font-size:20px;margin:0 0 12px;color:#10b981\">" + title + "</h1>"
+                + "<p style=\"margin:0;line-height:1.5\">" + body + "</p></div></body></html>";
+    }
+
+    @SuppressWarnings("unchecked")
+    private void openApiImport(Context ctx) {
+        Map<?, ?> body = ctx.bodyAsClass(Map.class);
+        if (body == null) { ctx.status(400).json(Map.of("error", "Corpo inválido.")); return; }
+        String specUrl = String.valueOf(body.get("specUrl") == null ? "" : body.get("specUrl"));
+        String specText = String.valueOf(body.get("specText") == null ? "" : body.get("specText"));
+        String specFile = String.valueOf(body.get("specFile") == null ? "" : body.get("specFile"));
+        String baseUrl = String.valueOf(body.get("baseUrl") == null ? "" : body.get("baseUrl"));
+        try {
+            HttpModels.OpenApiResult result;
+            if (!specText.isBlank()) {
+                result = scope.importOpenApi().execute(specText, baseUrl, HttpModels.OpenApiInput.TEXT);
+            } else if (!specFile.isBlank()) {
+                result = scope.importOpenApi().execute(specFile, baseUrl, HttpModels.OpenApiInput.FILE);
+            } else if (!specUrl.isBlank()) {
+                result = scope.importOpenApi().execute(specUrl, baseUrl, HttpModels.OpenApiInput.URL);
+            } else {
+                ctx.status(400).json(Map.of("error", "Informe specUrl, specFile ou specText."));
+                return;
+            }
+            List<Map<String, Object>> drafts = new ArrayList<>();
+            for (HttpModels.OpenApiDraft d : result.drafts()) {
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("name", d.name());
+                m.put("method", d.method());
+                m.put("url", d.url());
+                m.put("headers", d.headers());
+                m.put("body", d.body());
+                m.put("authType", d.authType());
+                m.put("auth", d.auth());
+                m.put("notes", d.notes());
+                m.put("pathKey", d.pathKey());
+                drafts.add(m);
+            }
+            Map<String, Object> out = new LinkedHashMap<>();
+            out.put("ok", true);
+            out.put("drafts", drafts);
+            out.put("meta", result.meta());
+            ctx.json(out);
+        } catch (Exception e) {
+            ctx.status(400).json(Map.of("error", e.getMessage() == null ? "Falha ao importar OpenAPI." : e.getMessage()));
+        }
+    }
+
+    private void importCurl(Context ctx) {
+        CurlIn in = ctx.bodyAsClass(CurlIn.class);
+        if (in == null || in.curl == null || in.curl.isBlank()) {
+            ctx.status(400).json(Map.of("error", "Cole um comando curl."));
+            return;
+        }
+        try {
+            CurlParser.Draft d = scope.importCurl().execute(in.curl);
+            Map<String, Object> out = new LinkedHashMap<>();
+            out.put("method", d.method());
+            out.put("url", d.url());
+            out.put("body", d.body());
+            List<Map<String, Object>> hs = new ArrayList<>();
+            for (var e : d.headers().entrySet()) {
+                Map<String, Object> hm = new LinkedHashMap<>();
+                hm.put("name", e.getKey());
+                hm.put("value", e.getValue());
+                hm.put("enabled", true);
+                hs.add(hm);
+            }
+            out.put("headers", hs);
+            ctx.json(out);
+        } catch (IllegalArgumentException e) {
+            ctx.status(400).json(Map.of("error", e.getMessage()));
+        }
+    }
+
+    private static String str(Object v, String fallback) {
+        return v == null ? (fallback == null ? "" : fallback) : String.valueOf(v);
+    }
+
+    public static final class SendIn {
+        public String method;
+        public String url;
+        public List<HeaderIn> headers;
+        public String body;
+        public Boolean followRedirects;
+        public Integer timeoutSeconds;
+        public Boolean mapWindowsHost;
+        public Long maxBytes;
+        public List<String> secretKeys;
+        public String oauthConnectionId;
+    }
+
+    public static final class HeaderIn {
+        public String name;
+        public String value;
+        public Boolean enabled;
+    }
+
+    public static final class CurlIn {
+        public String curl;
+    }
+}
