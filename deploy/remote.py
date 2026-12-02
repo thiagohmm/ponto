@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import secrets
 import shutil
+import signal
 import subprocess
 import tempfile
 import time
@@ -105,7 +106,13 @@ def wait(base):
     raise RuntimeError('Application or storage failed readiness verification')
 
 
+def _handle_termination_signal(signum, _frame):
+    raise SystemExit(128 + signum)
+
+
 def main():
+    for sig in (signal.SIGTERM, signal.SIGHUP):
+        signal.signal(sig, _handle_termination_signal)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--project', type=Path, required=True)
     parser.add_argument('--staging', type=Path, required=True)
@@ -133,14 +140,15 @@ def main():
     os.chmod(stage / '.env', 0o600)
     candidate = 'ponto:candidate-' + secrets.token_hex(5)
     run(['docker', 'build', '-t', candidate, '.'], stage)
-    # Backup uses the currently deployed compose/config, before installing the candidate.
-    result = run(['python3', str(stage / 'deploy/backup.py'), 'backup', '--project', str(project),
-                  '--data', env['PONTO_DATA_DIR'], '--objects', env['PONTO_OBJECT_DIR'], '--root', env['PONTO_BACKUP_DIR'],
-                  '--deployment', '--keep-stopped'], project, capture_output=True, text=True)
-    snapshot = Path(result.stdout.strip().splitlines()[-1])
-    print('Deployment snapshot: ' + str(snapshot), flush=True)
+    snapshot = None
     installed = False
     try:
+        # Backup uses the currently deployed compose/config, before installing the candidate.
+        result = run(['python3', str(stage / 'deploy/backup.py'), 'backup', '--project', str(project),
+                      '--data', env['PONTO_DATA_DIR'], '--objects', env['PONTO_OBJECT_DIR'], '--root', env['PONTO_BACKUP_DIR'],
+                      '--deployment', '--keep-stopped'], project, capture_output=True, text=True)
+        snapshot = Path(result.stdout.strip().splitlines()[-1])
+        print('Deployment snapshot: ' + str(snapshot), flush=True)
         baseline = counts()
         trial_db = 'ponto_trial_' + secrets.token_hex(3)
         url = env['PONTO_DB_URL']
@@ -168,12 +176,12 @@ def main():
             run(['docker', 'exec', CONTAINER, 'psql', '-U', SUPERUSER, '-d', 'postgres',
                  '-v', 'ON_ERROR_STOP=1', '-c', 'DROP DATABASE IF EXISTS ' + trial_db + ' WITH (FORCE);'], project)
             subprocess.run(['docker', 'exec', CONTAINER, 'rm', '-f', '/tmp/ponto.dump'], check=False)
+        installed = True
         for name in ('Dockerfile', '.dockerignore', 'docker-compose.yml', 'Caddyfile', '.env', 'target/ponto.jar',
                      'deploy/backup.py', 'deploy/smoke.py', 'deploy/remote.py'):
             destination = project / name
             destination.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(stage / name, destination)
-        installed = True
         run(['docker', 'tag', candidate, 'ponto:web'], project)
         # Drop a manual edge test container if present so compose owns the name/port.
         subprocess.run(['docker', 'rm', '-f', 'ponto-edge', 'ponto-edge-test'], check=False)
@@ -200,14 +208,22 @@ def main():
                    'sha256': backup.digest(project / 'target/ponto.jar'), 'counts': after}
         (project / 'release.json').write_text(json.dumps(release, indent=2) + '\n')
         print(json.dumps(release, indent=2))
-    except Exception:
-        print('Deployment failed; restoring previous application and data.', flush=True)
-        if installed:
+    except BaseException:
+        # Ignore further interruption signals so rollback completes even if SSH drops.
+        for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+            signal.signal(sig, signal.SIG_IGN)
+        pipe_broken = False
+        try:
+            print('Deployment failed; restoring previous application and data.', flush=True)
+        except BrokenPipeError:
+            pipe_broken = True
+        io = {'stdout': subprocess.DEVNULL, 'stderr': subprocess.DEVNULL} if pipe_broken else {}
+        if installed and snapshot is not None:
             run(['python3', str(stage / 'deploy/backup.py'), 'restore', '--project', str(project),
                  '--data', env['PONTO_DATA_DIR'], '--objects', env['PONTO_OBJECT_DIR'], '--root', env['PONTO_BACKUP_DIR'],
-                 '--snapshot', str(snapshot), '--apply', '--restore-config'], project)
+                 '--snapshot', str(snapshot), '--apply', '--restore-config'], project, **io)
         else:
-            run(['docker', 'compose', 'up', '-d', 'minio', 'ponto', 'edge'], project)
+            run(['docker', 'compose', 'up', '-d', 'minio', 'ponto', 'edge'], project, **io)
         raise
 
 if __name__ == '__main__':

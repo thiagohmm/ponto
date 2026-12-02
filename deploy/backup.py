@@ -14,6 +14,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import tarfile
 import tempfile
@@ -217,6 +218,8 @@ def backup(args, project, data, objects, root):
             retain(group, 3)
         print(target)
     finally:
+        for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+            signal.signal(sig, signal.SIG_IGN)
         if staging.exists():
             shutil.rmtree(staging)
         if not args.keep_stopped or not complete:
@@ -382,7 +385,9 @@ def restore(args, project, data, objects, root):
             command(['docker', 'compose', 'up', '-d', '--force-recreate', 'minio', 'ponto'], project, stdout=subprocess.DEVNULL)
         print('Restored ' + str(snapshot) + '; previous directories retained with .before-restore-' + stamp)
         print('Previous database retained at ' + str(prev_backup))
-    except Exception:
+    except BaseException:
+        for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+            signal.signal(sig, signal.SIG_IGN)
         # Roll back every resource we touched: database from its backup, then the
         # directories. A failed restore leaves the system exactly as it was.
         if db_dropped:
@@ -390,7 +395,10 @@ def restore(args, project, data, objects, root):
                 create_database(DATABASE)
                 pg_restore_into(prev_backup, DATABASE)
             except Exception:
-                print('WARNING: rollback failed to restore the previous database from ' + str(prev_backup), flush=True)
+                try:
+                    print('WARNING: rollback failed to restore the previous database from ' + str(prev_backup), flush=True)
+                except BrokenPipeError:
+                    pass
         drop_database(temp_db)
         for destination, old in reversed(moved):
             if destination.exists():
@@ -404,7 +412,13 @@ def restore(args, project, data, objects, root):
                 shutil.rmtree(stage)
 
 
+def _handle_termination_signal(signum, _frame):
+    raise SystemExit(128 + signum)
+
+
 def main():
+    for sig in (signal.SIGTERM, signal.SIGHUP):
+        signal.signal(sig, _handle_termination_signal)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('action', choices=('backup', 'verify', 'restore'))
     parser.add_argument('--project', type=Path, default=Path(__file__).resolve().parent.parent)
