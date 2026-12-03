@@ -17,6 +17,7 @@ const LOADERS = {
   "/diario": () => import("./pages/Diario"),
   "/notas": () => import("./pages/Notes"),
   "/kanban": () => import("./pages/Kanban"),
+  "/chamados": () => import("./pages/Tickets"),
   "/exportar": () => import("./pages/Export"),
   "/config": () => import("./pages/Config"),
   "/cofre": () => import("./pages/Cofre"),
@@ -39,6 +40,7 @@ const SumPage = lazy(() => LOADERS["/soma"]().then((m) => ({ default: m.SumPage 
 const DiarioPage = lazy(() => LOADERS["/diario"]().then((m) => ({ default: m.DiarioPage })));
 const NotesPage = lazy(() => LOADERS["/notas"]().then((m) => ({ default: m.NotesPage })));
 const KanbanPage = lazy(() => LOADERS["/kanban"]().then((m) => ({ default: m.KanbanPage })));
+const TicketsPage = lazy(() => LOADERS["/chamados"]().then((m) => ({ default: m.TicketsPage })));
 const ExportPage = lazy(() => LOADERS["/exportar"]().then((m) => ({ default: m.ExportPage })));
 const ConfigPage = lazy(() => LOADERS["/config"]().then((m) => ({ default: m.ConfigPage })));
 const CofrePage = lazy(() => LOADERS["/cofre"]().then((m) => ({ default: m.CofrePage })));
@@ -61,6 +63,7 @@ const TABS = [
   { to: "/diario", label: "Diário", path: "M5 4h14v16H5zM8 8h8M8 12h8M8 16h5" },
   { to: "/notas", label: "Notas", path: "M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9l-5-5zM14 3v5h5" },
   { to: "/kanban", label: "Kanban", path: "M4 5h4v14H4zM10 5h4v8h-4zM16 5h4v11h-4z" },
+  { to: "/chamados", label: "Chamados", path: "M4 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v3a2 2 0 0 0 0 4v3a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-3a2 2 0 0 0 0-4V7zM10 9h4M10 15h4" },
   { to: "/cofre", label: "Cofre", path: "M6 10h12v11H6zM9 10V7a3 3 0 0 1 6 0v3" },
   { to: "/http", label: "HTTP", path: "M4 8h16M4 16h16M8 4v16M16 4v16" },
   { to: "/sql", label: "SQL", path: "M5 12h14M5 5h14M5 19h14M9 5v14M15 5v14" },
@@ -97,7 +100,9 @@ function Shell() {
       ? "Arraste cartões entre colunas da empresa ativa."
       : diario
         ? "Tudo o que aconteceu no dia — ponto, notas, kanban e um resumo com IA."
-        : loc.pathname === "/cofre"
+        : loc.pathname === "/chamados"
+          ? "Links, status e histórico dos seus chamados de suporte."
+          : loc.pathname === "/cofre"
           ? "Passwords guardados encrypted. One master password, no recovery."
           : loc.pathname === "/http"
             ? "Cliente HTTP local: a requisição sai da sua máquina, não do servidor."
@@ -163,6 +168,7 @@ function Pages() {
         <Route path="/notas" element={<NotesPage />} />
         <Route path="/notas/:id" element={<NotesPage />} />
         <Route path="/kanban" element={<KanbanPage />} />
+        <Route path="/chamados" element={<TicketsPage />} />
         <Route path="/exportar" element={<ExportPage />} />
         <Route path="/config" element={<ConfigPage />} />
         <Route path="/cofre" element={<CofrePage />} />

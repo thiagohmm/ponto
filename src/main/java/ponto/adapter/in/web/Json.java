@@ -20,6 +20,7 @@ import ponto.domain.model.Cols;
 import ponto.domain.model.MonthSaldo;
 import ponto.domain.model.TimesheetRules;
 import ponto.domain.model.Str;
+import ponto.domain.model.SupportTicket;
 import ponto.domain.model.Tag;
 
 import java.util.LinkedHashMap;
@@ -116,6 +117,28 @@ public final class Json {
         m.put("name", t.name());
         m.put("color", t.color());
         m.put("crea", t.crea());
+        return m;
+    }
+
+    public static Map<String, Object> json(SupportTicket t) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("id", t.id());
+        m.put("code", t.code());
+        m.put("title", t.title());
+        m.put("url", t.url());
+        m.put("status", t.status().code());
+        m.put("statusLabel", t.status().label());
+        m.put("system", t.system());
+        m.put("openedAt", Str.iso(t.openedAt()));
+        m.put("openedAtBr", Str.d(t.openedAt()));
+        m.put("notes", t.notes());
+        m.put("noteId", t.noteId());
+        m.put("noteTitle", t.noteTitle());
+        m.put("kanbanCardId", t.kanbanCardId());
+        m.put("kanbanCardTitle", t.kanbanCardTitle());
+        m.put("revision", t.revision());
+        m.put("crea", t.crea());
+        m.put("upd", t.upd());
         return m;
     }
 

@@ -1,4 +1,4 @@
-import type { AssistJust, AssistNoteTags, AssistStatus, Bank, Company, CompanyList, Config, DayDigest, DayInfo, Diario, Entry, EntryList, Folder, Home, KanbanBoard, KanbanCard, KanbanCardFile, KanbanColumn, Note, NoteBacklinks, NoteFile, NoteList, NoteLinks, NoteRevision, NoteSearchResult, NoteTemplate, Sum, Tag, VaultMeta, VaultRecord } from "./types";
+import type { AssistJust, AssistNoteTags, AssistStatus, Bank, Company, CompanyList, Config, DayDigest, DayInfo, Diario, Entry, EntryList, Folder, Home, KanbanBoard, KanbanCard, KanbanCardFile, KanbanColumn, Note, NoteBacklinks, NoteFile, NoteList, NoteLinks, NoteRevision, NoteSearchResult, NoteTemplate, Sum, SupportTicket, SupportTicketList, SupportTicketStatus, Tag, VaultMeta, VaultRecord } from "./types";
 import { ApiError } from "./types";
 
 export type EntrySave = { dia: string; tin: string; tout: string; just: string; closeOpen?: boolean; confirmMidnight?: boolean; confirmOverlap?: boolean };
@@ -251,4 +251,44 @@ export const api = {
   httpClientCollection: () => req<Record<string, unknown>>("/http-client/collection"),
   saveHttpClientCollection: (body: unknown) =>
     req<Record<string, unknown>>("/http-client/collection", { method: "PUT", body: JSON.stringify(body) }),
+
+  // ---- chamados de suporte -------------------------------------------------
+  tickets: (params?: { q?: string; status?: string; system?: string }) => {
+    const sp = new URLSearchParams();
+    if (params?.q) sp.set("q", params.q);
+    if (params?.status) sp.set("status", params.status);
+    if (params?.system) sp.set("system", params.system);
+    const qs = sp.toString();
+    return req<SupportTicketList>("/tickets" + (qs ? "?" + qs : ""));
+  },
+  createTicket: (body: {
+    code?: string;
+    title: string;
+    url: string;
+    status?: SupportTicketStatus;
+    system?: string;
+    openedAt?: string;
+    notes?: string;
+    noteId?: number | null;
+    kanbanCardId?: number | null;
+  }) => req<SupportTicket>("/tickets", { method: "POST", body: JSON.stringify(body) }),
+  updateTicket: (
+    id: number,
+    body: {
+      code?: string;
+      title: string;
+      url: string;
+      status: SupportTicketStatus;
+      system?: string;
+      openedAt?: string;
+      notes?: string;
+      noteId?: number | null;
+      kanbanCardId?: number | null;
+      revision: number;
+    },
+  ) => req<SupportTicket>("/tickets/" + id, { method: "PUT", body: JSON.stringify(body) }),
+  updateTicketStatus: (id: number, body: { status: SupportTicketStatus; revision: number }) =>
+    req<SupportTicket>("/tickets/" + id + "/status", { method: "PATCH", body: JSON.stringify(body) }),
+  removeTicket: (id: number) =>
+    req<{ ok: boolean; id: number }>("/tickets/" + id, { method: "DELETE" }),
 };

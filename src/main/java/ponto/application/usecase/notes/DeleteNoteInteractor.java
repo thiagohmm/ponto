@@ -33,7 +33,7 @@ public final class DeleteNoteInteractor implements DeleteNoteUseCase {
             attachments.scheduleNoteDeletion(cid, id);
             notes.delete(id);
         });
-        cache.invalidate(cid, CacheDomain.NOTES, CacheDomain.DIARIO);
+        cache.invalidate(cid, CacheDomain.NOTES, CacheDomain.DIARIO, CacheDomain.TICKETS);
         attachments.kick();
     }
 }

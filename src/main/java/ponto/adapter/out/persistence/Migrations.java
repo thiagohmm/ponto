@@ -13,7 +13,7 @@ import java.sql.Statement;
  * with the final version half-way through.
  */
 public final class Migrations {
-    public static final int VERSION = 12;
+    public static final int VERSION = 13;
 
     static void apply(Db db) {
         int version = 0;
@@ -84,6 +84,14 @@ public final class Migrations {
             db.transaction(() -> {
                 createSqlClientConnections(db);
                 db.exec("UPDATE schema_migrations SET version = 12");
+                return null;
+            });
+            version = 12;
+        }
+        if (version == 12) {
+            db.transaction(() -> {
+                createSupportTickets(db);
+                db.exec("UPDATE schema_migrations SET version = 13");
                 return null;
             });
             return;
@@ -190,6 +198,7 @@ public final class Migrations {
         createHttpClientCollection(db);
         createSqlClientConnections(db);
         createKnowledgeBase(db);
+        createSupportTickets(db);
 
         db.exec("CREATE INDEX ix_note_upd ON note(upd)");
         db.exec("CREATE INDEX ix_note_company ON note(company_id, upd)");
@@ -303,6 +312,31 @@ public final class Migrations {
                 + "revision BIGINT NOT NULL DEFAULT 0, "
                 + created + ", "
                 + "upd TEXT NOT NULL DEFAULT to_char(now(), 'YYYY-MM-DD HH24:MI'))");
+    }
+
+    /** v13: Per-company support ticket links with optional references to notes and kanban cards. */
+    static void createSupportTickets(Db db) {
+        String created = "crea TEXT NOT NULL DEFAULT to_char(now(), 'YYYY-MM-DD HH24:MI')";
+        String company = "company_id INTEGER NOT NULL REFERENCES company(id)";
+        db.exec("CREATE TABLE support_ticket ("
+                + "id SERIAL PRIMARY KEY, "
+                + company + ", "
+                + "code TEXT NOT NULL DEFAULT '', "
+                + "title TEXT NOT NULL, "
+                + "url TEXT NOT NULL, "
+                + "status TEXT NOT NULL DEFAULT 'aberto' "
+                + "CHECK (status IN ('aberto','em_andamento','aguardando','resolvido','fechado')), "
+                + "system TEXT NOT NULL DEFAULT '', "
+                + "opened_at TEXT NOT NULL, "
+                + "notes TEXT NOT NULL DEFAULT '', "
+                + "note_id INTEGER REFERENCES note(id) ON DELETE SET NULL, "
+                + "kanban_card_id INTEGER REFERENCES kanban_card(id) ON DELETE SET NULL, "
+                + "revision INTEGER NOT NULL DEFAULT 1 CHECK (revision > 0), "
+                + created + ", "
+                + "upd TEXT NOT NULL DEFAULT to_char(now(), 'YYYY-MM-DD HH24:MI'))");
+        db.exec("CREATE INDEX ix_support_ticket_company ON support_ticket(company_id, status, opened_at DESC, id DESC)");
+        db.exec("CREATE INDEX ix_support_ticket_note ON support_ticket(note_id) WHERE note_id IS NOT NULL");
+        db.exec("CREATE INDEX ix_support_ticket_kanban ON support_ticket(kanban_card_id) WHERE kanban_card_id IS NOT NULL");
     }
 
     /** Shared ponto-http collection (curl imports / requests) per company. */

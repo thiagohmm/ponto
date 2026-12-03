@@ -17,6 +17,7 @@ import ponto.application.port.in.httpclient.*;
 import ponto.application.port.in.sqlclient.*;
 import ponto.application.port.in.kanban.*;
 import ponto.application.port.in.notes.*;
+import ponto.application.port.in.tickets.*;
 import ponto.application.port.in.timesheet.*;
 import ponto.application.port.in.vault.*;
 import ponto.application.port.out.*;
@@ -29,6 +30,7 @@ import ponto.application.usecase.httpclient.*;
 import ponto.application.usecase.sqlclient.*;
 import ponto.application.usecase.kanban.*;
 import ponto.application.usecase.notes.*;
+import ponto.application.usecase.tickets.*;
 import ponto.application.usecase.timesheet.*;
 import ponto.application.usecase.vault.*;
 import ponto.domain.model.*;
@@ -137,6 +139,11 @@ public final class PontoApplication implements CompanyScope {
     private final GetSqlClientConnectionsQuery getSqlClientConnections;
     private final SaveSqlClientConnectionsUseCase saveSqlClientConnections;
 
+    private final ListTicketsQuery listTickets;
+    private final CreateTicketUseCase createTicket;
+    private final UpdateTicketUseCase updateTicket;
+    private final DeleteTicketUseCase deleteTicket;
+
     public PontoApplication(Db db) {
         this(db, Assist.env(), Embedder.env());
     }
@@ -176,6 +183,7 @@ public final class PontoApplication implements CompanyScope {
         VaultStore vaultRepo = new VaultStore(db, lock);
         HttpClientStore httpClientRepo = new HttpClientStore(db, lock);
         SqlClientStore sqlClientRepo = new SqlClientStore(db, lock);
+        SupportTicketsStore ticketsRepo = new SupportTicketsStore(db, lock);
 
         Holidays calendar = new Holidays(
                 () -> TimesheetRules.offDates(companiesRepo.active().off()),
@@ -276,6 +284,12 @@ public final class PontoApplication implements CompanyScope {
         // SqlClient Connections use cases
         this.getSqlClientConnections = new GetSqlClientConnectionsInteractor(sqlClientRepo);
         this.saveSqlClientConnections = new SaveSqlClientConnectionsInteractor(sqlClientRepo);
+
+        // Support Tickets use cases
+        this.listTickets = new ListTicketsInteractor(ticketsRepo, cache, db::company);
+        this.createTicket = new CreateTicketInteractor(ticketsRepo, cache, db::company);
+        this.updateTicket = new UpdateTicketInteractor(ticketsRepo, cache, db::company);
+        this.deleteTicket = new DeleteTicketInteractor(ticketsRepo, cache, db::company);
     }
 
     private Set<LocalDate> extraOffDays(CompaniesStore companiesRepo) {
@@ -395,6 +409,11 @@ public final class PontoApplication implements CompanyScope {
 
     @Override public GetSqlClientConnectionsQuery getSqlClientConnections() { return getSqlClientConnections; }
     @Override public SaveSqlClientConnectionsUseCase saveSqlClientConnections() { return saveSqlClientConnections; }
+
+    @Override public ListTicketsQuery listTickets() { return listTickets; }
+    @Override public CreateTicketUseCase createTicket() { return createTicket; }
+    @Override public UpdateTicketUseCase updateTicket() { return updateTicket; }
+    @Override public DeleteTicketUseCase deleteTicket() { return deleteTicket; }
 
     @Override public ReportExporterPort reportExporter() { return reportExporter; }
     @Override public VaultBackupPort vaultBackup() { return vaultBackup; }

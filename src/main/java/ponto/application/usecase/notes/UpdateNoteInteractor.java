@@ -22,7 +22,7 @@ public final class UpdateNoteInteractor implements UpdateNoteUseCase {
     @Override
     public Note execute(int id, String title, String body, int revision) {
         Note n = repo.update(id, title, body, revision);
-        cache.invalidate(companyId.getAsInt(), CacheDomain.NOTES, CacheDomain.DIARIO);
+        cache.invalidate(companyId.getAsInt(), CacheDomain.NOTES, CacheDomain.DIARIO, CacheDomain.TICKETS);
         try { repo.refreshEmbedding(n); } catch (RuntimeException ignored) { }
         return n;
     }

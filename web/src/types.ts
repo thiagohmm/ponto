@@ -381,6 +381,47 @@ export type NoteSearchResult = {
   mode: string;
 };
 
+export type SupportTicketStatus =
+  | "aberto"
+  | "em_andamento"
+  | "aguardando"
+  | "resolvido"
+  | "fechado";
+
+export const SUPPORT_TICKET_STATUSES: readonly { id: SupportTicketStatus; label: string }[] = [
+  { id: "aberto", label: "Aberto" },
+  { id: "em_andamento", label: "Em andamento" },
+  { id: "aguardando", label: "Aguardando" },
+  { id: "resolvido", label: "Resolvido" },
+  { id: "fechado", label: "Fechado" },
+] as const;
+
+export type SupportTicket = {
+  id: number;
+  code: string;
+  title: string;
+  url: string;
+  status: SupportTicketStatus;
+  statusLabel: string;
+  system: string;
+  openedAt: string;
+  openedAtBr: string;
+  notes: string;
+  noteId: number | null;
+  noteTitle: string;
+  kanbanCardId: number | null;
+  kanbanCardTitle: string;
+  revision: number;
+  crea: string;
+  upd: string;
+};
+
+export type SupportTicketList = {
+  tickets: SupportTicket[];
+  systems: string[];
+  counts: Record<string, number>;
+};
+
 export class ApiError extends Error {
   status: number;
   need?: string;

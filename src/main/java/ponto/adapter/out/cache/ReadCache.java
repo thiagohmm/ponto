@@ -18,7 +18,7 @@ import java.util.function.Supplier;
  */
 public final class ReadCache implements ReadCachePort {
 
-    public enum Domain { COMPANY, TIMESHEET, NOTES, KANBAN, DIARIO }
+    public enum Domain { COMPANY, TIMESHEET, NOTES, KANBAN, DIARIO, TICKETS }
 
     private static final int DEFAULT_MAX_ENTRIES = 64;
     private static final long DEFAULT_TTL_NANOS = TimeUnit.SECONDS.toNanos(60);
@@ -117,6 +117,7 @@ public final class ReadCache implements ReadCachePort {
             case NOTES -> Domain.NOTES;
             case KANBAN -> Domain.KANBAN;
             case DIARIO -> Domain.DIARIO;
+            case TICKETS -> Domain.TICKETS;
             case COMPANY -> Domain.COMPANY;
         };
     }

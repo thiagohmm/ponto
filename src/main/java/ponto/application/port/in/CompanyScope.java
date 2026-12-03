@@ -9,6 +9,7 @@ import ponto.application.port.in.httpclient.*;
 import ponto.application.port.in.sqlclient.*;
 import ponto.application.port.in.kanban.*;
 import ponto.application.port.in.notes.*;
+import ponto.application.port.in.tickets.*;
 import ponto.application.port.in.timesheet.*;
 import ponto.application.port.in.vault.*;
 import ponto.application.port.out.ReportExporterPort;
@@ -117,6 +118,12 @@ public interface CompanyScope {
     // SqlClient Connections
     GetSqlClientConnectionsQuery getSqlClientConnections();
     SaveSqlClientConnectionsUseCase saveSqlClientConnections();
+
+    // Support Tickets
+    ListTicketsQuery listTickets();
+    CreateTicketUseCase createTicket();
+    UpdateTicketUseCase updateTicket();
+    DeleteTicketUseCase deleteTicket();
 
     // Report exporter & vault backup
     ReportExporterPort reportExporter();

@@ -34,7 +34,7 @@ public final class DeleteKanbanCardInteractor implements DeleteKanbanCardUseCase
             attachments.scheduleCardDeletion(cid, id);
             repo.deleteCard(id);
         });
-        cache.invalidate(cid, CacheDomain.KANBAN, CacheDomain.DIARIO);
+        cache.invalidate(cid, CacheDomain.KANBAN, CacheDomain.DIARIO, CacheDomain.TICKETS);
         attachments.kick();
     }
 }

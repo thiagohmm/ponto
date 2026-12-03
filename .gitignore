@@ -25,6 +25,10 @@ web/public/downloads/*.jar
 
 .DS_Store
 
+# IDE artifacts
+.metals/
+.vscode/
+
 # Local credentials, WAL sidecars and browser test artifacts
 .env
 .env.*

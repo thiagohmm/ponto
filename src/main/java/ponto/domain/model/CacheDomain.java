@@ -6,5 +6,6 @@ public enum CacheDomain {
     NOTES,
     KANBAN,
     DIARIO,
+    TICKETS,
     COMPANY
 }

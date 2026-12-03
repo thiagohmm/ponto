@@ -27,6 +27,7 @@ rectangle "Pages (Routes, key=companyId)\ncada aba é um chunk lazy\n/cofre neve
   rectangle "/diario  Diario" as r5
   rectangle "/notas(/:id)  Notes" as r6
   rectangle "/kanban  Kanban" as r7
+  rectangle "/chamados  Tickets" as r11
   rectangle "/exportar  Export" as r8
   rectangle "/config  Config" as r9
   rectangle "/cofre  Cofre\n(vault/)\none key, many companies" as r10

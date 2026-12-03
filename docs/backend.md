@@ -56,6 +56,7 @@ Requisitos: Java 25, PostgreSQL rodando. Maven só serve para compilar.
 | `GET /api/notes/{id}/revisions` · `GET /api/notes/{id}/revisions/{rid}` · `POST /api/notes/{id}/revisions/{rid}/restore` | Histórico da nota: listar, ver e restaurar uma revisão |
 | `GET/POST/PUT/DELETE /api/note-templates(…)` | Templates de nota por empresa (CRUD) |
 | `GET /api/notes/{id}/links` · `GET /api/notes/{id}/backlinks` | Links saindo da nota e links chegando nela |
+| `GET/POST /api/tickets` · `PUT/DELETE /api/tickets/{id}` · `PATCH /api/tickets/{id}/status` | Chamados de suporte por empresa (`SupportTicketRoutes`), com filtros (`q`, `status`, `system`) e vínculos opcionais para Nota e Card do Kanban |
 
 **Ao criar ou mudar um endpoint: atualize também `web/src/api.ts` e `web/src/types.ts`** (os tipos TypeScript são espelhados à mão).
 
@@ -80,8 +81,8 @@ Requisitos: Java 25, PostgreSQL rodando. Maven só serve para compilar.
 ![Modelo de dados](diagramas/img/er-modelo-dados.svg)
 
 - **Uma conexão JDBC** aberta por `Db.open`; todas as empresas compartilham conexão e `lock`.
-- Migrações versionadas in `infra/Migrations.java` (`VERSION = 11`): a new installation creates the full schema in one transaction; **each step advances exactly one version** (`Migrations.java` stamps only v11, `test/ponto/TestDb.java` and `web/test/fixture` assert the history is 1…11 and that a database from the future is refused). v10 → v11 adds the knowledge base: `note_revision` (history), `note_template` (note templates), `note_link` (wikilinks and markdown links between notes), `note_embedding` (semantic search).
-- Tables: `company`, `ponto`, `dia_flag`, `cfg`, `folder`, `note`, `tag`, `note_tag`, `note_file`, `note_revision`, `note_template`, `note_link`, `note_embedding`, `kanban_column`, `kanban_card`, `kanban_block`, `kanban_card_file`, `object_job`, `day_digest`, `vault_meta`, `vault_item`, `schema_migrations`.
+- Migrações versionadas em `adapter/out/persistence/Migrations.java` (`VERSION = 13`): a new installation creates the full schema in one transaction; **each step advances exactly one version** (v11 → v12 adiciona `sql_client_connections`; v12 → v13 adiciona `support_ticket` para links de chamados de suporte com vínculos `ON DELETE SET NULL` para `note` e `kanban_card`).
+- Tables: `company`, `ponto`, `dia_flag`, `cfg`, `folder`, `note`, `tag`, `note_tag`, `note_file`, `note_revision`, `note_template`, `note_link`, `note_embedding`, `kanban_column`, `kanban_card`, `kanban_block`, `kanban_card_file`, `support_ticket`, `http_client_collection`, `sql_client_connections`, `object_job`, `day_digest`, `vault_meta`, `vault_item`, `schema_migrations`.
 - The vault is **not** partitioned by company: one master password opens every company's records, and `vault_item.company_id` is a tag the server may filter and orphan-check — never a secret. A trigger stops a credential from moving between companies, and deleting a company that still holds credentials is refused (409) until its rows are wiped.
 - No column of `vault_meta`/`vault_item` ever holds plaintext: `salt`, `iterations` and `kdf` are public KDF parameters, `check_blob` and `blob` are AES-GCM envelopes (`iv ‖ ciphertext ‖ tag`) produced by the client. Nothing in the backend can open them — there is no key and no password here.
 - Partição por empresa via `company_id` + FKs compostas (ex.: `UNIQUE(id, company_id)`), com trigger garantindo que nota e tag sejam da mesma empresa.

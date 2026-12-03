@@ -56,6 +56,7 @@ web/src/
 | `/diario` | `pages/Diario.tsx` | Tudo do dia: ponto + notas + kanban + resumo IA |
 | `/notas(/:id)` | `pages/Notes.tsx` | Notas com pastas, tags e anexos |
 | `/kanban` | `pages/Kanban.tsx` | Colunas e cartões arrastáveis, bloqueios, anexos |
+| `/chamados` | `pages/Tickets.tsx` | Links de chamados de suporte por empresa (código, status, sistema, data de abertura, observações e vínculos opcionais com Notas e Kanban) |
 | `/exportar` | `pages/Export.tsx` | PDF/XLS/CSV por período (`exportUrl`) |
 | `/config` | `pages/Config.tsx` | Nome, dias de folga, jornada, empresas, storage |
 | `/cofre` | `pages/Cofre.tsx` | Password vault: unlock with the master password, one company filter over all companies, generator, copy, auto-lock, sealed backup export/import, rekey |

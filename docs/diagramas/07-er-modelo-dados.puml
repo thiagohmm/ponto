@@ -1,5 +1,5 @@
 @startuml er-modelo-dados
-title Ponto — Modelo de dados (PostgreSQL, migrações v7 — infra/Migrations.java)
+title Ponto — Modelo de dados (PostgreSQL, migrações v13 — adapter/out/persistence/Migrations.java)
 
 skinparam shadowing false
 skinparam linetype ortho
@@ -141,6 +141,18 @@ entity "vault_item" as vitem {
   # company_id <<FK>> (tag, not a secret)
 }
 
+entity "support_ticket" as sticket {
+  * id SERIAL <<PK>>
+  --
+  code, title, url
+  status ('aberto'|'em_andamento'|'aguardando'|'resolvido'|'fechado')
+  system, opened_at, notes
+  note_id <<FK, nullable>>
+  kanban_card_id <<FK, nullable>>
+  revision, crea, upd
+  # company_id <<FK>>
+}
+
 entity "schema_migrations" as migr {
   * version INTEGER <<PK>>
 }
@@ -158,6 +170,9 @@ kcol ||--o{ kcard
 kcard ||--o{ kblock
 kcard ||--o{ kfile
 company ||--o{ digest
+company ||--o{ sticket
+note |o--o{ sticket
+kcard |o--o{ sticket
 company ||--o{ vitem
 vmeta ||--|| vitem   : "one master password opens every company's blob" 
 

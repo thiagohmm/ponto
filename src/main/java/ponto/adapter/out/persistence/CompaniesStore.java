@@ -96,7 +96,7 @@ public final class CompaniesStore implements CompanyRepository {
             if (all.size() <= 1) throw new Bad("última empresa");
             must(id);
             if (countTable("ponto", id) > 0 || countTable("note", id) > 0 || countTable("kanban_card", id) > 0
-                    || countTable("vault_item", id) > 0)
+                    || countTable("vault_item", id) > 0 || countTable("support_ticket", id) > 0)
                 throw new Bad("empresa com dados");
             // HTTP client collections hold user-created requests: they are data,
             // not derived content, so they block deletion like notes do.
