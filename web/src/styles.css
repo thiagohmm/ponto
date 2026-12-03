@@ -404,6 +404,7 @@ button, input, textarea {
   font-size: 11px;
   text-transform: uppercase;
   letter-spacing: 0.4px;
+  overflow-wrap: break-word;
 }
 
 .dash-kpi-value {
@@ -411,12 +412,14 @@ button, input, textarea {
   font-size: 24px;
   letter-spacing: -.5px;
   line-height: 1.15;
+  overflow-wrap: break-word;
+  word-break: break-all;
 }
 .dash-kpi-value.pos { color: var(--ok); }
 .dash-kpi-value.neg { color: var(--stamp); }
 .dash-kpi-value.warn { color: var(--warn); }
 
-.dash-kpi-sub { color: var(--muted); font-size: 11px; line-height: 1.35; }
+.dash-kpi-sub { color: var(--muted); font-size: 11px; line-height: 1.35; overflow-wrap: break-word; }
 
 .dash-charts {
   display: grid;
