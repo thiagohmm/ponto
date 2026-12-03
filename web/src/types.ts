@@ -250,6 +250,7 @@ export const KANBAN_BLOCK_KINDS = [
   { id: "tecnico", label: "Impedimento técnico" },
   { id: "informacao", label: "Falta de informação" },
   { id: "outro", label: "Outro" },
+  { id: "chamado", label: "Chamado" },
 ] as const;
 
 export type KanbanBoard = {

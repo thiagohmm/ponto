@@ -2536,6 +2536,14 @@ td { padding: 14px 12px; }
 .kanban-history ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .kanban-history li { font-size: 13px; line-height: 1.35; }
 .kanban-history small { display: block; font-size: 11px; margin-top: 2px; }
+
+.kanban-tickets { margin: 10px 0 4px; }
+.kanban-tickets h4 { margin: 0 0 6px; font-size: 13px; }
+.kanban-tickets > p { font-size: 12px; color: var(--muted); margin: 0 0 4px; }
+.kanban-ticket-item { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; padding: 3px 0; }
+.kanban-ticket-item small { font-size: 11px; color: var(--muted); white-space: nowrap; }
+.kanban-tickets .field { margin-top: 6px; }
+.kanban-tickets .link { display: inline-block; margin-top: 8px; color: var(--accent, inherit); font-size: 13px; text-decoration: underline; }
 .kanban-dialog {
   width: min(520px, 92vw);
   text-align: left;

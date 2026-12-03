@@ -10,7 +10,8 @@ public enum KanbanBlockKind {
     CLIENTE("cliente", "Aguardando cliente"),
     TECNICO("tecnico", "Impedimento técnico"),
     INFORMACAO("informacao", "Falta de informação"),
-    OUTRO("outro", "Outro");
+    OUTRO("outro", "Outro"),
+    CHAMADO("chamado", "Chamado");
 
     private final String code;
     private final String label;

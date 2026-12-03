@@ -55,7 +55,7 @@ web/src/
 | `/soma` | `pages/Sum.tsx` | Totais por dia, banco de horas, gráfico de 12 meses |
 | `/diario` | `pages/Diario.tsx` | Tudo do dia: ponto + notas + kanban + resumo IA |
 | `/notas(/:id)` | `pages/Notes.tsx` | Notas com pastas, tags e anexos |
-| `/kanban` | `pages/Kanban.tsx` | Colunas e cartões arrastáveis, bloqueios, anexos |
+| `/kanban` | `pages/Kanban.tsx` | Colunas e cartões arrastáveis, bloqueios (inclui tipo "Chamado", que cria/vincula um chamado ao cartão), anexos |
 | `/chamados` | `pages/Tickets.tsx` | Links de chamados de suporte por empresa (código, status, sistema, data de abertura, observações e vínculos opcionais com Notas e Kanban) |
 | `/exportar` | `pages/Export.tsx` | PDF/XLS/CSV por período (`exportUrl`) |
 | `/config` | `pages/Config.tsx` | Nome, dias de folga, jornada, empresas, storage |

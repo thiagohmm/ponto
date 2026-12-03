@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
+import { Link } from "react-router-dom";
 import { api } from "../api";
-import { KANBAN_BLOCK_KINDS, type KanbanCard, type KanbanColumn } from "../types";
+import { KANBAN_BLOCK_KINDS, type KanbanCard, type KanbanColumn, type SupportTicket } from "../types";
 import { ApiError } from "../types";
 import { useConfirm } from "../ui/Confirm";
 import { KanbanAttachments } from "./KanbanAttachments";
@@ -21,6 +22,10 @@ export function KanbanPage() {
   const [renameValue, setRenameValue] = useState("");
   const [blockKind, setBlockKind] = useState<string>(KANBAN_BLOCK_KINDS[0].id);
   const [blockReason, setBlockReason] = useState("");
+  const [allTickets, setAllTickets] = useState<SupportTicket[] | null>(null);
+  const [ticketChoice, setTicketChoice] = useState<string>("");
+  const [newTicket, setNewTicket] = useState({ code: "", title: "", url: "", system: "" });
+  const [linkTicketId, setLinkTicketId] = useState<string>("");
   const dragged = useRef(false);
   const dragging = useRef<number | null>(null);
   const draggingColumn = useRef<number | null>(null);
@@ -143,7 +148,29 @@ export function KanbanPage() {
     setDraftDone(card.done ?? "");
     setBlockKind(KANBAN_BLOCK_KINDS[0].id);
     setBlockReason("");
+    setTicketChoice("");
+    setNewTicket({ code: "", title: "", url: "", system: "" });
+    setLinkTicketId("");
+    setAllTickets(null);
+    void refreshTickets();
   }
+
+  async function refreshTickets() {
+    try {
+      const list = await api.tickets();
+      setAllTickets(list.tickets);
+    } catch {
+      setAllTickets([]);
+    }
+  }
+
+  const openTickets = (allTickets ?? []).filter(
+    (t) => t.status !== "resolvido" && t.status !== "fechado",
+  );
+
+  const linkedTickets = (allTickets ?? []).filter(
+    (t) => t.kanbanCardId === editing?.id,
+  );
 
   async function saveCard() {
     if (!editing) return;
@@ -213,15 +240,95 @@ export function KanbanPage() {
       setErr("informe o motivo do bloqueio");
       return;
     }
+    if (blockKind === "chamado") {
+      if (ticketChoice === "new" && (!newTicket.title.trim() || !newTicket.url.trim())) {
+        setErr("informe título e link do novo chamado");
+        return;
+      }
+      if (ticketChoice && ticketChoice !== "new" && !allTickets?.some((t) => String(t.id) === ticketChoice)) {
+        setErr("chamado não encontrado");
+        return;
+      }
+    }
+    const choice = blockKind === "chamado" ? ticketChoice : "";
+    const nt = { ...newTicket };
     setBusy(true);
     setErr("");
     try {
       const next = await api.blockKanbanCard(editing.id, { kind: blockKind, reason });
       setEditing(next);
       setBlockReason("");
+      setTicketChoice("");
+      setNewTicket({ code: "", title: "", url: "", system: "" });
       setBoard((cur) => ({ ...cur, cards: cur.cards.map((c) => (c.id === next.id ? next : c)) }));
+      if (choice) {
+        await linkTicket(next.id, choice, nt);
+      }
+      void refreshTickets();
     } catch (e) {
       setErr(e instanceof Error ? e.message : "não bloqueou");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function linkTicket(cardId: number, choice: string, nt: { code: string; title: string; url: string; system: string }) {
+    if (choice === "new") {
+      await api.createTicket({
+        code: nt.code.trim() || undefined,
+        title: nt.title.trim(),
+        url: nt.url.trim(),
+        status: "aberto",
+        system: nt.system.trim() || undefined,
+        noteId: null,
+        kanbanCardId: cardId,
+      });
+      return;
+    }
+    if (choice) {
+      const t = (allTickets ?? []).find((x) => String(x.id) === choice);
+      if (!t) throw new Error("chamado não encontrado");
+      await api.updateTicket(t.id, {
+        code: t.code,
+        title: t.title,
+        url: t.url,
+        status: t.status,
+        system: t.system,
+        openedAt: t.openedAt,
+        notes: t.notes,
+        noteId: t.noteId ?? null,
+        kanbanCardId: cardId,
+        revision: t.revision,
+      });
+    }
+  }
+
+  async function linkExistingNow(ticketId: number) {
+    if (!editing) return;
+    const t = (allTickets ?? []).find((x) => x.id === ticketId);
+    if (!t) {
+      setErr("chamado não encontrado");
+      return;
+    }
+    setBusy(true);
+    setErr("");
+    try {
+      await api.updateTicket(t.id, {
+        code: t.code,
+        title: t.title,
+        url: t.url,
+        status: t.status,
+        system: t.system,
+        openedAt: t.openedAt,
+        notes: t.notes,
+        noteId: t.noteId ?? null,
+        kanbanCardId: editing.id,
+        revision: t.revision,
+      });
+      setLinkTicketId("");
+      void refreshTickets();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "não linkou o chamado");
     } finally {
       setBusy(false);
     }
@@ -504,10 +611,22 @@ export function KanbanPage() {
               kind={blockKind}
               reason={blockReason}
               busy={busy}
-              onKind={setBlockKind}
+              openTickets={openTickets}
+              linkedTickets={linkedTickets}
+              choice={ticketChoice}
+              newTicket={newTicket}
+              linkTicketId={linkTicketId}
+              onKind={(k) => {
+                setBlockKind(k);
+                if (k !== "chamado") setTicketChoice("");
+              }}
               onReason={setBlockReason}
+              onChoice={setTicketChoice}
+              onNewTicket={setNewTicket}
+              onLinkTicket={setLinkTicketId}
               onBlock={blockCard}
               onUnblock={unblockCard}
+              onLinkNow={(id) => void linkExistingNow(id)}
             />
             <div className="dialog-actions">
               <button type="button" className="btn danger" disabled={busy} onClick={removeCard}>Apagar</button>
@@ -522,19 +641,33 @@ export function KanbanPage() {
   );
 }
 
-function BlockPanel({ card, canBlock, kind, reason, busy, onKind, onReason, onBlock, onUnblock }: {
+function BlockPanel({
+  card, canBlock, kind, reason, busy, openTickets, linkedTickets, choice, newTicket, linkTicketId,
+  onKind, onReason, onChoice, onNewTicket, onLinkTicket, onBlock, onUnblock, onLinkNow,
+}: {
   card: KanbanCard;
   canBlock: boolean;
   kind: string;
   reason: string;
   busy: boolean;
+  openTickets: SupportTicket[];
+  linkedTickets: SupportTicket[];
+  choice: string;
+  newTicket: { code: string; title: string; url: string; system: string };
+  linkTicketId: string;
   onKind: (kind: string) => void;
   onReason: (reason: string) => void;
+  onChoice: (choice: string) => void;
+  onNewTicket: (value: { code: string; title: string; url: string; system: string }) => void;
+  onLinkTicket: (id: string) => void;
   onBlock: () => void;
   onUnblock: () => void;
+  onLinkNow: (id: number) => void;
 }) {
   const open = card.blocks.find((b) => !b.cleared);
-  if (!canBlock && card.blocks.length === 0) return null;
+  if (!canBlock && card.blocks.length === 0 && linkedTickets.length === 0) return null;
+  const unlinkedOpen = openTickets.filter((t) => t.kanbanCardId !== card.id);
+  const blocked = card.blocked;
   return (
     <div className="kanban-history">
       {open && (
@@ -554,11 +687,100 @@ function BlockPanel({ card, canBlock, kind, reason, busy, onKind, onReason, onBl
             Motivo
             <textarea rows={3} value={reason} onChange={(e) => onReason(e.target.value)} placeholder="Por que o cartão está parado" />
           </label>
-          <button type="button" className="btn danger" disabled={busy || !reason.trim()} onClick={onBlock}>Bloquear</button>
+          {kind === "chamado" && (
+            <>
+              <label className="field">
+                Chamado vinculado ao bloqueio
+                <select value={choice} onChange={(e) => onChoice(e.target.value)}>
+                  <option value="">Nenhum</option>
+                  <option value="new">Criar novo chamado…</option>
+                  {openTickets.map((t) => (
+                    <option key={t.id} value={String(t.id)}>
+                      {t.code ? `#${t.code}` : `#${t.id}`} — {t.title}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {choice === "new" && (
+                <div className="field">
+                  <span>Novo chamado</span>
+                  <input
+                    placeholder="Título *"
+                    value={newTicket.title}
+                    onChange={(e) => onNewTicket({ ...newTicket, title: e.target.value })}
+                  />
+                  <input
+                    placeholder="Link (URL) *"
+                    value={newTicket.url}
+                    onChange={(e) => onNewTicket({ ...newTicket, url: e.target.value })}
+                  />
+                  <input
+                    placeholder="Código (opcional, ex.: SUP-123)"
+                    value={newTicket.code}
+                    onChange={(e) => onNewTicket({ ...newTicket, code: e.target.value })}
+                  />
+                  <input
+                    placeholder="Sistema/categoria (opcional)"
+                    value={newTicket.system}
+                    onChange={(e) => onNewTicket({ ...newTicket, system: e.target.value })}
+                  />
+                </div>
+              )}
+            </>
+          )}
+          <button
+            type="button"
+            className="btn danger"
+            disabled={
+              busy
+              || !reason.trim()
+              || (kind === "chamado" && choice === "new" && (!newTicket.title.trim() || !newTicket.url.trim()))
+              || (kind === "chamado" && choice !== "" && choice !== "new" && !choice)
+            }
+            onClick={onBlock}
+          >
+            {kind === "chamado" && choice ? "Bloquear e vincular chamado" : "Bloquear"}
+          </button>
         </>
       )}
       {open && (
         <button type="button" className="btn" disabled={busy} onClick={onUnblock}>Desbloquear</button>
+      )}
+      {(blocked || linkedTickets.length > 0) && (
+        <div className="kanban-tickets">
+          <h4>Chamados vinculados</h4>
+          {linkedTickets.length === 0 && <p>Nenhum chamado vinculado.</p>}
+          {linkedTickets.map((t) => (
+            <div key={t.id} className="kanban-ticket-item">
+              <Link to="/chamados">
+                {t.code ? `#${t.code}` : `#${t.id}`} — {t.title}
+              </Link>
+              <small>{t.statusLabel}</small>
+            </div>
+          ))}
+          {blocked && unlinkedOpen.length > 0 && (
+            <div className="field">
+              <span>Vincular outro chamado</span>
+              <select value={linkTicketId} onChange={(e) => onLinkTicket(e.target.value)}>
+                <option value="">— selecionar —</option>
+                {unlinkedOpen.map((t) => (
+                  <option key={t.id} value={String(t.id)}>
+                    {t.code ? `#${t.code}` : `#${t.id}`} — {t.title}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                className="btn"
+                disabled={busy || !linkTicketId}
+                onClick={() => onLinkNow(Number(linkTicketId))}
+              >
+                Vincular
+              </button>
+            </div>
+          )}
+          <Link to="/chamados" className="link">Ver todos os chamados</Link>
+        </div>
       )}
       {card.blocks.length > 0 && (
         <>
