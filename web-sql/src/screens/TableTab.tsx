@@ -122,7 +122,7 @@ export function TableTab(props: TableTabProps) {
       <div style={{
         display: "flex", alignItems: "center", gap: 10, padding: "0 16px",
         borderBottom: `1px solid ${theme.border}`,
-        background: "linear-gradient(180deg, #ffffff, #f8f9fd)",
+        background: "#ffffff",
       }}>
         <div style={{ fontWeight: 700, fontSize: 13, padding: "8px 0", display: "flex", alignItems: "center", gap: 6 }}>
           <span>{isView ? "👁" : "▤"}</span>
@@ -329,9 +329,9 @@ export function TableTab(props: TableTabProps) {
               </div>
               <pre style={{
                 flex: 1, margin: 0, padding: 14, overflow: "auto", borderRadius: 8,
-                background: "linear-gradient(180deg, #101530, #0d1220)", color: theme.codeText,
+                background: "#1d1d1f", color: theme.codeText,
                 fontFamily: "ui-monospace, Menlo, Consolas, monospace", fontSize: 12.5, lineHeight: 1.6,
-                border: `1px solid #1e2433`, boxShadow: "inset 0 1px 0 rgba(255,255,255,.04)",
+                border: `1px solid #2c2c2e`, boxShadow: "inset 0 1px 0 rgba(255,255,255,.04)",
               }}>
                 {details?.ddl || "-- DDL indisponível."}
               </pre>
@@ -344,7 +344,7 @@ export function TableTab(props: TableTabProps) {
 }
 
 const metaTh: React.CSSProperties = {
-  textAlign: "left", padding: "7px 12px", background: "#f4f5fa",
+  textAlign: "left", padding: "7px 12px", background: "#f5f5f7",
   borderBottom: `1px solid ${theme.borderStrong}`, fontWeight: 700, color: theme.text,
   fontSize: 11.5, textTransform: "uppercase", letterSpacing: 0.3, whiteSpace: "nowrap",
 };

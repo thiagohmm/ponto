@@ -146,7 +146,7 @@ export function SqlEditorTab(props: SqlEditorTabProps) {
       {/* SQL Editor Toolbar (CloudBeaver SQL Editor style) */}
       <div style={{
         display: "flex", alignItems: "center", gap: 6, padding: "6px 10px",
-        borderBottom: `1px solid ${theme.border}`, background: "linear-gradient(180deg, #ffffff, #f7f8fc)", flexWrap: "wrap",
+        borderBottom: `1px solid ${theme.border}`, background: "#ffffff", flexWrap: "wrap",
       }}>
         <button
           onClick={() => executeSql("statement")}
@@ -214,12 +214,12 @@ export function SqlEditorTab(props: SqlEditorTabProps) {
       </div>
 
       {/* Editor + Optional History Drawer */}
-      <div style={{ height: `${editorHeightPct}%`, minHeight: 110, display: "flex", overflow: "hidden", background: "linear-gradient(180deg, #101530, #0d1220)" }}>
+      <div style={{ height: `${editorHeightPct}%`, minHeight: 110, display: "flex", overflow: "hidden", background: "#1d1d1f" }}>
         {/* Line numbers gutter */}
         <div style={{
-          width: 42, padding: "12px 6px", textAlign: "right", color: "#64748b",
+          width: 42, padding: "12px 6px", textAlign: "right", color: "#6e6e73",
           fontFamily: "ui-monospace, Menlo, Consolas, monospace", fontSize: 13, lineHeight: 1.55,
-          background: "#0b1220", borderRight: "1px solid #1e293b", userSelect: "none", overflow: "hidden",
+          background: "#161617", borderRight: "1px solid #2c2c2e", userSelect: "none", overflow: "hidden",
         }}>
           {Array.from({ length: lineCount }, (_, i) => <div key={i}>{i + 1}</div>)}
         </div>
@@ -249,7 +249,7 @@ export function SqlEditorTab(props: SqlEditorTabProps) {
             width: 300, background: "#fff", borderLeft: `1px solid ${theme.border}`,
             display: "flex", flexDirection: "column", fontSize: 12,
           }}>
-            <div style={{ display: "flex", alignItems: "center", padding: "6px 10px", borderBottom: `1px solid ${theme.border}`, background: "#f8fafc", fontWeight: 700 }}>
+            <div style={{ display: "flex", alignItems: "center", padding: "6px 10px", borderBottom: `1px solid ${theme.border}`, background: "#f5f5f7", fontWeight: 700 }}>
               <span style={{ flex: 1 }}>Histórico</span>
               {history.length > 0 && (
                 <button
@@ -269,7 +269,7 @@ export function SqlEditorTab(props: SqlEditorTabProps) {
                   onClick={() => setSql(h.sql)}
                   style={{
                     padding: "6px 8px", border: `1px solid ${theme.border}`, borderRadius: 6,
-                    marginBottom: 6, cursor: "pointer", background: "#f8fafc",
+                    marginBottom: 6, cursor: "pointer", background: "#f5f5f7",
                   }}
                 >
                   <div style={{ fontFamily: "monospace", fontSize: 11, color: theme.text, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
@@ -301,7 +301,7 @@ export function SqlEditorTab(props: SqlEditorTabProps) {
       {/* Result Tabs Bar */}
       <div style={{
         display: "flex", alignItems: "center", gap: 4, padding: "0 10px",
-        borderBottom: `1px solid ${theme.border}`, background: "#f8fafc", fontSize: 12,
+        borderBottom: `1px solid ${theme.border}`, background: "#f5f5f7", fontSize: 12,
       }}>
         {results.map((r, i) => (
           <button
@@ -395,7 +395,7 @@ export function SqlEditorTab(props: SqlEditorTabProps) {
               <span style={{ marginLeft: 8, fontSize: 13 }}>
                 {results[activeResultTab].updateCount ?? 0} linha(s) afetada(s).
               </span>
-              <pre style={{ marginTop: 10, padding: 10, background: "#f8fafc", borderRadius: 6, fontSize: 12 }}>
+              <pre style={{ marginTop: 10, padding: 10, background: "#f5f5f7", borderRadius: 6, fontSize: 12 }}>
                 {results[activeResultTab].sql}
               </pre>
             </div>

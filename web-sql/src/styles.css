@@ -1,19 +1,20 @@
 :root {
-  --ds-bg: #eef1f7;
+  /* Mesmos tokens do app Ponto: fundo claro, acento azul. */
+  --ds-bg: #f5f5f7;
   --ds-panel: #ffffff;
-  --ds-border: #e2e6ee;
-  --ds-border-strong: #cbd2dd;
-  --ds-text: #1e2430;
-  --ds-muted: #64707f;
+  --ds-border: #e5e5ea;
+  --ds-border-strong: #d2d2d7;
+  --ds-text: #1d1d1f;
+  --ds-muted: #6e6e73;
   --ds-accent: #007aff;
   --ds-accent-2: #5ac8fa;
   --ds-accent-soft: #e5f0ff;
-  --ds-ok: #15803d;
-  --ds-danger: #dc2626;
+  --ds-ok: #248a3d;
+  --ds-danger: #e41c15;
   --ds-warn: #b45309;
   --ds-radius: 12px;
-  --ds-shadow: 0 1px 2px rgba(16, 24, 40, 0.06), 0 1px 3px rgba(16, 24, 40, 0.1);
-  --ds-shadow-lg: 0 12px 32px -12px rgba(16, 24, 40, 0.25);
+  --ds-shadow: 0 1px 2px rgba(0,0,0,.05), 0 1px 3px rgba(0,0,0,.07);
+  --ds-shadow-lg: 0 12px 36px rgba(0,0,0,.07);
 }
 
 * { box-sizing: border-box; }
@@ -26,23 +27,23 @@ html, body, #root {
 body {
   background: var(--ds-bg);
   color: var(--ds-text);
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 
 /* --- scrollbars --- */
 * {
   scrollbar-width: thin;
-  scrollbar-color: #c4ccd8 transparent;
+  scrollbar-color: #d2d2d7 transparent;
 }
 *::-webkit-scrollbar { width: 10px; height: 10px; }
 *::-webkit-scrollbar-thumb {
-  background: #c4ccd8;
+  background: #d2d2d7;
   border-radius: 8px;
   border: 2px solid transparent;
   background-clip: padding-box;
 }
-*::-webkit-scrollbar-thumb:hover { background: #9aa6b5; background-clip: padding-box; border: 2px solid transparent; }
+*::-webkit-scrollbar-thumb:hover { background: #a1a1a6; background-clip: padding-box; border: 2px solid transparent; }
 *::-webkit-scrollbar-corner { background: transparent; }
 
 /* --- animations --- */
@@ -97,7 +98,7 @@ body {
 .ds-col-resizer:hover { background: rgba(0, 122, 255, 0.28); }
 
 /* subtle row hover for grids */
-.ds-row:hover > td { background: #f5f7fd; }
+.ds-row:hover > td { background: #e5f0ff; }
 
 /* --- modal --- */
 @keyframes ds-modal-in {
@@ -115,8 +116,9 @@ body {
 }
 .modal-card {
   background: #fff;
-  border-radius: 18px;
-  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.32), 0 2px 8px rgba(0, 0, 0, 0.12);
+  border-radius: 16px;
+  border: 1px solid var(--ds-border);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.18), 0 2px 8px rgba(0, 0, 0, 0.08);
   width: 100%; max-width: 780px; max-height: 88vh;
   display: flex; flex-direction: column;
   animation: ds-modal-in 0.24s cubic-bezier(0.2, 0.9, 0.3, 1.2);

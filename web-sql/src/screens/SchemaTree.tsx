@@ -131,13 +131,13 @@ export function SchemaTree(props: SchemaTreeProps) {
   if (collapsed) {
     return (
       <div style={{
-        width: 40, background: "linear-gradient(180deg, #14367a, #0a1f44)",
+        width: 40, background: "#f5f5f7",
         display: "flex", flexDirection: "column", alignItems: "center", paddingTop: 12,
       }}>
         <button
           onClick={() => setCollapsed(false)}
           title="Expandir Navegador de Objetos"
-          style={{ border: "none", background: "rgba(255,255,255,.1)", borderRadius: 8, cursor: "pointer", fontSize: 13, color: "#c9d7f9", padding: "6px 8px" }}
+          style={{ border: "none", background: "#f5f5f7", borderRadius: 8, cursor: "pointer", fontSize: 13, color: "#6e6e73", padding: "6px 8px" }}
         >
           ▸
         </button>
@@ -147,29 +147,29 @@ export function SchemaTree(props: SchemaTreeProps) {
 
   return (
     <div style={{
-      width: "100%", minWidth: 0, background: "linear-gradient(180deg, #ffffff, #fbfcff)",
+      width: "100%", minWidth: 0, background: "#ffffff",
       display: "flex", flexDirection: "column", flex: 1,
       fontSize: 12, userSelect: "none", position: "relative",
     }}>
       <div style={{
         display: "flex", alignItems: "center", gap: 6, padding: "10px 12px",
         borderBottom: `1px solid ${theme.border}`,
-        background: "linear-gradient(135deg, #0a1f44, #14367a 75%)",
+        background: "#ffffff",
       }}>
-        <span style={{ fontSize: 12, fontWeight: 800, color: "#fff", letterSpacing: 0.4, flex: 1 }}>
+        <span style={{ fontSize: 12, fontWeight: 800, color: "#1d1d1f", letterSpacing: 0.4, flex: 1 }}>
           🗄 Navegador
         </span>
         <button
           onClick={loadSchemas}
           title="Atualizar objetos"
-          style={{ border: "none", background: "rgba(255,255,255,.1)", borderRadius: 6, cursor: "pointer", fontSize: 12, color: "#c9d7f9", padding: "3px 6px" }}
+          style={{ border: "none", background: "#f5f5f7", borderRadius: 6, cursor: "pointer", fontSize: 12, color: "#6e6e73", padding: "3px 6px" }}
         >
           ↻
         </button>
         <button
           onClick={() => setCollapsed(true)}
           title="Recolher navegador"
-          style={{ border: "none", background: "rgba(255,255,255,.1)", borderRadius: 6, cursor: "pointer", fontSize: 12, color: "#c9d7f9", padding: "3px 6px" }}
+          style={{ border: "none", background: "#f5f5f7", borderRadius: 6, cursor: "pointer", fontSize: 12, color: "#6e6e73", padding: "3px 6px" }}
         >
           ◂
         </button>
@@ -183,10 +183,10 @@ export function SchemaTree(props: SchemaTreeProps) {
           style={{
             width: "100%", boxSizing: "border-box", fontSize: 12.5, padding: "7px 10px",
             borderRadius: 9, border: `1px solid ${theme.borderStrong}`, outline: "none",
-            background: "#f7f8fc", transition: "all .15s ease",
+            background: "#f5f5f7", transition: "all .15s ease",
           }}
-          onFocus={e => { e.target.style.borderColor = theme.accent; e.target.style.background = "#fff"; e.target.style.boxShadow = "0 0 0 3px rgba(79,70,229,.12)"; }}
-          onBlur={e => { e.target.style.borderColor = theme.borderStrong; e.target.style.background = "#f7f8fc"; e.target.style.boxShadow = "none"; }}
+          onFocus={e => { e.target.style.borderColor = theme.accent; e.target.style.background = "#fff"; e.target.style.boxShadow = "0 0 0 3px rgba(0,122,255,.14)"; }}
+          onBlur={e => { e.target.style.borderColor = theme.borderStrong; e.target.style.background = "#f5f5f7"; e.target.style.boxShadow = "none"; }}
         />
       </div>
 
@@ -238,7 +238,7 @@ export function SchemaTree(props: SchemaTreeProps) {
                             display: "flex", alignItems: "center", gap: 5, padding: "4px 10px",
                             borderRadius: 8, cursor: "pointer", margin: "1px 6px 1px 0",
                           }}
-                          onMouseEnter={e => (e.currentTarget.style.background = "#eef0fd")}
+                          onMouseEnter={e => (e.currentTarget.style.background = "#e5f0ff")}
                           onMouseLeave={e => (e.currentTarget.style.background = "transparent")}
                         >
                           <button
@@ -273,7 +273,7 @@ export function SchemaTree(props: SchemaTreeProps) {
                                   display: "flex", alignItems: "center", gap: 5, padding: "2px 6px",
                                   fontSize: 11, color: theme.text, borderRadius: 5,
                                 }}
-                                onMouseEnter={e => (e.currentTarget.style.background = "#eef0fd")}
+                                onMouseEnter={e => (e.currentTarget.style.background = "#e5f0ff")}
                                 onMouseLeave={e => (e.currentTarget.style.background = "transparent")}
                                 title={`${c.name}: ${c.type}${c.nullable ? " (NULL)" : " (NOT NULL)"}`}
                               >
@@ -323,7 +323,7 @@ export function SchemaTree(props: SchemaTreeProps) {
               key={item.label}
               onClick={() => { item.fn(); setCtx(null); }}
               style={menuBtnStyle}
-              onMouseEnter={e => (e.currentTarget.style.background = "#eff6ff")}
+              onMouseEnter={e => (e.currentTarget.style.background = "#e5f0ff")}
               onMouseLeave={e => (e.currentTarget.style.background = "transparent")}
             >
               {item.label}
@@ -341,7 +341,7 @@ export function SchemaTree(props: SchemaTreeProps) {
               key={item.label}
               onClick={() => { item.fn(); setCtx(null); }}
               style={menuBtnStyle}
-              onMouseEnter={e => (e.currentTarget.style.background = "#eff6ff")}
+              onMouseEnter={e => (e.currentTarget.style.background = "#e5f0ff")}
               onMouseLeave={e => (e.currentTarget.style.background = "transparent")}
             >
               {item.label}
@@ -354,7 +354,7 @@ export function SchemaTree(props: SchemaTreeProps) {
               setCtx(null);
             }}
             style={menuBtnStyle}
-            onMouseEnter={e => (e.currentTarget.style.background = "#eff6ff")}
+            onMouseEnter={e => (e.currentTarget.style.background = "#e5f0ff")}
             onMouseLeave={e => (e.currentTarget.style.background = "transparent")}
           >
             📋 Copiar nome qualificado

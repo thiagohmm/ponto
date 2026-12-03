@@ -1,28 +1,29 @@
 import type React from "react";
 
-const FONT = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
+const FONT = "Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif";
 
+// Mesmas cores do app Ponto: fundo claro, cards brancos, acento azul #007aff.
 export const theme = {
-  bg: "#eef1f7",
+  bg: "#f5f5f7",
   panel: "#ffffff",
-  panelAlt: "#f7f8fc",
-  border: "#e2e6ee",
-  borderStrong: "#cbd2dd",
-  text: "#1e2430",
-  muted: "#64707f",
+  panelAlt: "#f5f5f7",
+  border: "#e5e5ea",
+  borderStrong: "#d2d2d7",
+  text: "#1d1d1f",
+  muted: "#6e6e73",
   accent: "#007aff",
   accentHover: "#0062cc",
   accentSoft: "#e5f0ff",
   accent2: "#5ac8fa",
-  danger: "#dc2626",
+  danger: "#e41c15",
   dangerSoft: "#fee2e2",
-  ok: "#15803d",
+  ok: "#248a3d",
   okSoft: "#dcfce7",
   warn: "#b45309",
-  codeBg: "#0d1220",
-  codeText: "#dbe4f3",
-  shadow: "0 1px 2px rgba(16,24,40,.06), 0 1px 3px rgba(16,24,40,.08)",
-  shadowLg: "0 12px 32px -12px rgba(16,24,40,.28)",
+  codeBg: "#1d1d1f",
+  codeText: "#e8e8ed",
+  shadow: "0 1px 2px rgba(0,0,0,.05), 0 1px 3px rgba(0,0,0,.07)",
+  shadowLg: "0 12px 36px rgba(0,0,0,.07)",
 };
 
 export function Btn({ variant, style, ...props }: React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "ghost" | "danger" | "soft" | "success" }) {

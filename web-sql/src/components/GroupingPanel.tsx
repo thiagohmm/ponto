@@ -80,7 +80,7 @@ export function GroupingPanel(props: GroupingPanelProps) {
     }}>
       <div style={{
         display: "flex", alignItems: "center", gap: 8, padding: "8px 10px",
-        borderBottom: `1px solid ${theme.border}`, background: "#f8fafc", fontWeight: 700,
+        borderBottom: `1px solid ${theme.border}`, background: "#f5f5f7", fontWeight: 700,
       }}>
         <span style={{ flex: 1 }}>Agrupamento (GROUP BY)</span>
         <span style={{ fontSize: 10, color: theme.muted, fontWeight: 500 }}>
@@ -173,7 +173,7 @@ export function GroupingPanel(props: GroupingPanelProps) {
               <thead>
                 <tr>
                   {result.columns.map(c => (
-                    <th key={c} style={{ textAlign: "left", padding: "4px 6px", borderBottom: `1px solid ${theme.border}`, background: "#f8fafc", position: "sticky", top: 0 }}>
+                    <th key={c} style={{ textAlign: "left", padding: "4px 6px", borderBottom: `1px solid ${theme.border}`, background: "#f5f5f7", position: "sticky", top: 0 }}>
                       {c}
                     </th>
                   ))}
@@ -181,7 +181,7 @@ export function GroupingPanel(props: GroupingPanelProps) {
               </thead>
               <tbody>
                 {result.rows.map((r, i) => (
-                  <tr key={i} style={{ background: i % 2 ? "#fafbfd" : "#fff" }}>
+                  <tr key={i} style={{ background: i % 2 ? "#f5f5f7" : "#fff" }}>
                     {result.columns.map(c => (
                       <td key={c} style={{ padding: "3px 6px", borderBottom: `1px solid ${theme.border}`, maxWidth: 160, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                         {r[c] == null ? <span style={{ color: theme.muted, fontStyle: "italic" }}>NULL</span> : String(r[c])}

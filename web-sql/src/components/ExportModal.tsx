@@ -87,7 +87,7 @@ export function ExportModal(props: ExportModalProps) {
       >
         <div style={{
           display: "flex", alignItems: "center", padding: "12px 16px",
-          borderBottom: `1px solid ${theme.border}`, background: "#f8fafc",
+          borderBottom: `1px solid ${theme.border}`, background: "#f5f5f7",
         }}>
           <div style={{ fontWeight: 700, fontSize: 14, flex: 1 }}>Exportar Dados</div>
           <button onClick={onClose} style={{ border: "none", background: "none", cursor: "pointer", fontSize: 15, color: theme.muted }}>✕</button>
@@ -104,7 +104,7 @@ export function ExportModal(props: ExportModalProps) {
                   style={{
                     textAlign: "left", padding: "8px 10px", borderRadius: 6, cursor: "pointer",
                     border: `1px solid ${format === f.id ? theme.accent : theme.border}`,
-                    background: format === f.id ? "#eff6ff" : "#fff",
+                    background: format === f.id ? "#e5f0ff" : "#fff",
                   }}
                 >
                   <div style={{ fontWeight: 700, fontSize: 12, color: format === f.id ? theme.accent : theme.text }}>{f.label}</div>
@@ -159,7 +159,7 @@ export function ExportModal(props: ExportModalProps) {
 
         <div style={{
           display: "flex", justifyContent: "flex-end", gap: 8, padding: "10px 16px",
-          borderTop: `1px solid ${theme.border}`, background: "#f8fafc",
+          borderTop: `1px solid ${theme.border}`, background: "#f5f5f7",
         }}>
           <Btn variant="ghost" onClick={onClose}>Cancelar</Btn>
           <Btn variant="soft" disabled={busy || targetRows.length === 0} onClick={handleCopy}>

@@ -10,29 +10,34 @@ export function App() {
   return (
     <div style={{ height: "100vh", background: theme.bg, display: "flex", flexDirection: "column", overflow: "hidden" }}>
       <header style={{
-        display: "flex", alignItems: "center", gap: 14, padding: "10px 18px",
-        background: "linear-gradient(135deg, #0a1f44 0%, #14367a 55%, #1450b4 125%)",
-        borderBottom: "1px solid #0a1f44", flexShrink: 0,
-        boxShadow: "0 2px 12px rgba(10,31,68,.4)",
+        display: "flex", alignItems: "center", gap: 12, padding: "8px 18px",
+        background: "#ffffff",
+        borderBottom: "1px solid #e5e5ea", flexShrink: 0,
+        boxShadow: "0 1px 3px rgba(0,0,0,.05)",
       }}>
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <div style={{
-            width: 34, height: 34, borderRadius: 9, display: "flex", alignItems: "center", justifyContent: "center",
-            background: "linear-gradient(135deg, #5ac8fa, #007aff)",
-            boxShadow: "0 2px 8px rgba(0,122,255,.5)",
-            fontSize: 18, fontWeight: 800, color: "#fff",
-          }}>◈</div>
+          <svg width="34" height="34" viewBox="0 0 40 40" aria-hidden="true" style={{ borderRadius: 9, boxShadow: "0 1px 3px rgba(0,0,0,.18)" }}>
+            <rect width="40" height="40" rx="11" fill="#1d1d1f" />
+            <circle cx="20" cy="20" r="12.5" fill="none" stroke="#e8e8ed" strokeWidth="2.25" />
+            <g stroke="#e8e8ed" strokeLinecap="round">
+              <path d="M20 9.2v2.2M20 28.6v2.2M9.2 20h2.2M28.6 20h2.2" strokeWidth="1.8" />
+              <path d="M12.4 12.4l1.5 1.5M26.1 26.1l1.5 1.5M26.1 12.4l-1.5 1.5M13.9 26.1l-1.5 1.5" strokeWidth="1.4" opacity=".55" />
+            </g>
+            <line x1="20" y1="20" x2="20" y2="11.5" stroke="#e8e8ed" strokeWidth="2.2" strokeLinecap="round" />
+            <line x1="20" y1="20" x2="26.2" y2="23.6" stroke="#ff3b30" strokeWidth="2.2" strokeLinecap="round" />
+            <circle cx="20" cy="20" r="2.1" fill="#ff3b30" />
+          </svg>
           <div>
-            <div style={{ fontWeight: 800, fontSize: 16, color: "#fff", letterSpacing: 0.2, lineHeight: 1.1 }}>Ponto SQL</div>
-            <div style={{ color: "#9db8f5", fontSize: 10.5, letterSpacing: 0.6, textTransform: "uppercase" }}>Banco de dados</div>
+            <div style={{ fontWeight: 800, fontSize: 16, color: "#1d1d1f", letterSpacing: -0.2, lineHeight: 1.1 }}>Ponto SQL</div>
+            <div style={{ color: "#6e6e73", fontSize: 10.5, letterSpacing: 0.6, textTransform: "uppercase" }}>Banco de dados</div>
           </div>
         </div>
         <div style={{ flex: 1 }} />
-        <div style={{ display: "flex", gap: 8 }}>
+        <div style={{ display: "flex", gap: 6 }}>
           {["Oracle", "PostgreSQL", "MySQL", "SQL Server"].map(db => (
             <span key={db} style={{
-              fontSize: 10.5, fontWeight: 600, color: "#c9d7f9", background: "rgba(255,255,255,.08)",
-              border: "1px solid rgba(255,255,255,.14)", borderRadius: 99, padding: "3px 10px", letterSpacing: 0.3,
+              fontSize: 10.5, fontWeight: 600, color: "#6e6e73", background: "#f5f5f7",
+              border: "1px solid #e5e5ea", borderRadius: 99, padding: "3px 10px", letterSpacing: 0.3,
             }}>{db}</span>
           ))}
         </div>

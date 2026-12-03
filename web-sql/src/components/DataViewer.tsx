@@ -64,7 +64,7 @@ interface NewRowDraft {
   values: Record<string, unknown>;
 }
 
-const CHART_COLORS = ["#2563eb", "#0891b2", "#7c3aed", "#d97706", "#059669", "#dc2626", "#4f46e5", "#db2777"];
+const CHART_COLORS = ["#007aff", "#0891b2", "#7c3aed", "#d97706", "#059669", "#e41c15", "#5ac8fa", "#db2777"];
 
 export function DataViewer(props: DataViewerProps) {
   const {
@@ -511,7 +511,7 @@ export function DataViewer(props: DataViewerProps) {
       {/* Top Filter & Sort Bar (CloudBeaver Data Editor Header) */}
       <div style={{
         display: "flex", alignItems: "center", gap: 6, padding: "6px 10px",
-        borderBottom: `1px solid ${theme.border}`, background: "#f8fafc", flexWrap: "wrap",
+        borderBottom: `1px solid ${theme.border}`, background: "#f5f5f7", flexWrap: "wrap",
       }}>
         <div style={{ display: "flex", alignItems: "center", flex: 1, minWidth: 240, gap: 4 }}>
           <span style={{ fontSize: 11, fontWeight: 700, color: theme.muted, fontFamily: "monospace" }}>
@@ -692,7 +692,7 @@ export function DataViewer(props: DataViewerProps) {
       <div style={{ flex: 1, display: "flex", minHeight: 0, overflow: "hidden" }}>
         {/* Left Presentation Switcher (CloudBeaver Left Sidebar) */}
         <div style={{
-          width: 42, background: "#f8fafc", borderRight: `1px solid ${theme.border}`,
+          width: 42, background: "#f5f5f7", borderRight: `1px solid ${theme.border}`,
           display: "flex", flexDirection: "column", alignItems: "center", paddingTop: 6, gap: 4,
         }}>
           {([
@@ -764,7 +764,7 @@ export function DataViewer(props: DataViewerProps) {
                           style={{
                             ...thStyle,
                             cursor: "pointer",
-                            background: isPinned ? "#eff6ff" : "#f8fafc",
+                            background: isPinned ? "#e5f0ff" : "#f5f5f7",
                             userSelect: "none",
                           }}
                         >
@@ -863,9 +863,9 @@ export function DataViewer(props: DataViewerProps) {
                           background: isDeleted
                             ? "#fee2e2"
                             : isSelected
-                              ? "#eff6ff"
+                              ? "#e5f0ff"
                               : viewIdx % 2
-                                ? "#fafbfd"
+                                ? "#f5f5f7"
                                 : "#fff",
                           textDecoration: isDeleted ? "line-through" : "none",
                           opacity: isDeleted ? 0.72 : 1,
@@ -946,7 +946,7 @@ export function DataViewer(props: DataViewerProps) {
                                   overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
                                 }}>
                                   {val === null || val === undefined ? (
-                                    <span style={{ color: "#94a3b8", fontStyle: "italic" }}>NULL</span>
+                                    <span style={{ color: "#6e6e73", fontStyle: "italic" }}>NULL</span>
                                   ) : typeof val === "boolean" ? (
                                     <span style={{ color: val ? theme.ok : theme.danger, fontWeight: 600 }}>{String(val)}</span>
                                   ) : typeof val === "number" ? (
@@ -991,7 +991,7 @@ export function DataViewer(props: DataViewerProps) {
                       const val = getCellValue(currentRecord.origIdx, c);
                       const isModified = !!stagedEdits[currentRecord.origIdx] && c in stagedEdits[currentRecord.origIdx];
                       return (
-                        <tr key={c} style={{ background: isModified ? "#fef3c7" : idx % 2 ? "#fafbfd" : "#fff" }}>
+                        <tr key={c} style={{ background: isModified ? "#fef3c7" : idx % 2 ? "#f5f5f7" : "#fff" }}>
                           <td style={{ ...tdStyle, fontWeight: 600 }}>
                             {pkSet.has(c) ? "🔑 " : ""}{c}
                           </td>
@@ -1040,7 +1040,7 @@ export function DataViewer(props: DataViewerProps) {
               </div>
               <pre style={{
                 flex: 1, margin: 0, padding: 12, overflow: "auto", borderRadius: 8,
-                background: "#0f172a", color: "#e2e8f0", fontSize: 12,
+                background: "#1d1d1f", color: "#e5e5ea", fontSize: 12,
                 fontFamily: "ui-monospace, Menlo, Consolas, monospace", lineHeight: 1.5,
               }}>
                 {JSON.stringify(displayRows.map(d => d.row), null, 2)}
@@ -1113,7 +1113,7 @@ export function DataViewer(props: DataViewerProps) {
             width: 310, minWidth: 250, background: "#fff", borderLeft: `1px solid ${theme.border}`,
             display: "flex", flexDirection: "column", fontSize: 12,
           }}>
-            <div style={{ display: "flex", alignItems: "center", padding: "8px 10px", borderBottom: `1px solid ${theme.border}`, background: "#f8fafc", fontWeight: 700 }}>
+            <div style={{ display: "flex", alignItems: "center", padding: "8px 10px", borderBottom: `1px solid ${theme.border}`, background: "#f5f5f7", fontWeight: 700 }}>
               <span style={{ flex: 1 }}>Referências (Foreign Keys)</span>
               <button onClick={() => setRightPanel(null)} style={{ border: "none", background: "none", cursor: "pointer", color: theme.muted }}>✕</button>
             </div>
@@ -1173,7 +1173,7 @@ export function DataViewer(props: DataViewerProps) {
             width: 340, minWidth: 270, background: "#fff", borderLeft: `1px solid ${theme.border}`,
             display: "flex", flexDirection: "column", fontSize: 12,
           }}>
-            <div style={{ display: "flex", alignItems: "center", padding: "8px 10px", borderBottom: `1px solid ${theme.border}`, background: "#f8fafc", fontWeight: 700 }}>
+            <div style={{ display: "flex", alignItems: "center", padding: "8px 10px", borderBottom: `1px solid ${theme.border}`, background: "#f5f5f7", fontWeight: 700 }}>
               <span style={{ flex: 1 }}>Estatísticas & SQL</span>
               <button onClick={() => setRightPanel(null)} style={{ border: "none", background: "none", cursor: "pointer", color: theme.muted }}>✕</button>
             </div>
@@ -1182,7 +1182,7 @@ export function DataViewer(props: DataViewerProps) {
                 <div>
                   <div style={{ fontSize: 11, fontWeight: 700, color: theme.muted, marginBottom: 4 }}>SQL EXECUTADO</div>
                   <pre style={{
-                    margin: 0, padding: 8, background: "#0f172a", color: "#e2e8f0", borderRadius: 6,
+                    margin: 0, padding: 8, background: "#1d1d1f", color: "#e5e5ea", borderRadius: 6,
                     fontSize: 11, overflow: "auto", whiteSpace: "pre-wrap", wordBreak: "break-word",
                   }}>{executedSql}</pre>
                 </div>
@@ -1216,7 +1216,7 @@ export function DataViewer(props: DataViewerProps) {
       {/* Bottom CloudBeaver Data Editor Footer Toolbar */}
       <div style={{
         display: "flex", alignItems: "center", gap: 6, padding: "6px 10px",
-        borderTop: `1px solid ${theme.border}`, background: "#f8fafc", flexWrap: "wrap", fontSize: 12,
+        borderTop: `1px solid ${theme.border}`, background: "#f5f5f7", flexWrap: "wrap", fontSize: 12,
       }}>
         {/* Row Manipulation Actions */}
         {editable && !readOnlyReason && (
@@ -1423,17 +1423,17 @@ export function DataViewer(props: DataViewerProps) {
           }}
         >
           <div onClick={e => e.stopPropagation()} style={{ background: "#fff", borderRadius: 10, width: 640, maxWidth: "94vw", overflow: "hidden", boxShadow: "0 20px 50px rgba(15,23,42,0.25)" }}>
-            <div style={{ padding: "12px 16px", borderBottom: `1px solid ${theme.border}`, background: "#f8fafc", display: "flex", alignItems: "center" }}>
+            <div style={{ padding: "12px 16px", borderBottom: `1px solid ${theme.border}`, background: "#f5f5f7", display: "flex", alignItems: "center" }}>
               <span style={{ fontWeight: 700, fontSize: 14, flex: 1 }}>Script SQL das Alterações ({scriptPreview.length})</span>
               <button onClick={() => setScriptPreview(null)} style={{ border: "none", background: "none", cursor: "pointer", fontSize: 15, color: theme.muted }}>✕</button>
             </div>
             <pre style={{
-              margin: 0, padding: 16, maxHeight: 360, overflow: "auto", background: "#0f172a", color: "#e2e8f0",
+              margin: 0, padding: 16, maxHeight: 360, overflow: "auto", background: "#1d1d1f", color: "#e5e5ea",
               fontSize: 12, fontFamily: "ui-monospace, Menlo, Consolas, monospace", lineHeight: 1.55,
             }}>
               {scriptPreview.join("\n")}
             </pre>
-            <div style={{ padding: "10px 16px", borderTop: `1px solid ${theme.border}`, background: "#f8fafc", display: "flex", justifyContent: "flex-end", gap: 8 }}>
+            <div style={{ padding: "10px 16px", borderTop: `1px solid ${theme.border}`, background: "#f5f5f7", display: "flex", justifyContent: "flex-end", gap: 8 }}>
               <Btn variant="ghost" onClick={() => { navigator.clipboard?.writeText(scriptPreview.join("\n")); showToast("Script copiado."); }}>
                 Copiar SQL
               </Btn>
@@ -1514,11 +1514,11 @@ function SimpleChart(props: { type: "bar" | "line" | "pie"; data: { label: strin
   const step = plotW / Math.max(data.length, 1);
 
   return (
-    <svg width="100%" viewBox={`0 0 ${width} ${height}`} style={{ maxWidth: 820, background: "#fafbfd", border: `1px solid ${theme.border}`, borderRadius: 8 }}>
-      <line x1={padL} y1={padT + plotH} x2={width - padR} y2={padT + plotH} stroke="#cbd5e1" />
-      <line x1={padL} y1={padT} x2={padL} y2={padT + plotH} stroke="#cbd5e1" />
-      <text x={padL - 6} y={padT + 8} textAnchor="end" fontSize={10} fill="#64748b">{maxVal}</text>
-      <text x={padL - 6} y={padT + plotH} textAnchor="end" fontSize={10} fill="#64748b">0</text>
+    <svg width="100%" viewBox={`0 0 ${width} ${height}`} style={{ maxWidth: 820, background: "#f5f5f7", border: `1px solid ${theme.border}`, borderRadius: 8 }}>
+      <line x1={padL} y1={padT + plotH} x2={width - padR} y2={padT + plotH} stroke="#a1a1a6" />
+      <line x1={padL} y1={padT} x2={padL} y2={padT + plotH} stroke="#a1a1a6" />
+      <text x={padL - 6} y={padT + 8} textAnchor="end" fontSize={10} fill="#6e6e73">{maxVal}</text>
+      <text x={padL - 6} y={padT + plotH} textAnchor="end" fontSize={10} fill="#6e6e73">0</text>
       {type === "bar" ? (
         data.map((d, i) => {
           const h = (Math.max(0, d.value) / maxVal) * plotH;
@@ -1531,7 +1531,7 @@ function SimpleChart(props: { type: "bar" | "line" | "pie"; data: { label: strin
                 <title>{d.label}: {d.value}</title>
               </rect>
               {data.length <= 16 && (
-                <text x={x + bw / 2} y={padT + plotH + 14} textAnchor="middle" fontSize={9} fill="#475569">
+                <text x={x + bw / 2} y={padT + plotH + 14} textAnchor="middle" fontSize={9} fill="#6e6e73">
                   {d.label.slice(0, 10)}
                 </text>
               )}
@@ -1542,7 +1542,7 @@ function SimpleChart(props: { type: "bar" | "line" | "pie"; data: { label: strin
         <>
           <polyline
             fill="none"
-            stroke="#2563eb"
+            stroke="#007aff"
             strokeWidth={2}
             points={data.map((d, i) => `${padL + i * step + step / 2},${padT + plotH - (Math.max(0, d.value) / maxVal) * plotH}`).join(" ")}
           />
@@ -1551,9 +1551,9 @@ function SimpleChart(props: { type: "bar" | "line" | "pie"; data: { label: strin
             const cy = padT + plotH - (Math.max(0, d.value) / maxVal) * plotH;
             return (
               <g key={i}>
-                <circle cx={cx} cy={cy} r={3.5} fill="#2563eb"><title>{d.label}: {d.value}</title></circle>
+                <circle cx={cx} cy={cy} r={3.5} fill="#007aff"><title>{d.label}: {d.value}</title></circle>
                 {data.length <= 16 && (
-                  <text x={cx} y={padT + plotH + 14} textAnchor="middle" fontSize={9} fill="#475569">
+                  <text x={cx} y={padT + plotH + 14} textAnchor="middle" fontSize={9} fill="#6e6e73">
                     {d.label.slice(0, 10)}
                   </text>
                 )}
@@ -1568,14 +1568,14 @@ function SimpleChart(props: { type: "bar" | "line" | "pie"; data: { label: strin
 
 const thStyle: React.CSSProperties = {
   textAlign: "left", padding: "5px 8px", borderBottom: `1px solid ${theme.borderStrong}`,
-  borderRight: `1px solid ${theme.border}`, background: "#f8fafc", position: "sticky",
+  borderRight: `1px solid ${theme.border}`, background: "#f5f5f7", position: "sticky",
   top: 0, zIndex: 2, fontWeight: 600, color: theme.text, whiteSpace: "nowrap",
   overflow: "hidden", textOverflow: "ellipsis",
 };
 
 const tdStyle: React.CSSProperties = {
   padding: "4px 8px", borderBottom: `1px solid ${theme.border}`,
-  borderRight: `1px solid #f1f5f9`, color: theme.text,
+  borderRight: `1px solid #f5f5f7`, color: theme.text,
   overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
 };
 

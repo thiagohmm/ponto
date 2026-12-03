@@ -136,7 +136,7 @@ export function ValuePanel(props: ValuePanelProps) {
       </div>
 
       {/* Format tabs */}
-      <div style={{ display: "flex", borderBottom: `1px solid ${theme.border}`, background: "#f8fafc", padding: "0 6px", gap: 2 }}>
+      <div style={{ display: "flex", borderBottom: `1px solid ${theme.border}`, background: "#f5f5f7", padding: "0 6px", gap: 2 }}>
         {(["text", "json", "xml", "hex"] as FormatTab[]).map(t => (
           <button
             key={t}
@@ -158,7 +158,7 @@ export function ValuePanel(props: ValuePanelProps) {
       <div style={{ flex: 1, display: "flex", flexDirection: "column", minHeight: 0, padding: 8, gap: 6 }}>
         {tab === "hex" ? (
           <pre style={{
-            flex: 1, margin: 0, padding: 8, overflow: "auto", background: "#0f172a", color: "#e2e8f0",
+            flex: 1, margin: 0, padding: 8, overflow: "auto", background: "#1d1d1f", color: "#e5e5ea",
             borderRadius: 6, fontSize: 11, fontFamily: "ui-monospace, Menlo, Consolas, monospace", lineHeight: 1.45,
           }}>
             {isNull && !dirty ? "NULL" : toHexDump(draft)}
@@ -179,7 +179,7 @@ export function ValuePanel(props: ValuePanelProps) {
               style={{
                 flex: 1, resize: "none", border: `1px solid ${theme.borderStrong}`, borderRadius: 6,
                 padding: 8, fontFamily: "ui-monospace, Menlo, Consolas, monospace", fontSize: 12,
-                lineHeight: 1.45, outline: "none", background: editable ? "#fff" : "#f8fafc", color: theme.text,
+                lineHeight: 1.45, outline: "none", background: editable ? "#fff" : "#f5f5f7", color: theme.text,
               }}
             />
           </>
@@ -205,7 +205,7 @@ export function ValuePanel(props: ValuePanelProps) {
       {/* Footer actions */}
       <div style={{
         display: "flex", gap: 6, flexWrap: "wrap", padding: "8px 10px",
-        borderTop: `1px solid ${theme.border}`, background: "#f8fafc",
+        borderTop: `1px solid ${theme.border}`, background: "#f5f5f7",
       }}>
         <button onClick={copy} style={miniBtn}>{copied ? "Copiado ✓" : "Copiar"}</button>
         <button onClick={downloadValue} style={miniBtn}>Baixar</button>
@@ -226,7 +226,7 @@ export function ValuePanel(props: ValuePanelProps) {
               style={{
                 ...miniBtn,
                 marginLeft: "auto",
-                background: dirty ? theme.accent : "#e2e8f0",
+                background: dirty ? theme.accent : "#e5e5ea",
                 color: dirty ? "#fff" : theme.muted,
                 borderColor: "transparent",
                 fontWeight: 600,
@@ -248,7 +248,7 @@ const panelShell: React.CSSProperties = {
 
 const panelHeader: React.CSSProperties = {
   display: "flex", alignItems: "center", gap: 8, padding: "8px 10px",
-  borderBottom: `1px solid ${theme.border}`, background: "#f8fafc", fontWeight: 700, fontSize: 12,
+  borderBottom: `1px solid ${theme.border}`, background: "#f5f5f7", fontWeight: 700, fontSize: 12,
 };
 
 const iconBtn: React.CSSProperties = {

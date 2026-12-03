@@ -35,9 +35,9 @@ type WorkspaceTab =
     };
 
 const ENV_COLOR: Record<string, string> = {
-  PROD: "#dc2626",
+  PROD: "#e41c15",
   HOMOLOG: "#b45309",
-  DEV: "#2563eb",
+  DEV: "#007aff",
 };
 
 function connectionSubtitle(c: Connection): string {
@@ -223,7 +223,7 @@ export function Editor(props: EditorProps) {
             {connections.map(c => (
               <div key={c.id} style={{
                 display: "flex", alignItems: "center", gap: 8, padding: "10px 12px",
-                background: editingId === c.id ? theme.accentSoft : "#f8fafc",
+                background: editingId === c.id ? theme.accentSoft : "#f5f5f7",
                 border: `1px solid ${editingId === c.id ? theme.accent : theme.border}`,
                 borderRadius: 12, marginBottom: 10, boxShadow: "0 1px 2px rgba(16,24,40,.04)",
               }}>
@@ -234,7 +234,7 @@ export function Editor(props: EditorProps) {
                     {c.environment && <Badge color={ENV_COLOR[c.environment]}>{c.environment}</Badge>}
                     {c.ssl && <Badge color="#0f766e">SSL</Badge>}
                     {c.sshEnabled && <Badge color="#7c3aed">SSH</Badge>}
-                    {c.readOnly && <Badge color="#475569">RO</Badge>}
+                    {c.readOnly && <Badge color="#6e6e73">RO</Badge>}
                     {c.type === "ORACLE" && c.oracleRole && c.oracleRole !== "NORMAL" && <Badge color="#b45309">{c.oracleRole}</Badge>}
                   </div>
                   <div style={{ color: theme.muted, fontSize: 12, fontFamily: "monospace", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
@@ -308,7 +308,7 @@ export function Editor(props: EditorProps) {
       <div style={{
         display: "flex", alignItems: "center", gap: 8, padding: "7px 14px",
         borderBottom: `1px solid ${theme.border}`,
-        background: "linear-gradient(180deg, #ffffff, #f7f8fc)",
+        background: "#ffffff",
       }}>
         <Btn variant="ghost" onClick={goConnections} style={{ padding: "4px 10px", fontSize: 12 }}>
           ← Conexões
@@ -326,7 +326,7 @@ export function Editor(props: EditorProps) {
           {connections.map(c => <option key={c.id} value={c.id}>{c.name} ({c.type})</option>)}
         </select>
         {conn?.environment && <Badge color={ENV_COLOR[conn.environment]}>{conn.environment}</Badge>}
-        {conn?.readOnly && <Badge color="#475569">Somente leitura</Badge>}
+        {conn?.readOnly && <Badge color="#6e6e73">Somente leitura</Badge>}
         {conn?.sshEnabled && <Badge color="#7c3aed">SSH</Badge>}
         {conn?.ssl && <Badge color="#0f766e">SSL</Badge>}
         <div style={{ flex: 1 }} />
@@ -360,7 +360,7 @@ export function Editor(props: EditorProps) {
           {/* Tab Strip */}
           <div style={{
             display: "flex", alignItems: "flex-end", gap: 4, padding: "8px 10px 0",
-            background: "linear-gradient(180deg, #eceef5, #f4f5fa)", borderBottom: `1px solid ${theme.border}`,
+            background: "#ffffff", borderBottom: `1px solid ${theme.border}`,
             overflowX: "auto", flexShrink: 0,
           }}>
             {tabs.map(t => {

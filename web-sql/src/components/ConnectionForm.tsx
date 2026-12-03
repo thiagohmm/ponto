@@ -536,7 +536,7 @@ export function ConnectionForm({ initial, editingId, onSave, onCancel }: Connect
           )}
 
           {/* Behavior / Timeouts */}
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 2fr", gap: 10, marginTop: 4, padding: 10, background: "#f8fafc", border: `1px solid ${theme.border}`, borderRadius: 8 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 2fr", gap: 10, marginTop: 4, padding: 10, background: "#f5f5f7", border: `1px solid ${theme.border}`, borderRadius: 8 }}>
             <Field label="Connect timeout (s)">
               <input style={inputStyle} type="number" min={0} value={form.connectTimeout ?? 15} onChange={e => setForm(f => ({ ...f, connectTimeout: Number(e.target.value) }))} />
             </Field>
@@ -571,7 +571,7 @@ export function ConnectionForm({ initial, editingId, onSave, onCancel }: Connect
 
       {/* TAB 2: SSL / TLS */}
       {tab === "ssl" && (
-        <div style={{ padding: 12, background: "#f8fafc", border: `1px solid ${theme.border}`, borderRadius: 8 }}>
+        <div style={{ padding: 12, background: "#f5f5f7", border: `1px solid ${theme.border}`, borderRadius: 8 }}>
           <label style={checkStyle}>
             <input type="checkbox" checked={Boolean(form.ssl)} onChange={e => setForm(f => ({ ...f, ssl: e.target.checked }))} />
             Habilitar criptografia SSL / TLS
@@ -707,7 +707,7 @@ export function ConnectionForm({ initial, editingId, onSave, onCancel }: Connect
 
       {/* TAB 3: SSH TUNNEL */}
       {tab === "ssh" && (
-        <div style={{ padding: 12, background: "#f8fafc", border: `1px solid ${theme.border}`, borderRadius: 8 }}>
+        <div style={{ padding: 12, background: "#f5f5f7", border: `1px solid ${theme.border}`, borderRadius: 8 }}>
           <label style={checkStyle}>
             <input type="checkbox" checked={Boolean(form.sshEnabled)} onChange={e => setForm(f => ({ ...f, sshEnabled: e.target.checked }))} />
             Usar Túnel SSH (port-forwarding local via bastion)
@@ -773,7 +773,7 @@ export function ConnectionForm({ initial, editingId, onSave, onCancel }: Connect
 
       {/* TAB 4: DRIVER PROPERTIES */}
       {tab === "props" && (
-        <div style={{ padding: 12, background: "#f8fafc", border: `1px solid ${theme.border}`, borderRadius: 8 }}>
+        <div style={{ padding: 12, background: "#f5f5f7", border: `1px solid ${theme.border}`, borderRadius: 8 }}>
           <div style={{ fontSize: 12, color: theme.muted, marginBottom: 8 }}>
             Propriedades nativas do driver JDBC (sobrescrevem valores padrão). Clique num preset para adicionar:
           </div>
@@ -820,10 +820,10 @@ export function ConnectionForm({ initial, editingId, onSave, onCancel }: Connect
 
       {/* Live JDBC URL preview */}
       <div style={{
-        marginTop: 12, padding: "8px 10px", background: "#0f172a", color: "#cbd5e1",
+        marginTop: 12, padding: "8px 10px", background: "#1d1d1f", color: "#a1a1a6",
         borderRadius: 6, fontSize: 11, fontFamily: "monospace", wordBreak: "break-all",
       }}>
-        <span style={{ color: "#64748b", marginRight: 6 }}>JDBC:</span>{urlPreview}
+        <span style={{ color: "#6e6e73", marginRight: 6 }}>JDBC:</span>{urlPreview}
       </div>
 
       {testRes && (
