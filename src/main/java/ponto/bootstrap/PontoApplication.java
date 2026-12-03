@@ -14,6 +14,7 @@ import ponto.application.port.in.config.*;
 import ponto.application.port.in.diario.*;
 import ponto.application.port.in.files.*;
 import ponto.application.port.in.httpclient.*;
+import ponto.application.port.in.sqlclient.*;
 import ponto.application.port.in.kanban.*;
 import ponto.application.port.in.notes.*;
 import ponto.application.port.in.timesheet.*;
@@ -25,6 +26,7 @@ import ponto.application.usecase.config.*;
 import ponto.application.usecase.diario.*;
 import ponto.application.usecase.files.*;
 import ponto.application.usecase.httpclient.*;
+import ponto.application.usecase.sqlclient.*;
 import ponto.application.usecase.kanban.*;
 import ponto.application.usecase.notes.*;
 import ponto.application.usecase.timesheet.*;
@@ -132,6 +134,9 @@ public final class PontoApplication implements CompanyScope {
     private final GetHttpClientCollectionQuery getHttpClientCollection;
     private final SaveHttpClientCollectionUseCase saveHttpClientCollection;
 
+    private final GetSqlClientConnectionsQuery getSqlClientConnections;
+    private final SaveSqlClientConnectionsUseCase saveSqlClientConnections;
+
     public PontoApplication(Db db) {
         this(db, Assist.env(), Embedder.env());
     }
@@ -170,6 +175,7 @@ public final class PontoApplication implements CompanyScope {
         KanbanStore kanbanRepo = new KanbanStore(db, lock);
         VaultStore vaultRepo = new VaultStore(db, lock);
         HttpClientStore httpClientRepo = new HttpClientStore(db, lock);
+        SqlClientStore sqlClientRepo = new SqlClientStore(db, lock);
 
         Holidays calendar = new Holidays(
                 () -> TimesheetRules.offDates(companiesRepo.active().off()),
@@ -266,6 +272,10 @@ public final class PontoApplication implements CompanyScope {
         // HttpClient Collection use cases
         this.getHttpClientCollection = new GetHttpClientCollectionInteractor(httpClientRepo);
         this.saveHttpClientCollection = new SaveHttpClientCollectionInteractor(httpClientRepo);
+
+        // SqlClient Connections use cases
+        this.getSqlClientConnections = new GetSqlClientConnectionsInteractor(sqlClientRepo);
+        this.saveSqlClientConnections = new SaveSqlClientConnectionsInteractor(sqlClientRepo);
     }
 
     private Set<LocalDate> extraOffDays(CompaniesStore companiesRepo) {
@@ -382,6 +392,9 @@ public final class PontoApplication implements CompanyScope {
 
     @Override public GetHttpClientCollectionQuery getHttpClientCollection() { return getHttpClientCollection; }
     @Override public SaveHttpClientCollectionUseCase saveHttpClientCollection() { return saveHttpClientCollection; }
+
+    @Override public GetSqlClientConnectionsQuery getSqlClientConnections() { return getSqlClientConnections; }
+    @Override public SaveSqlClientConnectionsUseCase saveSqlClientConnections() { return saveSqlClientConnections; }
 
     @Override public ReportExporterPort reportExporter() { return reportExporter; }
     @Override public VaultBackupPort vaultBackup() { return vaultBackup; }

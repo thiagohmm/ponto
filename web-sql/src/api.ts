@@ -347,3 +347,27 @@ export async function apiExportDownload(opts: ExportOptions): Promise<void> {
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
+
+// —— Sync (igual ponto-http) ——
+
+export interface RemoteSyncConfig {
+  url: string;
+  user: string;
+  hasPassword: boolean;
+  companyId: number;
+  enabled: boolean;
+  configured: boolean;
+  configPath?: string;
+}
+
+export const apiRemoteConfig = () =>
+  api<RemoteSyncConfig>("GET", "/api/remote");
+
+export const apiRemoteSave = (cfg: { url: string; user: string; password: string; companyId: number; enabled: boolean }) =>
+  api<RemoteSyncConfig & { ok: boolean }>("PUT", "/api/remote", cfg);
+
+export const apiRemotePull = () =>
+  api<{ synced: boolean; source: string; connections: Connection[]; revision: number }>("POST", "/api/remote/pull");
+
+export const apiRemotePush = () =>
+  api<{ synced: boolean; revision: number }>("POST", "/api/remote/push");

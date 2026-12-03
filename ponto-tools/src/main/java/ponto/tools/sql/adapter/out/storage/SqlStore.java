@@ -130,6 +130,27 @@ public final class SqlStore implements SqlProfileStorePort {
         return out;
     }
 
+    /** Returns connections with their secrets included (for encryption before sync). */
+    public List<Map<String, Object>> connectionsWithSecrets() throws IOException {
+        List<Map<String, Object>> conns = connections();
+        for (Map<String, Object> c : conns) {
+            String id = String.valueOf(c.get("id"));
+            String pwd = getSecret(id, "");
+            if (pwd != null && !pwd.isEmpty()) c.put("password", pwd);
+            String sslKeyPwd = getSecret(id, ":sslkey");
+            if (sslKeyPwd != null && !sslKeyPwd.isEmpty()) c.put("sslKeyPassword", sslKeyPwd);
+            String sslTrustPwd = getSecret(id, ":ssltrust");
+            if (sslTrustPwd != null && !sslTrustPwd.isEmpty()) c.put("sslTrustPassword", sslTrustPwd);
+            String sshPwd = getSecret(id, ":sshpass");
+            if (sshPwd != null && !sshPwd.isEmpty()) c.put("sshPassword", sshPwd);
+            String sshKey = getSecret(id, ":sshkey");
+            if (sshKey != null && !sshKey.isEmpty()) c.put("sshPrivateKey", sshKey);
+            String sshPass = getSecret(id, ":sshkeypass");
+            if (sshPass != null && !sshPass.isEmpty()) c.put("sshPassphrase", sshPass);
+        }
+        return conns;
+    }
+
     public List<Map<String, Object>> connections() throws IOException {
         @SuppressWarnings("unchecked")
         List<Object> raw = (List<Object>) load().getOrDefault("connections", List.of());

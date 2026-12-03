@@ -9,6 +9,7 @@ public interface SqlProfileStorePort {
     Path path();
     long revision();
     List<Map<String, Object>> connections() throws IOException;
+    List<Map<String, Object>> connectionsWithSecrets() throws IOException;
     Map<String, Object> get(String id) throws IOException;
     Map<String, Object> upsert(Map<String, Object> connection) throws IOException;
     void delete(String id) throws IOException;

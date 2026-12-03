@@ -19,6 +19,97 @@ public final class SqlRoutes {
 
     @SuppressWarnings("unchecked")
     public void register(Javalin app) {
+        app.get("/api/remote", ctx -> {
+            try {
+                Map<String, Object> cfg = scope.manageRemoteSync().getConfig();
+                Map<String, Object> out = new java.util.LinkedHashMap<>();
+                out.put("url", cfg.getOrDefault("url", ""));
+                out.put("user", cfg.getOrDefault("user", ""));
+                String pw = String.valueOf(cfg.getOrDefault("password", ""));
+                out.put("password", pw.isEmpty() ? "" : "********");
+                out.put("hasPassword", !pw.isEmpty());
+                out.put("companyId", cfg.getOrDefault("companyId", 1));
+                out.put("enabled", cfg.getOrDefault("enabled", false));
+                out.put("configured", scope.manageRemoteSync().isConfigured(cfg));
+                out.put("configPath", scope.manageRemoteSync().configPath());
+                ctx.json(out);
+            } catch (Exception e) {
+                ctx.status(500).json(Map.of("error", e.getMessage()));
+            }
+        });
+
+        app.put("/api/remote", ctx -> {
+            try {
+                Map<String, Object> body = ctx.bodyAsClass(Map.class);
+                if (body == null) { ctx.status(400).json(Map.of("error", "Corpo inválido.")); return; }
+                Map<String, Object> cur = scope.manageRemoteSync().getConfig();
+                String url = str(body.get("url"), String.valueOf(cur.getOrDefault("url", "")));
+                String user = str(body.get("user"), String.valueOf(cur.getOrDefault("user", "")));
+                String password = str(body.get("password"), String.valueOf(cur.getOrDefault("password", "")));
+                if ("********".equals(password)) password = String.valueOf(cur.getOrDefault("password", ""));
+                int companyId = body.get("companyId") instanceof Number n ? n.intValue() : (int) num(cur.get("companyId"), 1);
+                boolean enabled = body.get("enabled") == null ? Boolean.TRUE.equals(cur.get("enabled")) : Boolean.TRUE.equals(body.get("enabled"));
+                Map<String, Object> cfg = new java.util.LinkedHashMap<>();
+                cfg.put("url", url);
+                cfg.put("user", user);
+                cfg.put("password", password);
+                cfg.put("companyId", companyId);
+                cfg.put("enabled", enabled);
+                Map<String, Object> saved = scope.manageRemoteSync().saveConfig(cfg);
+                Map<String, Object> out = new java.util.LinkedHashMap<>();
+                out.put("url", saved.get("url"));
+                out.put("user", saved.get("user"));
+                out.put("hasPassword", !String.valueOf(saved.getOrDefault("password", "")).isEmpty());
+                out.put("companyId", saved.get("companyId"));
+                out.put("enabled", saved.get("enabled"));
+                out.put("configured", scope.manageRemoteSync().isConfigured(saved));
+                out.put("ok", true);
+                ctx.json(out);
+            } catch (Exception e) {
+                ctx.status(400).json(Map.of("error", e.getMessage() == null ? "Falha ao salvar." : e.getMessage()));
+            }
+        });
+
+        app.post("/api/remote/pull", ctx -> {
+            try {
+                Map<String, Object> cfg = scope.manageRemoteSync().getConfig();
+                if (!scope.manageRemoteSync().isConfigured(cfg)) {
+                    ctx.status(400).json(Map.of("error", "Configure URL, usuário e senha do Ponto (aba Sync)."));
+                    return;
+                }
+                Map<String, Object> remoteData = scope.manageRemoteSync().pull();
+                @SuppressWarnings("unchecked")
+                List<Map<String, Object>> remoteConns = (List<Map<String, Object>>) remoteData.getOrDefault("connections", List.of());
+                Map<String, Object> saved = mergeRemoteConnections(remoteConns);
+                saved.put("synced", true);
+                saved.put("source", "remote");
+                ctx.json(saved);
+            } catch (Exception e) {
+                ctx.status(502).json(Map.of("error", e.getMessage() == null ? "Falha no pull." : e.getMessage()));
+            }
+        });
+
+        app.post("/api/remote/push", ctx -> {
+            try {
+                Map<String, Object> cfg = scope.manageRemoteSync().getConfig();
+                if (!scope.manageRemoteSync().isConfigured(cfg)) {
+                    ctx.status(400).json(Map.of("error", "Configure URL, usuário e senha do Ponto (aba Sync)."));
+                    return;
+                }
+                // Get connections with their secrets for encryption
+                List<Map<String, Object>> conns = scope.listConnectionsWithSecrets().listWithSecrets();
+                Map<String, Object> local = new java.util.LinkedHashMap<>();
+                local.put("connections", conns);
+                local.put("revision", scope.listConnections().execute().get("revision"));
+                // The SqlRemoteSync.pushInternal will encrypt secrets automatically
+                Map<String, Object> pushed = scope.manageRemoteSync().push(local);
+                pushed.put("synced", true);
+                ctx.json(pushed);
+            } catch (Exception e) {
+                ctx.status(502).json(Map.of("error", e.getMessage() == null ? "Falha no push." : e.getMessage()));
+            }
+        });
+
         app.get("/api/connections", ctx -> {
             try { ctx.json(scope.listConnections().execute()); }
             catch (IOException e) { ctx.status(500).json(Map.of("error", "Falha ao ler conexões.")); }
@@ -281,6 +372,32 @@ public final class SqlRoutes {
             }
         }
         return out;
+    }
+
+    private Map<String, Object> mergeRemoteConnections(List<Map<String, Object>> remoteConns) throws IOException {
+        Map<String, Object> result = new java.util.LinkedHashMap<>();
+        result.put("synced", true);
+        result.put("imported", remoteConns.size());
+        for (Map<String, Object> remoteConn : remoteConns) {
+            if (remoteConn == null) continue;
+            // The pullInternal already decrypted secrets — pass them to upsertConnection
+            // so they get stored in the OS keychain (or chmod-600 fallback).
+            try {
+                scope.upsertConnection().execute(remoteConn);
+            } catch (Exception e) { }
+        }
+        result.put("connections", scope.listConnections().execute().get("connections"));
+        return result;
+    }
+
+    private static String str(Object o, String d) {
+        return o == null ? d : String.valueOf(o);
+    }
+
+    private static long num(Object o, long d) {
+        if (o instanceof Number n) return n.longValue();
+        if (o == null) return d;
+        try { return Long.parseLong(String.valueOf(o)); } catch (NumberFormatException e) { return d; }
     }
 
     private static String pickSecret(Object draftVal, String savedVal) {

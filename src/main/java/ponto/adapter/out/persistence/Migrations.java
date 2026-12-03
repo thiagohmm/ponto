@@ -13,7 +13,7 @@ import java.sql.Statement;
  * with the final version half-way through.
  */
 public final class Migrations {
-    public static final int VERSION = 11;
+    public static final int VERSION = 12;
 
     static void apply(Db db) {
         int version = 0;
@@ -76,6 +76,14 @@ public final class Migrations {
             db.transaction(() -> {
                 createKnowledgeBase(db);
                 db.exec("UPDATE schema_migrations SET version = " + VERSION);
+                return null;
+            });
+            return;
+        }
+        if (version == 11) {
+            db.transaction(() -> {
+                createSqlClientConnections(db);
+                db.exec("UPDATE schema_migrations SET version = 12");
                 return null;
             });
             return;
@@ -180,6 +188,7 @@ public final class Migrations {
         createVault(db);
         createDayDigest(db);
         createHttpClientCollection(db);
+        createSqlClientConnections(db);
         createKnowledgeBase(db);
 
         db.exec("CREATE INDEX ix_note_upd ON note(upd)");
@@ -282,6 +291,18 @@ public final class Migrations {
                 + "model TEXT NOT NULL DEFAULT '', " + created + ", "
                 + "upd TEXT NOT NULL DEFAULT to_char(now(), 'YYYY-MM-DD HH24:MI'), "
                 + "PRIMARY KEY (company_id, dia))");
+    }
+
+    /** Shared ponto-sql connections per company. */
+    static void createSqlClientConnections(Db db) {
+        String created = "crea TEXT NOT NULL DEFAULT to_char(now(), 'YYYY-MM-DD HH24:MI')";
+        String company = "company_id INTEGER NOT NULL REFERENCES company(id)";
+        db.exec("CREATE TABLE sql_client_connections ("
+                + company + " PRIMARY KEY, "
+                + "blob TEXT NOT NULL DEFAULT '{}', "
+                + "revision BIGINT NOT NULL DEFAULT 0, "
+                + created + ", "
+                + "upd TEXT NOT NULL DEFAULT to_char(now(), 'YYYY-MM-DD HH24:MI'))");
     }
 
     /** Shared ponto-http collection (curl imports / requests) per company. */

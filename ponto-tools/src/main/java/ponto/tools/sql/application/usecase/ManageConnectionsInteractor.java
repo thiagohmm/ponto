@@ -9,7 +9,7 @@ import java.io.IOException;
 import java.util.Map;
 
 public final class ManageConnectionsInteractor
-        implements ListConnectionsQuery, UpsertConnectionUseCase, DeleteConnectionUseCase, TestConnectionUseCase {
+        implements ListConnectionsQuery, ListConnectionsWithSecretsQuery, UpsertConnectionUseCase, DeleteConnectionUseCase, TestConnectionUseCase {
     private final SqlProfileStorePort store;
     private final SqlDatabasePort db;
 
@@ -21,6 +21,11 @@ public final class ManageConnectionsInteractor
     @Override
     public Map<String, Object> execute() throws IOException {
         return Map.of("connections", store.connections(), "revision", store.revision());
+    }
+
+    @Override
+    public java.util.List<Map<String, Object>> listWithSecrets() throws IOException {
+        return store.connectionsWithSecrets();
     }
 
     @Override

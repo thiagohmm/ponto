@@ -6,6 +6,7 @@ import ponto.application.port.in.config.*;
 import ponto.application.port.in.diario.*;
 import ponto.application.port.in.files.*;
 import ponto.application.port.in.httpclient.*;
+import ponto.application.port.in.sqlclient.*;
 import ponto.application.port.in.kanban.*;
 import ponto.application.port.in.notes.*;
 import ponto.application.port.in.timesheet.*;
@@ -112,6 +113,10 @@ public interface CompanyScope {
     // HttpClient Collection
     GetHttpClientCollectionQuery getHttpClientCollection();
     SaveHttpClientCollectionUseCase saveHttpClientCollection();
+
+    // SqlClient Connections
+    GetSqlClientConnectionsQuery getSqlClientConnections();
+    SaveSqlClientConnectionsUseCase saveSqlClientConnections();
 
     // Report exporter & vault backup
     ReportExporterPort reportExporter();

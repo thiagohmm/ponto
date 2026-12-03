@@ -1,11 +1,44 @@
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Editor } from "./screens/Editor";
 import type { View } from "./screens/Editor";
 import { theme } from "./ui";
+import { SyncDialog } from "./SyncDialog";
+import { apiRemoteConfig, apiRemotePull } from "./api";
 
 export function App() {
   const [view, setView] = useState<View>({ kind: "connections" });
   const isWorkspace = view.kind === "workspace";
+  const [syncOpen, setSyncOpen] = useState(false);
+  const [syncRefreshKey, setSyncRefreshKey] = useState(0);
+  
+
+  const bootstrap = useCallback(async () => {
+    try {
+      const cfg = await apiRemoteConfig();
+      if (cfg.configured) {
+        const data = await apiRemotePull();
+        if (data?.revision) 
+        setSyncRefreshKey(k => k + 1);
+      }
+    } catch (e: any) {
+      console.debug("sync pull:", e.message);
+    }
+  }, []);
+
+  useEffect(() => {
+    bootstrap();
+  }, [bootstrap]);
+
+  useEffect(() => {
+    if (!document.hidden) bootstrap();
+  }, [bootstrap]);
+
+  useEffect(() => {
+    const t = setInterval(() => {
+      if (!document.hidden) bootstrap();
+    }, 2000);
+    return () => clearInterval(t);
+  }, [bootstrap]);
 
   return (
     <div style={{ height: "100vh", background: theme.bg, display: "flex", flexDirection: "column", overflow: "hidden" }}>
@@ -33,6 +66,19 @@ export function App() {
           </div>
         </div>
         <div style={{ flex: 1 }} />
+        <button
+          onClick={() => setSyncOpen(true)}
+          title="Sincronizar conexões com o Ponto"
+          aria-label="Sincronizar conexões com o Ponto"
+          style={{
+            display: "flex", alignItems: "center", gap: 6,
+            fontSize: 12, fontWeight: 600, color: theme.muted,
+            background: "#f5f5f7", border: "1px solid #e5e5ea",
+            borderRadius: 8, padding: "5px 12px", cursor: "pointer",
+          }}
+        >
+          ☁ Sync
+        </button>
         <div style={{ display: "flex", gap: 6 }}>
           {["Oracle", "PostgreSQL", "MySQL", "SQL Server"].map(db => (
             <span key={db} style={{
@@ -54,8 +100,10 @@ export function App() {
           view={view}
           goConnections={() => setView({ kind: "connections" })}
           openWorkspace={connId => setView({ kind: "workspace", connId })}
+          syncRefreshKey={syncRefreshKey}
         />
       </main>
+      <SyncDialog open={syncOpen} onClose={() => setSyncOpen(false)} onSynced={() => setSyncRefreshKey(k => k + 1)} />
     </div>
   );
 }

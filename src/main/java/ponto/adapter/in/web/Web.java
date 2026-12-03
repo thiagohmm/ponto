@@ -190,6 +190,7 @@ public final class Web {
         new DiarioRoutes(this::service).register(app);
         new VaultRoutes(this::service).register(app);
         new HttpClientRoutes(this::service).register(app);
+        new SqlClientRoutes(this::service).register(app);
         app.events(events -> events.serverStopped(svc::closeResources));
         return app;
     }

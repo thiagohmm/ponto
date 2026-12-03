@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   apiListConnections, apiCreateConnection, apiUpdateConnection, apiDeleteConnection,
-  apiTestConnection,
+  apiTestConnection, apiRemotePush,
 } from "../api";
 import type { Connection, ConnectionDraft } from "../api";
 import { theme, Btn, Card, inputStyle, ErrorBanner, Badge } from "../ui";
@@ -19,6 +19,7 @@ export interface EditorProps {
   view: View;
   goConnections: () => void;
   openWorkspace: (connId: string) => void;
+  syncRefreshKey?: number;
 }
 
 type WorkspaceTab =
@@ -87,6 +88,24 @@ export function Editor(props: EditorProps) {
 
   useEffect(() => { reload(); }, []);
 
+  // Reload when sync refreshes connections (e.g. after pull from server)
+  const lastSyncKey = useRef(props.syncRefreshKey);
+  useEffect(() => {
+    if (props.syncRefreshKey !== undefined && props.syncRefreshKey !== lastSyncKey.current) {
+      lastSyncKey.current = props.syncRefreshKey;
+      reload();
+    }
+  }, [props.syncRefreshKey, reload]);
+
+  // Debounced auto-push when connections change locally
+  const pushTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const scheduleAutoPush = useCallback(() => {
+    if (pushTimer.current) clearTimeout(pushTimer.current);
+    pushTimer.current = setTimeout(() => {
+      apiRemotePush().catch(() => {});
+    }, 250);
+  }, []);
+
   useEffect(() => {
     if (view.kind === "workspace" && view.connId !== connId) {
       setConnId(view.connId);
@@ -123,6 +142,7 @@ export function Editor(props: EditorProps) {
       ? await apiUpdateConnection(editingId, next)
       : await apiCreateConnection(next);
     await reload();
+    scheduleAutoPush();
     setConnId(saved.id);
     setFormOpen(false);
     resetForm(emptyDraft(saved.type), null);
@@ -252,6 +272,7 @@ export function Editor(props: EditorProps) {
                     await apiDeleteConnection(c.id);
                     if (editingId === c.id) closeForm();
                     reload();
+                    scheduleAutoPush();
                   }
                 }}>✕</Btn>
               </div>
