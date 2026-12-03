@@ -1,87 +1,76 @@
-# Botão "Gerar justificativa" a partir da atividade do Kanban do dia
+# Plan — Sincronizar conexões do ponto-sql como as do ponto-http
 
-## Context
+## Objetivo
 
-Ao registrar o ponto (formulário `/novo` e `/edit/:id`, `web/src/pages/Form.tsx`), o campo **Justificativa** é digitado à mão. O usuário quer um botão **"Gerar justificativa"** que preencha esse campo com os **títulos das tarefas que passaram no kanban naquele dia** pelas colunas **Em andamento**, **bloqueado** (cartões com bloqueio aberto) e **Feito**. Ex.: tarefa "Update versão java" movida para Em andamento em 25/11/2027 → ao registrar o ponto de 25/11/2027, clicar no botão coloca "Update versão java" na justificativa. Se não houve atividade no kanban naquele dia, o botão fica **desabilitado**. Os títulos ficam guardados num cache ("kafeine") com **expiração de 5 dias**.
+As conexões do **ponto-sql** (client local em `127.0.0.1:1990`, web-sql React) devem sincronizar com o banco do Ponto (servidor) do mesmo jeito que a collection do **ponto-http** sincroniza — salvar no Postgres da empresa e puxar/empurrar via endpoints `/api/sql-client/connections`.
 
-### Descobertas da exploração
+## Estado atual
 
-- **Não existe hoje registro de movimentação por coluna.** `kanban_card` só tem `crea`/`upd` (`Migrations.java:120`); `KanbanStore.moveCard()` (`KanbanStore.java:138`) atualiza `column_id`/`position` sem carimbar data/hora nem histórico. Mover um cartão **não** atualiza `upd` (só `updateCard` atualiza). Ou seja: hoje é impossível saber "quais cartões entraram em Em andamento no dia X".
-- "Bloqueado" não é coluna: é estado do cartão (`kanban_block` com `cleared IS NULL`; `KanbanCard.blocked()`). Bloqueios têm `crea`/`cleared` com data — já dá para filtrar por dia.
-- Colunas padrão semeadas: "A fazer", "Em andamento", "Feito" (`Migrations.seedKanbanColumns`); nomes protegidos contra exclusão; comparação normalizada em `KanbanStore.normalizeName/inProgress/done`.
-- O Diário já agrega atividade do dia (`Diario.cardsOn` usa `crea LIKE 'dia%' OR upd LIKE ...`), mas isso pega edição de texto, não movimentação — insuficiente para o requisito.
-- Não há Caffeine nem qualquer cache de títulos no projeto (backend Java puro + Javalin; frontend React). Cache existente no front: `localStorage` com guarda `safeStorage` (`web/src/vault/settings.ts:50`) e empresa ativa em `sessionStorage` (`Company.tsx`).
-- Testes: backend JUnit em `test/ponto/model/KanbanTest.java` (Postgres via `TestDb`, relógio determinístico com `Time.using(Clock.fixed(...))` — ver `IntegrityTest.java:197`); frontend vitest em `web/test/Form.test.tsx` (mock de `api`). CI: `npm --prefix web test`, `mvn -B verify`.
+### ponto-http (referência)
+- **Java** (`RemoteSync.java`): lê/grava config em `~/.local/share/ponto-http/remote.json`. Faz login no servidor e sincroniza via `GET/PUT /api/http-client/collection?companyId=N`.
+- **Java** (`HttpRoutes.java`): expõe `/api/remote` (GET/PUT), `/api/remote/pull` (POST), `/api/remote/push` (POST).
+- **Java** (`RemoteSyncInteractor`): inbound port.
+- **Web** (`HttpClientRoutes.java`): `GET/PUT /api/http-client/collection` autenticado, backed por `HttpClientStore` (tabela `http_client_collection`).
+- **Frontend** (`http-ui/app.js`): dialog "Sync com o Ponto", polling a cada 2s, auto-push debounce 250ms.
 
-## Approach (recomendado)
+### ponto-sql (alvo)
+- Conexões salvas em `~/.local/share/ponto-sql/connections.json` (via `SqlStore.java`).
+- Senhas em `~/.local/share/ponto-sql/passwords.json` (keychain ou fallback file).
+- `SqlProfileStorePort` interface.
+- **Zero sync** — nenhum componente de remote sync existe.
 
-### Decisões confirmadas com o usuário
+## Decisões do usuário
 
-- Formato: **títulos, um por linha**, exatamente como no kanban.
-- Clique: **acrescenta sem duplicar** o que já estiver digitado na justificativa.
-- Cache "kafeine": **localStorage no navegador + histórico no servidor**, ambos com expiração de **5 dias**.
-- Atividade do dia: **movimentação para Em andamento/Feito, bloqueio e também qualquer edição** (título/corpo/done) do cartão no dia.
+- **Escopo**: Apenas conexões (metadata + segredos criptografados)
+- **Segredos**: SIM, sync com criptografia (AES-256-GCM por conexão)
+- **Conflito**: Servidor vence (igual http-client)
+- **Automático**: Polling 2s + auto-push 250ms debounce (igual http-client)
 
-### Backend — histórico de eventos do kanban com retenção de 5 dias
+## Escopo
 
-1. **Nova tabela `kanban_activity`** (migração v7 → v8 em `Migrations.java`):
-   `id BIGSERIAL, company_id, card_id, title TEXT (título no momento do evento), kind TEXT ('moved' | 'blocked' | 'edited'), column_name TEXT (coluna do cartão no momento, normalizada), crea TEXT (carimbo padrão do projeto)`.
-   - Índice `(company_id, crea)` para a consulta por dia e a poda.
-   - FK para `kanban_card` com `ON DELETE CASCADE` (cartão apagado some do histórico).
-2. **Gravar eventos**:
-   - `KanbanStore.moveCard()`: quando `oldCol != columnId` **e** a coluna destino for "em andamento" ou "feito" (helpers existentes), insere evento `moved` com o título atual.
-   - `KanbanStore.blockCard()`: insere evento `blocked` (equivale a "passou em bloqueado").
-   - `KanbanStore.updateCard()`: insere evento `edited` (qualquer edição conta, conforme decisão do usuário).
-   - Reordenar dentro da mesma coluna não gera evento.
-3. **Poda com 5 dias**: ao gravar evento, `DELETE FROM kanban_activity WHERE company_id=? AND crea < to_char(now() - interval '5 days', 'YYYY-MM-DD')` — o "cache kafeine" expira em 5 dias, sempre no servidor (fonte da verdade).
-4. **Endpoint** `GET /api/kanban/activity?dia=YYYY-MM-DD` em `KanbanRoutes`:
-   - valida a data (`Service.parseDate`), filtra `crea LIKE 'dia%'`, deduplica por título preservando ordem, responde `{ dia, titles: [...] }`.
-   - Títulos refletem o valor registrado no evento daquele dia (se o cartão foi renomeado depois, vale o título da época).
-   - Cadeia: `KanbanRoutes → Service.kanbanActivity(dia) → KanbanApp → KanbanStore.activityOn(iso)`.
+### 1. Servidor (web app — `ponto` backend)
+- Tabela `sql_client_connections`: `company_id INTEGER PRIMARY KEY`, `blob TEXT`, `revision BIGINT`, `crea`, `upd`.
+- `SqlClientStore`: `load()` / `save(blob)` por empresa (igual `HttpClientStore`).
+- `SqlClientRoutes`: `GET/PUT /api/sql-client/connections` autenticado.
+- `SqlClientCollectionInteractor` (get/save).
+- Migration adicionando a tabela + wiring no `PontoApplication`.
+- Key de criptografia por empresa (armazenada no servidor).
 
-### Frontend — botão no formulário + cache local de 5 dias
+### 2. Ponto-tools (Java — ponto-sql client)
+- `SqlRemoteSync` (novo): lê/grava `~/.local/share/ponto-sql/remote.json`, faz login e sincroniza via `GET/PUT /api/sql-client/connections?companyId=N`.
+- `ManageSqlRemoteSyncUseCase` + `SqlRemoteSyncInteractor`.
+- `SqlRoutes`: adicionar `/api/remote` (GET/PUT), `/api/remote/pull` (POST), `/api/remote/push` (POST).
+- `SqlToolScope`: adicionar `manageRemoteSync()`.
+- `SqlToolApplication`: injetar `SqlRemoteSync`.
 
-5. **`api.ts`**: `kanbanActivity: (dia) => req<{ dia: string; titles: string[] }>("/kanban/activity?dia=" + ...)`.
-6. **Novo módulo `web/src/kanbanCache.ts`** ("kafeine"): cache por empresa+dia em `localStorage` (chave `ponto-kanban-just:<companyId>:<dia>`), valor `{ titles, at }`; entradas com mais de **5 dias** são descartadas na leitura e numa varredura de limpeza; usar o padrão `safeStorage` (try/catch) de `vault/settings.ts`.
-7. **`Form.tsx`**: ao mudar `dia` (e no mount), busca os títulos (cache primeiro; se ausente/expirado, chama a API e grava no cache). Botão **"Gerar justificativa"** junto ao campo Justificativa:
-   - `disabled` quando a lista de títulos do dia está vazia (nada feito no kanban naquele dia);
-   - ao clicar, **acrescenta** os títulos (um por linha) ao texto existente, pulando os que já estejam no texto (comparação por linha, case-insensitive);
-   - recarrega quando o usuário troca o campo Dia (ex.: registrou ponto de 25/11 → títulos daquele dia);
-   - para o dia corrente, revalida com a API a cada carregamento do formulário (atividade nova no kanban aparece); dias passados usam o cache até expirar.
+### 3. Web-sql (React — frontend)
+- **Sync button** no header com badge "local" (igual ponto-http).
+- **Sync dialog** (React modal): URL, user, password, companyId, enabled, status, botões Baixar/Enviar/Salvar.
+- **Polling**: a cada 2s (quando tab visível) — puxa do servidor se revision maior.
+- **Auto-push**: debounce 250ms após salvar/excluir conexão.
+- **Bootstrap**: no mount, se remote configurado → pull; senão → carregar local.
+- Botão "Sync" na tela de conexões com status.
 
-## Files to modify
+### 4. Segurança (segredos criptografados)
+- AES-256-GCM por conexão (key derivada de HMAC do secret do Ponto).
+- BLOB contém `passwordEnc`, `sslKeyPasswordEnc`, etc. (todos criptografados).
+- Client decriptografa no `load()` e re-criptografa no `push()`.
+- Revision: push remover revision/upd antes de enviar (igual HTTP).
+- Conflitos: revision decide — servidor sempre vence.
 
-- `src/main/java/ponto/infra/Migrations.java` — v8: tabela `kanban_activity` + índice (fresh install e passo de upgrade 7→8).
-- `src/main/java/ponto/infra/KanbanStore.java` — gravar eventos em `moveCard`/`blockCard`, poda de 5 dias, consulta `activityOn(iso)`.
-- `src/main/java/ponto/app/KanbanApp.java` e `src/main/java/ponto/app/Service.java` — passthrough `kanbanActivity(LocalDate)`.
-- `src/main/java/ponto/controller/KanbanRoutes.java` — rota `GET /api/kanban/activity`.
-- `web/src/api.ts` — método `kanbanActivity`.
-- `web/src/kanbanCache.ts` — **novo**: cache localStorage com TTL de 5 dias.
-- `web/src/pages/Form.tsx` — botão + estado dos títulos do dia.
-- Testes: `test/ponto/model/KanbanTest.java` (eventos, filtro por dia, escopo por empresa, poda), `web/test/Form.test.tsx` (botão habilitado/desabilitado, preenchimento), novo `web/test/kanbanCache.test.ts` (TTL).
+## Fases de implementação
 
-## Reuse
+1. **Server-side**: migration + SqlClientStore + SqlClientRoutes + use cases + tipos.
+2. **ponto-tools**: SqlRemoteSync + ports + routes.
+3. **web-sql**: sync dialog + polling + auto-push.
+4. **Build + package + deploy**.
 
-- `KanbanStore.normalizeName/inProgress/done` (`KanbanStore.java:290-300`) — identificar colunas alvo.
-- Padrão de carimbo `crea TEXT DEFAULT to_char(now(), 'YYYY-MM-DD HH24:MI')` e filtro `LIKE iso || '%'` já usado em `Diario.cardsOn` (`Diario.java:268`).
-- `Service.parseDate` (`Service.java:420`) — validação do parâmetro `dia`.
-- `Time.using(Clock.fixed(...))` (`model/Time.java`) — testes determinísticos de dia/poda.
-- `safeStorage`/`safeJson` (`web/src/vault/settings.ts:50`) — padrão de acesso seguro ao localStorage.
-- Estrutura de mock/teste de `web/test/Form.test.tsx` e classe de botão `.btn`/`.chip` já existentes em `styles.css`.
+## Arquivos
 
-## Steps
-
-- [x] Migração v8: criar `kanban_activity` (schema fresh + passo 7→8) com índice e FK cascade.
-- [x] `KanbanStore`: inserir evento em `moveCard` (destino Em andamento/Feito), `blockCard` e `updateCard` (edição); podar registros com mais de 5 dias a cada escrita.
-- [x] `KanbanStore.activityOn(iso)` + passthrough em `KanbanApp`/`Service` + rota `GET /api/kanban/activity` (dedupe de títulos).
-- [x] Testes backend: mover para Em andamento/Feito gera evento; mover para A fazer/reordenar não gera; bloqueio e edição geram; filtro por dia com relógio fixo; isolamento por empresa; poda após 5 dias.
-- [x] `web/src/kanbanCache.ts`: get/set por empresa+dia, TTL 5 dias, limpeza de expirados, tolerante a localStorage indisponível.
-- [x] `api.kanbanActivity` + integração no `Form.tsx`: carregar títulos do dia (cache→API), botão "Gerar justificativa" desabilitado sem títulos, clique preenche a textarea sem duplicar.
-- [x] Testes frontend: cache (TTL/expiração), Form (botão desabilitado sem atividade; clique acrescenta títulos sem duplicar; troca de dia recarrega).
-- [x] Rodar `npm --prefix web test`, `npm --prefix web run build` e `mvn -B verify`.
-
-## Verification
-
-1. **Backend**: `mvn -B verify` (sobe Postgres de teste via `TestDb`) — novos casos em `KanbanTest`.
-2. **Frontend**: `npm --prefix web test` (vitest) e `npm --prefix web run build` (tsc + vite).
-3. **Manual** (`docker-compose up` ou dev): criar cartão "Update versão java", arrastar para Em andamento; abrir `/novo` com o dia de hoje → botão habilitado; clicar → textarea contém "Update versão java"; trocar o Dia para uma data sem atividade → botão desabilitado; conferir no DevTools a chave `ponto-kanban-just:*` no localStorage e que entradas antigas (>5 dias) somem.
+- **Novos (web app)**: `SqlClientStore.java`, `SqlClientRoutes.java`, `GetSqlClientConnectionsInteractor.java`, `SaveSqlClientConnectionsInteractor.java`, `SqlClientCollectionRepository.java`, `GetSqlClientConnectionsQuery.java`, `SaveSqlClientConnectionsUseCase.java`
+- **Novos (ponto-tools)**: `SqlRemoteSync.java`, `ManageSqlRemoteSyncUseCase.java`, `SqlRemoteSyncInteractor.java`, `SqlRemoteSyncPort.java`
+- **Modificar (web app)**: `Migrations.java` (tabela), `PontoApplication.java` (wiring), `CompanyScope.java` (methods), `Db.java` (Migrations)
+- **Modificar (ponto-tools)**: `SqlToolScope.java`, `SqlToolApplication.java`, `SqlRoutes.java`, `SqlTool.java` (injeção)
+- **Modificar (web-sql)**: `App.tsx` (sync header), `screens/Editor.tsx` (sync dialog + polling), `api.ts` (sync endpoints), `styles.css` (sync dialog styles)
+- **Modificar (web app UI)**: `SqlClient.tsx` (mention sync, like HttpClient)
+- **Docs**: `docs/frontend.md`, `docs/arquitetura.md`, `README.md`
