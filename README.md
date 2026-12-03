@@ -275,6 +275,12 @@ de conexões, com permissões `0600`. Drivers JDBC embutidos no JAR:
 `postgresql 42.7.x`, `mysql-connector-j 8.4.x`, `ojdbc11 23.5.x`, `mssql-jdbc
 12.8.x`.
 
+**Sincronização**: as conexões do ponto-sql sincronizam com o Ponto (igual as do
+ponto-http). Configure URL, usuário e senha do Ponto na aba **☁ Sync**. As senhas
+das conexões são criptografadas com AES-256-GCM antes de enviar ao servidor
+(chave derivada da senha do Ponto via HMAC-SHA256). No pull, são descriptografadas
+localmente e armazenadas no keychain do sistema.
+
 ## Data
 
 

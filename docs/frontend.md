@@ -102,6 +102,22 @@ Os dois clientes locais embutidos no JAR (`ponto-tools/src/main/resources/http-u
 - **Mesmas medidas**: cantos 8–12px, scrollbars suaves, focus ring `rgba(0,122,255,.22)`.
 - HTTP: sidebar collection (Bruno-like) com header branco; SQL: header branco com badges neutros e workspace 3 painéis (tree/tabs/editor).
 
+### Sincronização de conexões (ponto-http / ponto-sql)
+
+Os dois clientes locais sincronizam com o banco Ponto (https://ponto-thiagohmm1.us1.pitunnel.net):
+
+- **ponto-http**: coleção HTTP sincronizada via `GET/PUT /api/http-client/collection` com `RemoteSync` (porta `RemoteSyncPort`), polling 2s + auto-push 250ms debounce.
+- **ponto-sql**: conexões SQL sincronizadas via `GET/PUT /api/sql-client/connections` com `SqlRemoteSync` (mesma arquitetura), polling 2s + auto-push 250ms debounce.
+
+**Segurança dos secrets**:
+- HTTP: secrets (auth tokens) ficam em localStorage, não sincronizados.
+- SQL: secrets (password, sslKeyPassword, sslTrustPassword, sshPassword, sshPrivateKey, sshPassphrase) são criptografados com **AES-256-GCM** antes de enviar ao servidor. A chave é derivada da senha do Ponto via **HMAC-SHA256** (`SecretCrypto.deriveKey`). O blob armazenado no servidor é um JSON com os campos `*Enc` (hex), desvinculado das senhas em texto puro.
+- No pull, o cliente descriptografa os secrets localmente e os armazena no keychain do sistema (ou arquivo `passwords.json` com permissão 600).
+
+**Arquitetura**:
+- Ponto servidor: tabela `sql_client_connections` (1 blob por empresa, com `revision`), `SqlClientStore`, `SqlClientRoutes`, use cases `GetSqlClientConnections`/`SaveSqlClientConnections`.
+- ponto-tools: `SqlRemoteSync` (HTTP client), `SecretCrypto` (AES-256-GCM), `SqlRemoteSyncInteractor`, `/api/remote*` routes, `SyncDialog.tsx` (React).
+
 ## UX que vale saber
 
 - **Máscara de hora** (`mask.ts`): só dígitos; digitar `830` vira `08:30`; botão **agora** preenche o relógio.

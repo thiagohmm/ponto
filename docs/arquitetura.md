@@ -58,6 +58,12 @@ src/main/java/ponto/
 
 Detalhes em [backend.md](backend.md).
 
+**Sync**: ambos os clientes locais (ponto-http e ponto-sql) sincronizam com o Ponto via HTTP:
+- ponto-http: `GET/PUT /api/http-client/collection` (RemoteSync + RemoteSyncPort)
+- ponto-sql: `GET/PUT /api/sql-client/connections` (SqlRemoteSync + SqlRemoteSyncPort + SecretCrypto AES-256-GCM)
+
+Os secrets do ponto-sql são criptografados com AES-256-GCM (chave derivada da senha do Ponto via HMAC-SHA256) antes de enviar ao servidor. No pull, são descriptografados localmente e armazenados no keychain do sistema.
+
 ## O mapa do frontend
 
 ```
