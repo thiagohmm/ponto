@@ -93,6 +93,15 @@ As `Routes` são remontadas com `key={companyId}` — trocar a empresa remonta a
 
 As abas **HTTP** e **SQL** (`/http`, `/sql`) são páginas de divulgação do JAR local `ponto-tools.jar`, compartilhando a mesma casca visual: `pages/ToolPage.tsx` é um componente genérico (herói com ícone, grade de recursos, passos numerados, caminhos e flags) parametrizado pelo conteúdo de cada ferramenta. Mesmas cores do app (`var(--accent)`, `--card`, `--line`, `--muted`) e mesmo formato de dados (`ponto-tools.jar`, porta local, flags) — só as features, passos e caminhos mudam.
 
+### Design unificado dos clientes locais (ponto-http / ponto-sql)
+
+Os dois clientes locais embutidos no JAR (`ponto-tools/src/main/resources/http-ui/` e `web-sql/`) seguem a mesma identidade visual do Ponto:
+
+- **Mesma marca**: relógio Ponto (SVG inline) na sidebar do HTTP e no header do SQL.
+- **Mesma paleta**: fundo `#f5f5f7`, cards brancos, bordas `#e5e5ea`/`#d2d2d7`, acento `#007aff`, texto `#1d1d1f`, muted `#6e6e73`, code `#1d1d1f` (`#e8e8ed`).
+- **Mesmas medidas**: cantos 8–12px, scrollbars suaves, focus ring `rgba(0,122,255,.22)`.
+- HTTP: sidebar collection (Bruno-like) com header branco; SQL: header branco com badges neutros e workspace 3 painéis (tree/tabs/editor).
+
 ## UX que vale saber
 
 - **Máscara de hora** (`mask.ts`): só dígitos; digitar `830` vira `08:30`; botão **agora** preenche o relógio.
