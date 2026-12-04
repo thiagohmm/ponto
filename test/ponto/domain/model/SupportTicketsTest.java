@@ -4,10 +4,12 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import ponto.TestDb;
 import ponto.adapter.out.persistence.Db;
+import ponto.adapter.out.persistence.Migrations;
 import ponto.bootstrap.PontoApplication;
 import ponto.domain.exception.Bad;
 import ponto.domain.exception.Conflict;
 import ponto.domain.exception.NotFound;
+import ponto.domain.exception.Problema;
 
 import java.nio.file.Path;
 import java.time.LocalDate;
@@ -83,6 +85,83 @@ class SupportTicketsTest {
 
             sa.deleteTicket().execute(open.id());
             assertEquals(1, sa.listTickets().list(null, null, null).size());
+        }
+    }
+
+    @Test void archivedTicketsOnlyAppearBehindTheArchivedFilter() {
+        try (Db db = TestDb.open(dir)) {
+            PontoApplication root = new PontoApplication(db);
+            PontoApplication sa = root.forCompany(root.companyId());
+
+            SupportTicket active = sa.createTicket().execute(
+                    "INC-300", "Impressora da sala 3", "https://suporte.local/300",
+                    "aberto", "TI", "2026-12-03", "", null, null);
+            SupportTicket done = sa.createTicket().execute(
+                    "INC-301", "Acesso ao share", "https://suporte.local/301",
+                    "resolvido", "Arquivo Morto", "2026-12-01", "", null, null);
+
+            // Arquivar via changeStatus: some da lista padrão, das contagens e da busca global
+            SupportTicket archived = sa.updateTicket().changeStatus(done.id(), "arquivado", done.revision());
+            assertEquals(SupportTicketStatus.ARQUIVADO, archived.status());
+            assertTrue(archived.status().closed());
+            assertEquals(SupportTicketStatus.ARQUIVADO, SupportTicketStatus.fromCode("arquivado"));
+
+            List<SupportTicket> visible = sa.listTickets().list(null, null, null);
+            assertEquals(List.of(active.id()), visible.stream().map(SupportTicket::id).toList());
+            assertEquals(List.of(archived.id()),
+                    sa.listTickets().list(null, SupportTicketStatus.ARQUIVADO, null).stream()
+                            .map(SupportTicket::id).toList());
+            assertEquals(0, sa.listTickets().list(null, SupportTicketStatus.RESOLVIDO, null).size());
+
+            // Busca textual também não devolve arquivados; a busca global também não
+            assertEquals(0, sa.listTickets().list("share", null, null).size());
+            assertEquals(1, sa.listTickets().list("share", SupportTicketStatus.ARQUIVADO, null).size());
+            assertTrue(sa.search().search("share").isEmpty());
+
+            // Sistemas de chamados arquivados não poluem o filtro de sistema
+            assertEquals(List.of("TI"), sa.listTickets().systems());
+
+            // Restaurar devolve o chamado para a lista, com status Aberto
+            SupportTicket restored = sa.updateTicket().changeStatus(archived.id(), "aberto", archived.revision());
+            assertEquals(SupportTicketStatus.ABERTO, restored.status());
+            assertEquals(2, sa.listTickets().list(null, null, null).size());
+            assertEquals(List.of("Arquivo Morto", "TI"), sa.listTickets().systems());
+            assertTrue(sa.search().search("share").stream()
+                    .anyMatch(hit -> hit.kind().equals("ticket") && hit.id() == done.id()));
+
+            // Ainda é possível excluir um arquivado
+            sa.updateTicket().changeStatus(restored.id(), "arquivado", restored.revision());
+            assertDoesNotThrow(() -> sa.deleteTicket().execute(restored.id()));
+        }
+    }
+
+    @Test void schemaUpgradeFromV13RelaxesTheStatusCheck() throws Exception {
+        String url = TestDb.freshUrl();
+        // Banco na forma v13: CHECK sem 'arquivado' e versão gravada 13.
+        try (Db db = Db.open(dir, url)) {
+            assertEquals(Migrations.VERSION, db.migrationVersion());
+            db.exec("ALTER TABLE support_ticket DROP CONSTRAINT support_ticket_status_check");
+            db.exec("ALTER TABLE support_ticket ADD CONSTRAINT support_ticket_status_check "
+                    + "CHECK (status IN ('aberto','em_andamento','aguardando','resolvido','fechado'))");
+            db.exec("UPDATE schema_migrations SET version = 13");
+            assertEquals(13, db.migrationVersion());
+            assertThrows(Problema.class, () -> db.exec(
+                    "INSERT INTO support_ticket(company_id, title, url, status, opened_at) "
+                            + "VALUES(" + db.company() + ", 'x', 'https://a.local/1', 'arquivado', '2026-12-01')"));
+        }
+        try (Db db = Db.open(dir, url)) {
+            assertEquals(Migrations.VERSION, db.migrationVersion());
+            // A migração v13 -> v14 recriou o CHECK: 'arquivado' aceito, lixo ainda rejeitado.
+            assertDoesNotThrow(() -> db.exec(
+                    "INSERT INTO support_ticket(company_id, title, url, status, opened_at) "
+                            + "VALUES(" + db.company() + ", 'Arquivado direto', 'https://a.local/2', 'arquivado', '2026-12-01')"));
+            assertThrows(Problema.class, () -> db.exec(
+                    "INSERT INTO support_ticket(company_id, title, url, status, opened_at) "
+                            + "VALUES(" + db.company() + ", 'x', 'https://a.local/3', 'status_invalido', '2026-12-01')"));
+            PontoApplication root = new PontoApplication(db);
+            PontoApplication sa = root.forCompany(root.companyId());
+            assertEquals(1, sa.listTickets().list(null, SupportTicketStatus.ARQUIVADO, null).size());
+            assertEquals(0, sa.listTickets().list(null, null, null).size());
         }
     }
 

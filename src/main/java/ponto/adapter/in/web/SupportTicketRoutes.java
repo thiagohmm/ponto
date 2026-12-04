@@ -48,6 +48,9 @@ final class SupportTicketRoutes {
         for (SupportTicket t : all) {
             counts.merge(t.status().code(), 1, Integer::sum);
         }
+        // Arquivados ficam fora de `all`, então o chip "Arquivado" precisa da própria contagem.
+        counts.put(SupportTicketStatus.ARQUIVADO.code(),
+                svc.listTickets().list(null, SupportTicketStatus.ARQUIVADO, null).size());
 
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("tickets", filtered.stream().map(Json::json).toList());

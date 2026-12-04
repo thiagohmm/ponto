@@ -13,7 +13,7 @@ import java.sql.Statement;
  * with the final version half-way through.
  */
 public final class Migrations {
-    public static final int VERSION = 13;
+    public static final int VERSION = 14;
 
     static void apply(Db db) {
         int version = 0;
@@ -92,6 +92,17 @@ public final class Migrations {
             db.transaction(() -> {
                 createSupportTickets(db);
                 db.exec("UPDATE schema_migrations SET version = 13");
+                return null;
+            });
+            version = 13;
+        }
+        if (version == 13) {
+            db.transaction(() -> {
+                // v14: chamados podem ser arquivados; o CHECK passa a aceitar 'arquivado'.
+                db.exec("ALTER TABLE support_ticket DROP CONSTRAINT IF EXISTS support_ticket_status_check");
+                db.exec("ALTER TABLE support_ticket ADD CONSTRAINT support_ticket_status_check CHECK "
+                        + "(status IN ('aberto','em_andamento','aguardando','resolvido','fechado','arquivado'))");
+                db.exec("UPDATE schema_migrations SET version = " + VERSION);
                 return null;
             });
             return;
@@ -314,7 +325,7 @@ public final class Migrations {
                 + "upd TEXT NOT NULL DEFAULT to_char(now(), 'YYYY-MM-DD HH24:MI'))");
     }
 
-    /** v13: Per-company support ticket links with optional references to notes and kanban cards. */
+    /** v13/v14: Per-company support ticket links with optional references to notes and kanban cards. */
     static void createSupportTickets(Db db) {
         String created = "crea TEXT NOT NULL DEFAULT to_char(now(), 'YYYY-MM-DD HH24:MI')";
         String company = "company_id INTEGER NOT NULL REFERENCES company(id)";
@@ -325,7 +336,7 @@ public final class Migrations {
                 + "title TEXT NOT NULL, "
                 + "url TEXT NOT NULL, "
                 + "status TEXT NOT NULL DEFAULT 'aberto' "
-                + "CHECK (status IN ('aberto','em_andamento','aguardando','resolvido','fechado')), "
+                + "CHECK (status IN ('aberto','em_andamento','aguardando','resolvido','fechado','arquivado')), "
                 + "system TEXT NOT NULL DEFAULT '', "
                 + "opened_at TEXT NOT NULL, "
                 + "notes TEXT NOT NULL DEFAULT '', "

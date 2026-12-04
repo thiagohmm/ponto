@@ -8,7 +8,8 @@ public enum SupportTicketStatus {
     EM_ANDAMENTO("em_andamento", "Em andamento", false),
     AGUARDANDO("aguardando", "Aguardando", false),
     RESOLVIDO("resolvido", "Resolvido", true),
-    FECHADO("fechado", "Fechado", true);
+    FECHADO("fechado", "Fechado", true),
+    ARQUIVADO("arquivado", "Arquivado", true);
 
     private final String code;
     private final String label;
@@ -30,7 +31,7 @@ public enum SupportTicketStatus {
         for (SupportTicketStatus s : values()) {
             if (s.code.equals(norm)) return s;
         }
-        throw new Bad("status inválido: use aberto, em_andamento, aguardando, resolvido ou fechado");
+        throw new Bad("status inválido: use aberto, em_andamento, aguardando, resolvido, fechado ou arquivado");
     }
 
     public static SupportTicketStatus fromFilter(String raw) {

@@ -423,7 +423,8 @@ export type SupportTicketStatus =
   | "em_andamento"
   | "aguardando"
   | "resolvido"
-  | "fechado";
+  | "fechado"
+  | "arquivado";
 
 export const SUPPORT_TICKET_STATUSES: readonly { id: SupportTicketStatus; label: string }[] = [
   { id: "aberto", label: "Aberto" },
@@ -431,7 +432,12 @@ export const SUPPORT_TICKET_STATUSES: readonly { id: SupportTicketStatus; label:
   { id: "aguardando", label: "Aguardando" },
   { id: "resolvido", label: "Resolvido" },
   { id: "fechado", label: "Fechado" },
+  { id: "arquivado", label: "Arquivado" },
 ] as const;
+
+/** Status editáveis no formulário — arquivar/restaurar é feito pelos botões da lista. */
+export const SUPPORT_TICKET_FORM_STATUSES: readonly { id: SupportTicketStatus; label: string }[] =
+  SUPPORT_TICKET_STATUSES.filter((st) => st.id !== "arquivado");
 
 export type SupportTicket = {
   id: number;

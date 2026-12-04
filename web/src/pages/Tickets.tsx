@@ -2,12 +2,14 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { Link, useLocation } from "react-router-dom";
 import { api } from "../api";
 import {
+  SUPPORT_TICKET_FORM_STATUSES,
   SUPPORT_TICKET_STATUSES,
   type KanbanCard,
   type Note,
   type SupportTicket,
   type SupportTicketStatus,
 } from "../types";
+import { buildTicketsTxt, downloadTxt, ticketExportName } from "./ticketExport";
 import { useConfirm } from "../ui/Confirm";
 
 type FormState = {
@@ -98,6 +100,7 @@ export function TicketsPage() {
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
   const [expandedNotes, setExpandedNotes] = useState<Set<number>>(new Set());
+  const [selected, setSelected] = useState<Set<number>>(new Set());
 
   // Debounce text search so typing feels snappy without flooding the API
   useEffect(() => {
@@ -117,6 +120,13 @@ export function TicketsPage() {
       setTickets(res.tickets);
       setSystems(res.systems);
       setCounts(res.counts);
+      // Drop selections that vanished from the current filter.
+      setSelected((cur) => {
+        if (cur.size === 0) return cur;
+        const visible = new Set(res.tickets.map((t) => t.id));
+        const next = new Set([...cur].filter((id) => visible.has(id)));
+        return next.size === cur.size ? cur : next;
+      });
     } catch (e) {
       setError(e instanceof Error ? e.message : "Erro ao carregar chamados.");
     } finally {
@@ -128,7 +138,8 @@ export function TicketsPage() {
     void load();
   }, [load]);
 
-  // Global search lands here as `/chamados?ticket=<id>`: open that ticket.
+  // Global search lands here as `/chamados?ticket=<id>`: open that ticket
+  // (arquivados nunca abrem o formulário; só ficam marcados para exportação).
   const loc = useLocation();
   const seenTicket = useRef<Set<number>>(new Set());
   useEffect(() => {
@@ -137,7 +148,8 @@ export function TicketsPage() {
     const t = tickets.find((x) => x.id === id);
     if (t && !seenTicket.current.has(id)) {
       seenTicket.current.add(id);
-      openEditForm(t);
+      if (t.status === "arquivado") toggleSelect(t.id);
+      else openEditForm(t);
     }
   }, [loc.search, tickets]);
 
@@ -219,6 +231,51 @@ export function TicketsPage() {
     }
   }
 
+  async function onArchive(t: SupportTicket) {
+    const ok = await confirm({
+      title: "Arquivar chamado?",
+      message: `${t.code ? `[${t.code}] ` : ""}${t.title} sai da lista e só aparece no filtro "Arquivado".`,
+      ok: "Arquivar",
+    });
+    if (!ok) return;
+    setBusyId(t.id);
+    setError(null);
+    try {
+      await api.updateTicketStatus(t.id, { status: "arquivado", revision: t.revision });
+      setSelected((cur) => {
+        const next = new Set(cur);
+        next.delete(t.id);
+        return next;
+      });
+      if (form.id === t.id) setFormOpen(false);
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Não foi possível arquivar o chamado.");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function onRestore(t: SupportTicket) {
+    const ok = await confirm({
+      title: "Restaurar chamado?",
+      message: `${t.code ? `[${t.code}] ` : ""}${t.title} volta para a lista com o status "Aberto".`,
+      ok: "Restaurar",
+    });
+    if (!ok) return;
+    setBusyId(t.id);
+    setError(null);
+    try {
+      await api.updateTicketStatus(t.id, { status: "aberto", revision: t.revision });
+      if (form.id === t.id) setFormOpen(false);
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Não foi possível restaurar o chamado.");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
   async function onDelete(t: SupportTicket) {
     const ok = await confirm({
       title: "Excluir chamado?",
@@ -231,6 +288,11 @@ export function TicketsPage() {
     setError(null);
     try {
       await api.removeTicket(t.id);
+      setSelected((cur) => {
+        const next = new Set(cur);
+        next.delete(t.id);
+        return next;
+      });
       if (form.id === t.id) setFormOpen(false);
       await load();
     } catch (err) {
@@ -238,6 +300,34 @@ export function TicketsPage() {
     } finally {
       setBusyId(null);
     }
+  }
+
+  function toggleSelect(id: number) {
+    setSelected((cur) => {
+      const next = new Set(cur);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  function toggleAllVisible() {
+    setSelected((cur) => {
+      const ids = tickets.map((t) => t.id);
+      const allSelected = ids.length > 0 && ids.every((id) => cur.has(id));
+      return allSelected ? new Set<number>() : new Set(ids);
+    });
+  }
+
+  function clearSelection() {
+    setSelected(new Set());
+  }
+
+  function onExportSelected() {
+    const chosen = tickets.filter((t) => selected.has(t.id));
+    if (chosen.length === 0) return;
+    downloadTxt(ticketExportName(todayIso()), buildTicketsTxt(chosen));
+    clearSelection();
   }
 
   async function copyText(key: string, value: string) {
@@ -313,6 +403,34 @@ export function TicketsPage() {
         </div>
       )}
 
+      {tickets.length > 0 && (
+        <div className="tickets-select-bar">
+          <label className="tickets-select-all">
+            <input
+              type="checkbox"
+              aria-label="Selecionar todos os chamados visíveis"
+              checked={tickets.every((t) => selected.has(t.id))}
+              onChange={toggleAllVisible}
+            />
+            <span>Selecionar todos</span>
+          </label>
+          <span className="tickets-select-count" role="status">
+            {selected.size} selecionado{selected.size === 1 ? "" : "s"}
+          </span>
+          {selected.size > 0 && (
+            <button type="button" className="btn" onClick={clearSelection}>Limpar</button>
+          )}
+          <button
+            type="button"
+            className="btn primary"
+            disabled={selected.size === 0}
+            onClick={onExportSelected}
+          >
+            Exportar ({selected.size})
+          </button>
+        </div>
+      )}
+
       {formOpen && (
         <form className="card tickets-form" onSubmit={onSubmit} aria-label={form.id == null ? "Novo chamado" : "Editar chamado"}>
           <div className="tickets-form-head">
@@ -368,7 +486,7 @@ export function TicketsPage() {
                 value={form.status}
                 onChange={(e) => setForm({ ...form, status: e.target.value as SupportTicketStatus })}
               >
-                {SUPPORT_TICKET_STATUSES.map((st) => (
+                {SUPPORT_TICKET_FORM_STATUSES.map((st) => (
                   <option key={st.id} value={st.id}>{st.label}</option>
                 ))}
               </select>
@@ -458,25 +576,38 @@ export function TicketsPage() {
       ) : tickets.length === 0 ? (
         <div className="card tickets-empty">
           <p className="tickets-empty-title">
-            {totalCount === 0
-              ? "Nenhum chamado cadastrado nesta empresa."
-              : "Nenhum chamado encontrado para esse filtro."}
+            {statusFilter === "arquivado"
+              ? "Nenhum chamado arquivado."
+              : totalCount === 0
+                ? "Nenhum chamado cadastrado nesta empresa."
+                : "Nenhum chamado encontrado para esse filtro."}
           </p>
           <p className="muted">
-            {totalCount === 0
-              ? "Clique em \"+ Novo chamado\" para guardar o link, código, status e vínculos."
-              : "Limpe a busca ou troque o filtro de status/sistema."}
+            {statusFilter === "arquivado"
+              ? "Chamados arquivados só aparecem neste filtro."
+              : totalCount === 0
+                ? "Clique em \"+ Novo chamado\" para guardar o link, código, status e vínculos."
+                : "Limpe a busca ou troque o filtro de status/sistema."}
           </p>
         </div>
       ) : (
         <div className="tickets-list">
           {tickets.map((t) => {
             const isClosed = t.status === "resolvido" || t.status === "fechado";
+            const isArchived = t.status === "arquivado";
             return (
               <article
                 key={t.id}
-                className={"card ticket-row" + (isClosed ? " ticket-row-closed" : "")}
+                className={"card ticket-row"
+                  + (isArchived ? " ticket-row-archived" : isClosed ? " ticket-row-closed" : "")}
               >
+                <input
+                  type="checkbox"
+                  className="ticket-select"
+                  aria-label={`Selecionar ${t.title}`}
+                  checked={selected.has(t.id)}
+                  onChange={() => toggleSelect(t.id)}
+                />
                 <div className="ticket-main">
                   <div className="ticket-top">
                     {t.code && (
@@ -553,17 +684,28 @@ export function TicketsPage() {
                 </div>
 
                 <div className="ticket-actions">
-                  <select
-                    className={"ticket-status-select ticket-status-" + t.status}
-                    aria-label={`Status de ${t.title}`}
-                    value={t.status}
-                    disabled={busyId === t.id}
-                    onChange={(e) => void onQuickStatus(t, e.target.value as SupportTicketStatus)}
-                  >
-                    {SUPPORT_TICKET_STATUSES.map((st) => (
-                      <option key={st.id} value={st.id}>{st.label}</option>
-                    ))}
-                  </select>
+                  {isArchived ? (
+                    <button
+                      type="button"
+                      className="btn primary"
+                      disabled={busyId === t.id}
+                      onClick={() => void onRestore(t)}
+                    >
+                      Restaurar
+                    </button>
+                  ) : (
+                    <select
+                      className={"ticket-status-select ticket-status-" + t.status}
+                      aria-label={`Status de ${t.title}`}
+                      value={t.status}
+                      disabled={busyId === t.id}
+                      onChange={(e) => void onQuickStatus(t, e.target.value as SupportTicketStatus)}
+                    >
+                      {SUPPORT_TICKET_FORM_STATUSES.map((st) => (
+                        <option key={st.id} value={st.id}>{st.label}</option>
+                      ))}
+                    </select>
+                  )}
                   <a
                     href={t.url}
                     target="_blank"
@@ -579,13 +721,25 @@ export function TicketsPage() {
                   >
                     {copiedKey === `url-${t.id}` ? "Copiado!" : "Copiar link"}
                   </button>
-                  <button
-                    type="button"
-                    className="btn"
-                    onClick={() => openEditForm(t)}
-                  >
-                    Editar
-                  </button>
+                  {!isArchived && (
+                    <>
+                      <button
+                        type="button"
+                        className="btn"
+                        onClick={() => openEditForm(t)}
+                      >
+                        Editar
+                      </button>
+                      <button
+                        type="button"
+                        className="btn"
+                        disabled={busyId === t.id}
+                        onClick={() => void onArchive(t)}
+                      >
+                        Arquivar
+                      </button>
+                    </>
+                  )}
                   <button
                     type="button"
                     className="btn danger"

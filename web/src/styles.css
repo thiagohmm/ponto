@@ -2706,6 +2706,11 @@ td { padding: 14px 12px; }
   opacity: 0.78;
 }
 
+.ticket-chip-arquivado:not(.active) {
+  color: var(--muted);
+  border-style: dashed;
+}
+
 .tickets-controls {
   display: flex;
   flex-wrap: wrap;
@@ -2834,6 +2839,52 @@ td { padding: 14px 12px; }
 
 .ticket-row-closed {
   opacity: 0.72;
+}
+
+.ticket-row-archived {
+  opacity: 0.6;
+  border-style: dashed;
+}
+
+.ticket-select {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  margin-top: 4px;
+  cursor: pointer;
+  accent-color: var(--accent);
+}
+
+.tickets-select-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 10px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+  font-size: 12.5px;
+}
+
+.tickets-select-all {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.tickets-select-all input {
+  width: 15px;
+  height: 15px;
+  cursor: pointer;
+  accent-color: var(--accent);
+}
+
+.tickets-select-count {
+  opacity: 0.75;
+  margin-right: auto;
 }
 
 .ticket-main {
@@ -2983,6 +3034,13 @@ td { padding: 14px 12px; }
   background: var(--ok-bg);
   border-color: var(--ok-line);
   color: var(--ok-ink);
+}
+
+.ticket-status-arquivado {
+  background: var(--card);
+  border-color: var(--line);
+  color: var(--muted);
+  border-style: dashed;
 }
 
 @media (max-width: 780px) {

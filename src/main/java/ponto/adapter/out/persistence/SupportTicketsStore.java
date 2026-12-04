@@ -54,6 +54,10 @@ public final class SupportTicketsStore implements SupportTicketRepository {
                 if (status != null) {
                     sql.append(" AND t.status = ?");
                     args.add(status.code());
+                } else {
+                    // Sem filtro de status = lista padrão: arquivados só aparecem
+                    // quando o filtro é explicitamente 'arquivado'.
+                    sql.append(" AND t.status <> 'arquivado'");
                 }
                 if (system != null && !system.isBlank()) {
                     sql.append(" AND lower(t.system) = lower(?)");
@@ -80,7 +84,8 @@ public final class SupportTicketsStore implements SupportTicketRepository {
         synchronized (lock) {
             return db.transaction(() -> {
                 String sql = "SELECT system FROM support_ticket "
-                        + "WHERE company_id = ? AND system <> '' GROUP BY system ORDER BY lower(system), system";
+                        + "WHERE company_id = ? AND system <> '' AND status <> 'arquivado' "
+                        + "GROUP BY system ORDER BY lower(system), system";
                 try (var q = db.conn().prepareStatement(sql)) {
                     q.setInt(1, db.company());
                     try (var rs = q.executeQuery()) {
