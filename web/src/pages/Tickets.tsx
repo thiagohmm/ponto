@@ -97,6 +97,7 @@ export function TicketsPage() {
 
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
+  const [expandedNotes, setExpandedNotes] = useState<Set<number>>(new Set());
 
   // Debounce text search so typing feels snappy without flooding the API
   useEffect(() => {
@@ -521,7 +522,34 @@ export function TicketsPage() {
                     )}
                   </div>
 
-                  {t.notes && <p className="ticket-notes">{t.notes}</p>}
+                  {t.notes && (
+                    <>
+                      <p
+                        className={
+                          "ticket-notes" +
+                          (!expandedNotes.has(t.id) && t.notes.length > 400 ? " ticket-notes-collapsed" : "")
+                        }
+                      >
+                        {t.notes}
+                      </p>
+                      {t.notes.length > 400 && (
+                        <button
+                          type="button"
+                          className="ticket-notes-toggle"
+                          onClick={() =>
+                            setExpandedNotes((cur) => {
+                              const next = new Set(cur);
+                              if (next.has(t.id)) next.delete(t.id);
+                              else next.add(t.id);
+                              return next;
+                            })
+                          }
+                        >
+                          {expandedNotes.has(t.id) ? "Ver menos" : "Ver mais"}
+                        </button>
+                      )}
+                    </>
+                  )}
                 </div>
 
                 <div className="ticket-actions">

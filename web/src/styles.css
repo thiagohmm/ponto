@@ -2783,6 +2783,15 @@ td { padding: 14px 12px; }
   background: var(--paper);
   color: var(--ink);
   font-size: 13.5px;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.tickets-field textarea {
+  resize: vertical;
+  overflow-wrap: anywhere;
 }
 
 .tickets-field-wide {
@@ -2903,6 +2912,32 @@ td { padding: 14px 12px; }
   font-size: 13px;
   color: var(--muted);
   white-space: pre-line;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  min-width: 0;
+}
+
+.ticket-notes-collapsed {
+  display: -webkit-box;
+  -webkit-line-clamp: 5;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.ticket-notes-toggle {
+  align-self: flex-start;
+  border: none;
+  background: none;
+  padding: 0;
+  margin: 2px 0 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.ticket-notes-toggle:hover {
+  text-decoration: underline;
 }
 
 .ticket-actions {
