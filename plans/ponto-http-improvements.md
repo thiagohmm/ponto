@@ -162,8 +162,8 @@ hook de fábrica de `CloseableHttpClient`.
 - [x] Fase 5: OAuth2 client credentials, OIDC discovery, AWS SigV4, cookie jar por ambiente.
 - [x] Fase 6: upload multipart real na UI, download streaming para disco, previews (imagem/PDF/texto).
 - [x] `cd ponto-tools && mvn -B test` verde; build do jar; smoke manual.
-- [ ] Commit (convenção `feat(http): ...` do repositório) e `git push origin`.
-- [ ] Deploy: `./deploy/deploy.sh` (deploy.py) — build+verify completo, empacota
+- [x] Commit (convenção `feat(http): ...` do repositório) e `git push origin`.
+- [x] Deploy: `./deploy/deploy.sh` (deploy.py) — build+verify completo, empacota
       `ponto-tools.jar` em `web/public/downloads/` e publica no host remoto.
 
 ## Verification
