@@ -1,4 +1,4 @@
-import type { AssistJust, AssistNoteTags, AssistStatus, Bank, Company, CompanyList, Config, DayDigest, DayInfo, Diario, Entry, EntryList, Folder, Home, KanbanBoard, KanbanCard, KanbanCardFile, KanbanColumn, Note, NoteBacklinks, NoteFile, NoteList, NoteLinks, NoteRevision, NoteSearchResult, NoteTemplate, Sum, SupportTicket, SupportTicketList, SupportTicketStatus, Tag, VaultMeta, VaultRecord } from "./types";
+import type { AssistJust, AssistNoteTags, AssistStatus, Bank, Company, CompanyList, Config, DayDigest, DayInfo, Diario, Entry, EntryList, Folder, Home, KanbanBoard, KanbanCard, KanbanCardFile, KanbanColumn, Note, NoteBacklinks, NoteFile, NoteList, NoteLinks, NoteRevision, NoteSearchResult, NoteTemplate, SearchHit, Snippet, SqlClientConnections, Sum, SupportTicket, SupportTicketList, SupportTicketStatus, Tag, VaultMeta, VaultRecord } from "./types";
 import { ApiError } from "./types";
 
 export type EntrySave = { dia: string; tin: string; tout: string; just: string; closeOpen?: boolean; confirmMidnight?: boolean; confirmOverlap?: boolean };
@@ -251,6 +251,15 @@ export const api = {
   httpClientCollection: () => req<Record<string, unknown>>("/http-client/collection"),
   saveHttpClientCollection: (body: unknown) =>
     req<Record<string, unknown>>("/http-client/collection", { method: "PUT", body: JSON.stringify(body) }),
+
+  // ---- unified global search (Ctrl/Cmd+K) ----------------------------------
+  /** Hits across notes, support tickets and kanban cards (all domain data). */
+  search: (q: string) =>
+    req<{ hits: SearchHit[] }>("/search?q=" + encodeURIComponent(q)),
+  /** Shared SQL templates (same list the SQL client exposes in `SNIPPETS`). */
+  snippets: () => req<{ snippets: Snippet[] }>("/snippets"),
+  /** SQL client connections for the active company (plain JSON on the wire). */
+  getConnectionsBlob: () => req<SqlClientConnections>("/sql-client/connections"),
 
   // ---- chamados de suporte -------------------------------------------------
   tickets: (params?: { q?: string; status?: string; system?: string }) => {

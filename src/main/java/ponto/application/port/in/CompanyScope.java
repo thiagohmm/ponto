@@ -125,6 +125,9 @@ public interface CompanyScope {
     UpdateTicketUseCase updateTicket();
     DeleteTicketUseCase deleteTicket();
 
+    // Unified search (notes + tickets + kanban)
+    SearchProvider search();
+
     // Report exporter & vault backup
     ReportExporterPort reportExporter();
     VaultBackupPort vaultBackup();

@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { Link } from "react-router-dom";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { Link, useLocation } from "react-router-dom";
 import { api } from "../api";
 import {
   SUPPORT_TICKET_STATUSES,
@@ -126,6 +126,19 @@ export function TicketsPage() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  // Global search lands here as `/chamados?ticket=<id>`: open that ticket.
+  const loc = useLocation();
+  const seenTicket = useRef<Set<number>>(new Set());
+  useEffect(() => {
+    const id = Number(new URLSearchParams(loc.search).get("ticket"));
+    if (Number.isNaN(id)) return;
+    const t = tickets.find((x) => x.id === id);
+    if (t && !seenTicket.current.has(id)) {
+      seenTicket.current.add(id);
+      openEditForm(t);
+    }
+  }, [loc.search, tickets]);
 
   const ensureLinkOptions = useCallback(async () => {
     if (linksLoaded) return;

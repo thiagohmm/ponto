@@ -192,6 +192,7 @@ public final class Web {
         new HttpClientRoutes(this::service).register(app);
         new SqlClientRoutes(this::service).register(app);
         new SupportTicketRoutes(this::service).register(app);
+        new SearchRoutes(this::service).register(app);
         app.events(events -> events.serverStopped(svc::closeResources));
         return app;
     }

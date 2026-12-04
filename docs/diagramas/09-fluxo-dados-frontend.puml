@@ -37,6 +37,22 @@ alt 409 com need (midnight / overlap)
   page -> page : ConfirmProvider pede confirmação\ne reenvia com flag de confirmação
 end
 
+== Pesquisa global (Ctrl/Cmd+K) ==
+page -> api : api.search("CRM")
+api -> http : GET /api/search?q=CRM
+http -> before
+before -> svc : Service.forCompany(N).search()
+svc -> db : notas + chamados + kanban
+db --> svc : SearchHit[]
+svc --> page : {hits}
+
+page -> api : api.getConnectionsBlob()
+api -> http : GET /api/sql-client/connections
+http -> svc : blob encriptado (sem senha)
+svc --> page : blob
+note right : overlay filtra conexões/HTTP/snippets no browser —
+sem descriptografia no wire
+
 note over api
   types.ts espelha à mão os DTOs do Java —
   ao mudar um endpoint, atualize também

@@ -382,6 +382,42 @@ export type NoteSearchResult = {
   mode: string;
 };
 
+/** One unified global-search result. `route` is a client path to navigate to. */
+export type SearchHitKind = "note" | "ticket" | "card" | "http" | "connection" | "snippet";
+export type SearchHit = {
+  kind: SearchHitKind;
+  id: number | string;
+  title: string;
+  subtitle: string;
+  route: string;
+};
+
+/** A shared SQL template (same list the SQL client exposes in `SNIPPETS`). */
+export type Snippet = {
+  label: string;
+  sql: string;
+};
+
+/** A SQL client connection as stored by the local ponto-sql client (plaintext on the wire). */
+export type SqlClientConnection = {
+  id: string;
+  name: string;
+  type: string;
+  host: string;
+  port: number;
+  database: string;
+  user: string;
+  environment?: string;
+  jdbcUrl?: string;
+};
+
+/** Response of `GET /api/sql-client/connections`: connections plus server revision/timestamp. */
+export type SqlClientConnections = {
+  connections: SqlClientConnection[];
+  revision: number;
+  upd: string;
+};
+
 export type SupportTicketStatus =
   | "aberto"
   | "em_andamento"

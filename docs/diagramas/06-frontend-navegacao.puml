@@ -17,6 +17,7 @@ rectangle "Shell" as shell #E3F2FD {
   rectangle "ConfirmProvider\nUnsavedProvider\nConnection" as ctx
   rectangle "CompanyProvider\n(empresa ativa por aba,\nsessionStorage)" as company #F3E5F5
   rectangle "CompanyBar\nseletor de empresa" as bar #F3E5F5
+  rectangle "SearchOverlay\nCtrl/Cmd+K\nsempre presente,\nfora das rotas" as overlay #FFF3E0
 }
 
 rectangle "Pages (Routes, key=companyId)\ncada aba é um chunk lazy\n/cofre never sends plaintext" as pages #EDE7F6 {
@@ -48,5 +49,14 @@ note bottom of company
   O companyId é acrescentado às URLs por api.ts
   (companyUrl). Cada aba do navegador lembra a
   própria empresa — sem mudar a preferência do terminal.
+end note
+
+note bottom of overlay
+  A overlay de pesquisa global (ui/SearchOverlay.tsx) é
+  hospedada pela web SPA (único app com shell de rotas).
+  Os dados locais/seretos (conexões, requições HTTP,
+  snippets) são buscados no browser; notas/chamados/
+  cartões vêm de GET /api/search. Só nota/chamado/cartão
+  navega; os restantes mostram “disponível no cliente local”.
 end note
 @enduml

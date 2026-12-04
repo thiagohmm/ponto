@@ -8,6 +8,7 @@ import ponto.adapter.out.export.VaultFileAdapter;
 import ponto.adapter.out.persistence.*;
 import ponto.adapter.out.storage.Minio;
 import ponto.application.port.in.CompanyScope;
+import ponto.application.port.in.SearchProvider;
 import ponto.application.port.in.assist.*;
 import ponto.application.port.in.company.*;
 import ponto.application.port.in.config.*;
@@ -31,6 +32,7 @@ import ponto.application.usecase.sqlclient.*;
 import ponto.application.usecase.kanban.*;
 import ponto.application.usecase.notes.*;
 import ponto.application.usecase.tickets.*;
+import ponto.application.usecase.GlobalSearchInteractor;
 import ponto.application.usecase.timesheet.*;
 import ponto.application.usecase.vault.*;
 import ponto.domain.model.*;
@@ -143,6 +145,8 @@ public final class PontoApplication implements CompanyScope {
     private final CreateTicketUseCase createTicket;
     private final UpdateTicketUseCase updateTicket;
     private final DeleteTicketUseCase deleteTicket;
+
+    private final SearchProvider search;
 
     public PontoApplication(Db db) {
         this(db, Assist.env(), Embedder.env());
@@ -290,6 +294,9 @@ public final class PontoApplication implements CompanyScope {
         this.createTicket = new CreateTicketInteractor(ticketsRepo, cache, db::company);
         this.updateTicket = new UpdateTicketInteractor(ticketsRepo, cache, db::company);
         this.deleteTicket = new DeleteTicketInteractor(ticketsRepo, cache, db::company);
+
+        // Unified search across notes, tickets and kanban cards.
+        this.search = new GlobalSearchInteractor(searchNotes, listTickets, getKanbanBoard);
     }
 
     private Set<LocalDate> extraOffDays(CompaniesStore companiesRepo) {
@@ -411,6 +418,7 @@ public final class PontoApplication implements CompanyScope {
     @Override public SaveSqlClientConnectionsUseCase saveSqlClientConnections() { return saveSqlClientConnections; }
 
     @Override public ListTicketsQuery listTickets() { return listTickets; }
+    @Override public SearchProvider search() { return search; }
     @Override public CreateTicketUseCase createTicket() { return createTicket; }
     @Override public UpdateTicketUseCase updateTicket() { return updateTicket; }
     @Override public DeleteTicketUseCase deleteTicket() { return deleteTicket; }

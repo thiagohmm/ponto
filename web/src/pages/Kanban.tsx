@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { api } from "../api";
 import { KANBAN_BLOCK_KINDS, type KanbanCard, type KanbanColumn, type SupportTicket } from "../types";
 import { ApiError } from "../types";
@@ -38,6 +38,19 @@ export function KanbanPage() {
   useEffect(() => {
     reload().catch((e: unknown) => setErr(e instanceof Error ? e.message : "erro"));
   }, []);
+
+  // Global search lands here as `/kanban?card=<id>`: open that card.
+  const loc = useLocation();
+  const seenCard = useRef<Set<number>>(new Set());
+  useEffect(() => {
+    const id = Number(new URLSearchParams(loc.search).get("card"));
+    if (Number.isNaN(id)) return;
+    const card = board.cards.find((c) => c.id === id);
+    if (card && !seenCard.current.has(id)) {
+      seenCard.current.add(id);
+      openEdit(card);
+    }
+  }, [loc.search, board]);
 
   const cardsByColumn = useMemo(() => {
     const map = new Map<number, KanbanCard[]>();

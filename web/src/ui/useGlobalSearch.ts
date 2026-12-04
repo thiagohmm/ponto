@@ -1,0 +1,266 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { api } from "../api";
+import { noteMatches } from "../pages/noteSearch";
+import type {
+  SearchHit,
+  SearchHitKind,
+  Snippet,
+  SqlClientConnection,
+} from "../types";
+
+/** Domains the overlay can never navigate to — selecting them shows a hint instead. */
+export const NAVIGABLE_KINDS = new Set<SearchHitKind>(["note", "ticket", "card"]);
+
+/** Human labels per kind, used by the overlay result rows. */
+export const KIND_LABEL: Record<SearchHitKind, string> = {
+  note: "Nota",
+  ticket: "Chamado",
+  card: "Cartão",
+  connection: "Conexão",
+  http: "HTTP",
+  snippet: "Snippet",
+};
+
+/** Every searchable field of a connection, flattened for client-side matching. Passwords excluded. */
+export function connectionHaystack(c: SqlClientConnection): string {
+  return [c.name, c.type, c.host, String(c.port), c.database, c.user, c.environment, c.jdbcUrl]
+    .filter((v) => v != null && v !== "")
+    .join(" ");
+}
+
+/** Snippet haystack: label + sql, so typing either opens the right template. */
+export function snippetHaystack(s: Snippet): string {
+  return [s.label, s.sql].join(" ");
+}
+
+export function buildConnectionHits(conns: SqlClientConnection[], query: string): SearchHit[] {
+  if (!query.trim()) return [];
+  return conns
+    .filter((c) => noteMatches(query, connectionHaystack(c)))
+    .map((c) => ({
+      kind: "connection",
+      id: c.id,
+      title: c.name || c.host,
+      subtitle: [c.type, c.host, c.database, c.environment].filter((v) => v != null && v !== "").join(" · "),
+      route: `connection:${c.id}`,
+    }));
+}
+
+export function buildSnippetHits(snippets: Snippet[], query: string, limit = 8): SearchHit[] {
+  // Empty query: surface the templates so they are browsable on open; otherwise
+  // filter by the terms and cap the list.
+  const list = query.trim() ? snippets.filter((s) => noteMatches(query, snippetHaystack(s))) : snippets;
+  return list.slice(0, limit).map((s) => ({
+      kind: "snippet",
+      id: s.label,
+      title: s.label,
+      subtitle: previewSql(s.sql),
+      route: `snippet:${s.label}`,
+    }));
+}
+
+export function buildHttpHits(httpClient: unknown, query: string): SearchHit[] {
+  if (!query.trim() || httpClient == null) return [];
+  try {
+    const text = typeof httpClient === "string" ? httpClient : JSON.stringify(httpClient);
+    return noteMatches(query, text)
+      ? [{ kind: "http", id: 0, title: "Requisições HTTP", subtitle: "collection da empresa · cliente local", route: "http" }]
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function previewSql(sql: string): string {
+  const line = sql.split("\n").find((l) => l.trim());
+  return (line ?? sql).slice(0, 70);
+}
+
+type Group = { kind: SearchHitKind; label: string; hits: SearchHit[] };
+
+/** Server hits (note/ticket/card) first, then connections, HTTP, snippets — each group non-empty only. */
+export function groupSearch(hits: SearchHit[]): Group[] {
+  const byKind = new Map<SearchHitKind, SearchHit[]>();
+  for (const h of hits) {
+    const list = byKind.get(h.kind) ?? [];
+    list.push(h);
+    byKind.set(h.kind, list);
+  }
+  const order: SearchHitKind[] = ["note", "ticket", "card", "connection", "http", "snippet"];
+  return order
+    .filter((k) => byKind.get(k)?.length)
+    .map((k) => ({ kind: k, label: KIND_LABEL[k], hits: byKind.get(k)! }));
+}
+
+export type GlobalSearchState = {
+  open: boolean;
+  query: string;
+  loading: boolean;
+  error: string | null;
+  groups: Group[];
+  localStatus: string | null;
+};
+
+type StableData = {
+  snippets: Snippet[];
+  connections: SqlClientConnection[];
+  httpClient: unknown;
+};
+
+/**
+ * Global search: the `Cmd/Ctrl+K` trigger, the debounced query, the fetch (server
+ * hits + a one-shot snippets/connections/http), the client-side matching for the
+ * opaque domains, and navigation on selection.
+ */
+export function useGlobalSearch() {
+  const nav = useNavigate();
+  const [open, setOpen] = useState(false);
+  const [query, setQueryState] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [localStatus, setStatus] = useState<string | null>(null);
+  const [stale, setStale] = useState<StableData>({ snippets: [], connections: [], httpClient: {} });
+  const [hits, setHits] = useState<SearchHit[]>([]);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const controllerRef = useRef<AbortController | null>(null);
+
+  const loadStable = useCallback(async () => {
+    const [snips, conns, http] = await Promise.allSettled([
+      api.snippets(),
+      api.getConnectionsBlob(),
+      api.httpClientCollection(),
+    ]);
+    setStale({
+      snippets: snips.status === "fulfilled" ? snips.value.snippets : [],
+      connections: conns.status === "fulfilled" ? conns.value.connections : [],
+      httpClient: http.status === "fulfilled" ? http.value : {},
+    });
+    if (snips.status === "rejected" && conns.status === "rejected" && http.status === "rejected") {
+      setError("Não foi possível carregar as fontes locais.");
+    }
+  }, []);
+
+  const setQuery = useCallback(
+    (q: string) => {
+      setQueryState(q);
+      if (debounceRef.current) clearTimeout(debounceRef.current);
+      if (controllerRef.current) controllerRef.current.abort();
+      setStatus(null);
+      if (!q.trim()) {
+        // Empty query: no server fetch — just keep the SQL templates browsable.
+        setHits(buildSnippetHits(stale.snippets, ""));
+        setLoading(false);
+        return;
+      }
+      setLoading(true);
+      const t = setTimeout(() => {
+        const controller = new AbortController();
+        controllerRef.current = controller;
+        api.search(q)
+          .then((res) => {
+            if (controller.signal.aborted) return;
+            const server = res.hits ?? [];
+            const local = [
+              ...buildConnectionHits(stale.connections, q),
+              ...buildHttpHits(stale.httpClient, q),
+              ...buildSnippetHits(stale.snippets, q),
+            ];
+            setHits([...server, ...local]);
+            setError(null);
+          })
+          .catch((e: unknown) => {
+            if (controller.signal.aborted) return;
+            setError(e instanceof Error ? e.message : "erro na busca");
+          })
+          .finally(() => setLoading(false));
+      }, 150);
+      debounceRef.current = t;
+    },
+    [stale],
+  );
+
+  const reset = useCallback(() => {
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    if (controllerRef.current) controllerRef.current.abort();
+    setQueryState("");
+    setHits([]);
+    setLoading(false);
+    setStatus(null);
+    setError(null);
+  }, []);
+
+  const openSearch = useCallback(() => {
+    void loadStable();
+    setOpen(true);
+  }, [loadStable]);
+
+  const closeSearch = useCallback(() => {
+    setOpen(false);
+    reset();
+  }, [reset]);
+
+  /** Navigate for domain data; for opaque domains, surface a hint instead of navigating. */
+  const onSelect = useCallback(
+    (hit: SearchHit) => {
+      if (NAVIGABLE_KINDS.has(hit.kind)) {
+        nav(hit.route);
+        closeSearch();
+      } else {
+        setStatus(`disponível no cliente local`);
+      }
+    },
+    [nav, closeSearch],
+  );
+
+  useEffect(() => {
+    if (!open) return;
+    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        closeSearch();
+      }
+    };
+    inputRef.current?.focus();
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      previous?.focus();
+    };
+  }, [open, closeSearch]);
+
+  useEffect(() => () => {
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    if (controllerRef.current) controllerRef.current.abort();
+  }, []);
+
+  // On an empty query the opaque domains (connections/http) have nothing to match
+  // against, so surface the SQL templates for browsing. Once the user types, the
+  // already-computed `hits` (server + local) are the source of truth.
+  const groups = useMemo(
+    () => (query.trim() || hits.length)
+      ? groupSearch(hits)
+      : groupSearch(buildSnippetHits(stale.snippets, "")),
+    [query, hits, stale.snippets],
+  );
+
+  const state: GlobalSearchState = {
+    open,
+    query,
+    loading,
+    error,
+    groups,
+    localStatus,
+  };
+
+  return {
+    state,
+    inputRef,
+    openSearch,
+    closeSearch,
+    setQuery,
+    onSelect,
+  };
+}

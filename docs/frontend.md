@@ -63,6 +63,28 @@ web/src/
 
 As `Routes` são remontadas com `key={companyId}` — trocar a empresa remonta as páginas (sem estado velho de outra empresa).
 
+## Pesquisa global (Ctrl/Cmd+K)
+
+Uma única overlay (`ui/SearchOverlay.tsx`) atravessa os seis mundos de dados de uma vez. Ela é colocada sempre presente no `Shell` (fora das rotas) e aberta por `Cmd`/`Ctrl`+K em qualquer página; fechada por `Esc` (ou clicando fora). A busca é **híbrida**: os dados secretos/locais são resolvidos no browser, o resto vem do backend.
+
+| Fonte | chamada `api.ts` | Onde vive | Ao selecionar |
+|---|---|---|---|
+| Notas, chamados, cartões | `api.search(q)` → `{hits: SearchHit[]}` | backend `/api/search` (agrega notas + chamados + kanban) | navega: `/notas/:id`, `/chamados?ticket=<id>`, `/kanban?card=<id>` |
+| Conexões SQL | `api.getConnectionsBlob()` → blob | `/api/sql-client/connections` | “disponível no cliente local” — busca no plaintext do blob, sem senha nem descriptografia |
+| Requisições HTTP | `api.httpClientCollection()` | `/api/http-client/collection` | “disponível no cliente local” |
+| Snippets | `api.snippets()` → `{snippets}` | backend estático `/api/snippets` | preview do SQL + “disponível no cliente local” |
+
+Fluxo (`ui/useGlobalSearch.ts`):
+1. Digita → `debounce` ~150ms → `api.search(q)` (**server hits**) **e** em paralelo `api.getConnectionsBlob()`, `api.snippets()`, `api.httpClientCollection()` (recursos locais); a primeira query também pré-carrega essas fontes.
+2. O overlay agrupa por domínio (`groupSearch`, badge por `kind`) e filtra client-side as conexões, HTTP e snippets via `noteMatches` (`connectionHaystack` / `snippetHaystack`).
+3. Ao abrir: `useNavigate` navega **só** para `note`/`ticket`/`card` (`NAVIGABLE_KINDS`); os domínios locais mostram “disponível no cliente local” sem navegação.
+
+Notas:
+- **Conexões no plaintext**: `api.getConnectionsBlob()` já devolve o JSON das conexões (sem a senha); o overlay busca pelos campos delas localmente — não há descriptografia no wire.
+- `useGlobalSearch.ts` exporta `connectionHaystack`, `snippetHaystack`, `buildConnectionHits`, `buildSnippetHits`, `buildHttpHits`, `groupSearch`, `NAVIGABLE_KINDS` e `KIND_LABEL`.
+- Os endpoints `/api/search` e `/api/snippets` também estão listados em [backend.md](backend.md) — atualize os dois lados juntos.
+- A lista de snippets é duplicada em `web-sql`; o teste Java `SnippetsDriftTest` compara as duas e falha se divergirem.
+
 ## Fluxo de dados
 
 ![Fluxo de dados](diagramas/img/fluxo-dados-frontend.svg)
@@ -133,6 +155,8 @@ Os dois clientes locais sincronizam com o banco Ponto (https://ponto-thiagohmm1.
   needs real AES-GCM — a mock would prove nothing. `test/vault-node.mjs` (the repo's third implementation) is read
   straight from `process.cwd()/..` so the browser code is checked against the same bytes the Java tests check.
 - **Playwright** (`web/e2e/`, `playwright.config.ts`): fluxo ponta a ponta no Chromium; requer `npx playwright install chromium`.
+- **JUnit** (`test/`, raiz do maven): `GlobalSearchInteractorTest` cobre a agregação de `/api/search` (domínios, rotas, fallbacks, excerpt) e `SnippetsDriftTest` garante que `Snippets.CATALOG` não divergiu do `SNIPPETS` de `web-sql`.
+- ⚠️ **Build do e2e**: o teste roda contra o JAR gordo, que embute `web/dist`. Rode `npm --prefix web run build` **antes** de `mvn package`, senão o bundle servido não tem o código novo e o teste falha por um motivo enganoso.
 - Rodam no CI junto com o backend (`.github/workflows/`).
 - **Mudou um fluxo visível?** Atualize o teste E2E correspondente no mesmo PR.
 

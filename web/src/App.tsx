@@ -6,6 +6,7 @@ import { UnsavedProvider } from "./ui/Unsaved";
 import { Connection } from "./ui/Connection";
 import { BrandMark } from "./ui/BrandMark";
 import { ConfirmProvider } from "./ui/Confirm";
+import { SearchOverlay } from "./ui/SearchOverlay";
 
 // Uma aba = um arquivo. O carregamento inicial leva só a casca e a tela que o
 // usuário abriu; notas, kanban, exportação e configurações vêm quando pedidas
@@ -139,6 +140,7 @@ function Shell() {
           </main>
         </div>
       </div>
+      <SearchOverlay />
     </CompanyProvider></UnsavedProvider></ConfirmProvider>
   );
 }

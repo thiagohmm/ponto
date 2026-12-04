@@ -167,3 +167,24 @@ test("the cofre opens with a master password and never puts a secret in the page
   await page.locator(".cofre-gate").getByRole("button", { name: "Open" }).click();
   await expect(page.getByText(/wrong master password/i)).toBeVisible();
 });
+
+test("the global search (Ctrl/Cmd+K) opens from any page, finds a note, and navigates to it", async ({ page, request }) => {
+  await apiLogin(request);
+  const catalog = await (await request.get("/api/companies")).json();
+  const note = await (await request.post("/api/notes?companyId=" + catalog.activeId, { data: { title: "Prova CRM 2026", body: "reprovedor noturno" } })).json();
+  await uiLogin(page);
+  await page.goto("/notas");
+
+  const trigger = process.platform === "darwin" ? "Meta+k" : "Control+k";
+  await page.locator("#conteudo").click();
+  await page.keyboard.press(trigger);
+  await expect(page.getByRole("dialog")).toBeVisible();
+
+  await page.getByRole("textbox").fill("CRM");
+  // the result lives inside the dialog, not behind the translucent backdrop
+  const row = page.locator(".search-dialog button").filter({ hasText: "Prova CRM 2026" });
+  await expect(row).toBeVisible({ timeout: 5000 });
+
+  await row.click();
+  await expect(page).toHaveURL("/notas/" + note.id);
+});
