@@ -13,7 +13,7 @@ async function uiLogin(page: Page) {
   await page.getByLabel("Usuário").fill(USER);
   await page.getByLabel("Senha").fill(PASS);
   await page.getByRole("button", { name: "Entrar" }).click();
-  await expect(page.getByRole("heading", { name: "Registros" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
 }
 
 test("two tabs select independent companies and keep that choice after reloading", async ({ browser, request }) => {
@@ -118,7 +118,7 @@ test("login is required before opening the workspace", async ({ page, request })
   await expect(page.getByRole("alert")).toBeVisible();
   await page.getByLabel("Senha").fill(PASS);
   await page.getByRole("button", { name: "Entrar" }).click();
-  await expect(page.getByRole("heading", { name: "Registros" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
 });
 
 test("the cofre opens with a master password and never puts a secret in the page text", async ({ page, request }) => {

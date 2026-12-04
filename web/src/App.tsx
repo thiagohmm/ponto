@@ -13,6 +13,7 @@ import { SearchOverlay } from "./ui/SearchOverlay";
 // (e pré-carregam no hover/focus da barra lateral).
 const LOADERS = {
   "/": () => import("./pages/Home"),
+  "/registros": () => import("./pages/Registros"),
   "/novo": () => import("./pages/Form"),
   "/soma": () => import("./pages/Sum"),
   "/diario": () => import("./pages/Diario"),
@@ -36,6 +37,7 @@ function prefetchRoute(path: string) {
 }
 
 const HomePage = lazy(() => LOADERS["/"]().then((m) => ({ default: m.HomePage })));
+const RegistrosPage = lazy(() => LOADERS["/registros"]().then((m) => ({ default: m.RegistrosPage })));
 const FormPage = lazy(() => LOADERS["/novo"]().then((m) => ({ default: m.FormPage })));
 const SumPage = lazy(() => LOADERS["/soma"]().then((m) => ({ default: m.SumPage })));
 const DiarioPage = lazy(() => LOADERS["/diario"]().then((m) => ({ default: m.DiarioPage })));
@@ -57,7 +59,8 @@ function Ico({ path }: { path: string }) {
 }
 
 const TABS = [
-  { to: "/", end: true, label: "Registros", path: "M8 4h8l1 3H7zM5 8h14v12H5zM9 12h6" },
+  { to: "/", end: true, label: "Dashboard", path: "M3 20h18M6 20v-7M12 20V5M18 20v-4" },
+  { to: "/registros", label: "Registros", path: "M8 4h8l1 3H7zM5 8h14v12H5zM9 12h6" },
   { to: "/novo", label: "Novo registro", path: "M12 5v14M5 12h14" },
   { to: "/soma", label: "Resumo de horas", path: "M5 7h14M12 7v4M7 17h10M12 13v8" },
   { to: "/exportar", label: "Exportar", path: "M12 4v12M8 12l4 4 4-4M5 20h14" },
@@ -109,7 +112,9 @@ function Shell() {
             ? "Cliente HTTP local: a requisição sai da sua máquina, não do servidor."
             : loc.pathname === "/sql"
               ? "Cliente SQL local: Oracle, PostgreSQL, MySQL e SQL Server — direto na sua máquina."
-              : "Organize sua rotina e acompanhe cada hora.";
+              : loc.pathname === "/registros"
+                ? "Todos os registros de ponto — bata, filtre e marque falta/normal."
+                : "Visão geral da jornada: horas, saldo, tarefas e bloqueios.";
   return (
     <ConfirmProvider><UnsavedProvider><Connection /><CompanyProvider>
       <div className={vault ? "workspace notes-workspace" : kanban ? "workspace kanban-workspace" : "workspace"}>
@@ -163,6 +168,7 @@ function Pages() {
     <Suspense fallback={<p className="muted" role="status">Carregando…</p>}>
       <Routes key={active?.id ?? 0}>
         <Route path="/" element={<HomePage />} />
+        <Route path="/registros" element={<RegistrosPage />} />
         <Route path="/novo" element={<FormPage />} />
         <Route path="/edit/:id" element={<FormPage />} />
         <Route path="/soma" element={<SumPage />} />

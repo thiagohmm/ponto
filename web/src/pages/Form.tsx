@@ -149,13 +149,13 @@ export function FormPage() {
       if (editing) {
         await api.update(Number(id), body);
         markClean();
-        nav("/");
+        nav("/registros");
         return;
       }
       await api.create(body);
       if (!outro) {
         markClean();
-        nav("/");
+        nav("/registros");
         return;
       }
       // cadastro contínuo: o mesmo dia, o par limpo, o foco de volta na entrada
