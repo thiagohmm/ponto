@@ -160,7 +160,7 @@ class BackupTest(unittest.TestCase):
             body = query('SELECT body FROM note')
             self.assertEqual(NOTE_BODY, body)
             version = query('SELECT version FROM schema_migrations')
-            self.assertEqual('13', version)
+            self.assertEqual('14', version)
 
             # 5) rollback: a dump that passes verify but cannot be restored
             # must leave the system exactly as it was — previous directories
