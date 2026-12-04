@@ -17,18 +17,32 @@ public final class SendHttpRequestInteractor implements SendHttpRequestUseCase {
     private final ManageKeychainSecretUseCase secrets;
     private final String windowsHost;
     private final long defaultMaxBytes;
+    private final ponto.tools.http.application.port.out.JsonPort json;
 
     public SendHttpRequestInteractor(HttpClientPort httpClient, OAuth2Port oauth,
                                      ManageKeychainSecretUseCase secrets,
                                      String windowsHost, long defaultMaxBytes) {
+        this(httpClient, oauth, secrets, windowsHost, defaultMaxBytes, null);
+    }
+
+    public SendHttpRequestInteractor(HttpClientPort httpClient, OAuth2Port oauth,
+                                     ManageKeychainSecretUseCase secrets,
+                                     String windowsHost, long defaultMaxBytes,
+                                     ponto.tools.http.application.port.out.JsonPort json) {
         this.httpClient = httpClient;
         this.oauth = oauth;
         this.secrets = secrets;
         this.windowsHost = (windowsHost == null || windowsHost.isBlank()) ? null : windowsHost;
         this.defaultMaxBytes = defaultMaxBytes;
+        this.json = json;
     }
 
     @Override public long defaultMaxBytes() { return defaultMaxBytes; }
+
+    @Override
+    public boolean cancel(String requestId) {
+        return httpClient.cancel(requestId);
+    }
 
     @Override
     public SendResult execute(SendCommand cmd) {
@@ -64,17 +78,20 @@ public final class SendHttpRequestInteractor implements SendHttpRequestUseCase {
         }
 
         long maxBytes = cmd.maxBytes() > 0 ? cmd.maxBytes() : defaultMaxBytes;
+        List<HttpModels.Header> finalHeaders = withAwsSigHeaders(cmd, resolved, headers, body);
         HttpModels.HttpResponse res = httpClient.send(new HttpModels.HttpRequest(
-                cmd.method(), resolved, headers, body, cmd.followRedirects(), cmd.timeoutSeconds(), maxBytes));
+                cmd.method(), resolved, finalHeaders, body, cmd.followRedirects(), cmd.timeoutSeconds(), maxBytes,
+                null, null, cmd.files(), cmd.requestId(), cmd.tls(), cmd.proxy(), cmd.cookieJarId(), cmd.saveTo()));
 
         if (useOAuth && res.status() == 401) {
             String fresh;
             try { fresh = oauth.refresh(oauthConnId); }
             catch (Exception e) { throw new IllegalArgumentException("Falha ao renovar token OAuth2: " + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage())); }
             if (fresh != null && !fresh.isBlank()) {
-                headers = withOAuthBearer(headers, fresh);
+                finalHeaders = withOAuthBearer(withAwsSigHeaders(cmd, resolved, finalHeaders, body), fresh);
                 res = httpClient.send(new HttpModels.HttpRequest(
-                        cmd.method(), resolved, headers, body, cmd.followRedirects(), cmd.timeoutSeconds(), maxBytes));
+                        cmd.method(), resolved, finalHeaders, body, cmd.followRedirects(), cmd.timeoutSeconds(), maxBytes,
+                        null, null, cmd.files(), cmd.requestId(), cmd.tls(), cmd.proxy(), cmd.cookieJarId(), cmd.saveTo()));
             }
         }
 
@@ -87,7 +104,9 @@ public final class SendHttpRequestInteractor implements SendHttpRequestUseCase {
                 jwtPayload = oauth.jwtPayload(tok);
             }
         }
-        return new SendResult(res, resolved, mappedFrom, maxBytes, jwtHeader, jwtPayload);
+        return new SendResult(res, resolved, mappedFrom, maxBytes, jwtHeader, jwtPayload,
+                ponto.tools.http.domain.Extracts.apply(cmd.extracts(), res,
+                        text -> ponto.tools.http.application.port.out.JsonPort.safeParse(json, text)));
     }
 
     private static List<HttpModels.Header> withOAuthBearer(List<HttpModels.Header> headers, String token) {
@@ -97,6 +116,35 @@ public final class SendHttpRequestInteractor implements SendHttpRequestUseCase {
             out.add(h);
         }
         out.add(new HttpModels.Header("Authorization", "Bearer " + token));
+        return out;
+    }
+
+    /** Adds AWS SigV4 headers when the command carries aws config (Fase 5). */
+    private List<HttpModels.Header> withAwsSigHeaders(SendCommand cmd, String url,
+                                                      List<HttpModels.Header> headers, String body) {
+        HttpModels.HttpExecutorAws aws = cmd.aws();
+        if (aws == null) return headers;
+        String akid = secrets.resolveSecrets(aws.accessKeyId(), cmd.secretKeys());
+        String secret = secrets.resolveSecrets(aws.secretAccessKey(), cmd.secretKeys());
+        String session = aws.sessionToken() == null ? null : secrets.resolveSecrets(aws.sessionToken(), cmd.secretKeys());
+        var sig = ponto.tools.http.domain.AwsSigV4Signer.sign(
+                cmd.method(), url, headers,
+                body == null ? new byte[0] : body.getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                aws.service(), aws.region(),
+                new ponto.tools.http.domain.AwsSigV4Signer.Credentials(akid, secret, session));
+        List<HttpModels.Header> out = new ArrayList<>();
+        for (HttpModels.Header h : headers) {
+            if (h != null && h.name() != null
+                    && (h.name().equalsIgnoreCase("authorization") || h.name().equalsIgnoreCase("x-amz-date")
+                        || h.name().equalsIgnoreCase("x-amz-content-sha256") || h.name().equalsIgnoreCase("x-amz-security-token"))) continue;
+            out.add(h);
+        }
+        out.add(new HttpModels.Header("Authorization", sig.authorization()));
+        out.add(new HttpModels.Header("X-Amz-Date", sig.amzDate()));
+        out.add(new HttpModels.Header("X-Amz-Content-SHA256", sig.contentSha256()));
+        if (sig.sessionToken() != null && !sig.sessionToken().isBlank()) {
+            out.add(new HttpModels.Header("X-Amz-Security-Token", sig.sessionToken()));
+        }
         return out;
     }
 

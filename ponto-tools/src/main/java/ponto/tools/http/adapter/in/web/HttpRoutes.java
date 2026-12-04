@@ -3,6 +3,7 @@ package ponto.tools.http.adapter.in.web;
 import io.javalin.Javalin;
 import io.javalin.http.Context;
 import ponto.tools.http.application.port.in.HttpToolScope;
+import ponto.tools.http.application.port.in.RunCollectionUseCase;
 import ponto.tools.http.application.port.in.SendHttpRequestUseCase;
 import ponto.tools.http.domain.CurlParser;
 import ponto.tools.http.domain.HttpModels;
@@ -19,6 +20,7 @@ public final class HttpRoutes {
 
     public void register(Javalin app) {
         app.post("/api/send", this::send);
+        app.post("/api/send/cancel", this::cancelSend);
         app.post("/api/import-curl", this::importCurl);
         app.get("/api/collection", this::getCollection);
         app.put("/api/collection", this::putCollection);
@@ -32,10 +34,16 @@ public final class HttpRoutes {
         app.put("/api/keychain/set", this::keychainSet);
         app.delete("/api/keychain/delete", this::keychainDelete);
         app.post("/api/oauth/start", this::oauthStart);
+        app.post("/api/oauth/cc", this::oauthClientCredentials);
+        app.post("/api/oauth/discover", this::oauthDiscover);
         app.get("/api/oauth/status", this::oauthStatus);
         app.post("/api/oauth/refresh", this::oauthRefresh);
         app.post("/api/oauth/disconnect", this::oauthDisconnect);
         app.post("/api/openapi/import", this::openApiImport);
+        app.post("/api/runner/run", this::runnerRun);
+        app.post("/api/runner/cancel", this::runnerCancel);
+        app.get("/api/runner/state", this::runnerState);
+        app.sse("/api/runner/progress", this::runnerProgress);
         app.get("/api/health", ctx -> ctx.json(Map.of("ok", true)));
     }
 
@@ -209,12 +217,23 @@ public final class HttpRoutes {
         }
         try {
             long maxBytes = in.maxBytes == null ? scope.sendHttpRequest().defaultMaxBytes() : in.maxBytes;
+            List<HttpModels.Extract> extracts = new ArrayList<>();
+            if (in.extracts != null) {
+                for (ExtractIn e : in.extracts) {
+                    if (e == null || e.var == null || e.var.isBlank()) continue;
+                    extracts.add(new HttpModels.Extract(e.var, e.kind, e.path, e.enabled));
+                }
+            }
             SendHttpRequestUseCase.SendResult sr = scope.sendHttpRequest().execute(new SendHttpRequestUseCase.SendCommand(
                     in.method, in.url, headers, in.body,
                     in.followRedirects == null || in.followRedirects,
                     in.timeoutSeconds == null ? 30 : in.timeoutSeconds,
                     maxBytes, Boolean.TRUE.equals(in.mapWindowsHost),
-                    in.secretKeys, in.oauthConnectionId));
+                    in.secretKeys, in.oauthConnectionId,
+                    in.requestId == null || in.requestId.isBlank() ? null : in.requestId,
+                    extracts, toTls(in.tls), toProxy(in.proxy), toAws(in.aws),
+                    in.cookieJar == null || in.cookieJar.isBlank() ? null : in.cookieJar,
+                    toFiles(in.files), in.saveTo == null || in.saveTo.isBlank() ? null : in.saveTo));
             HttpModels.HttpResponse res = sr.response();
             Map<String, Object> out = new LinkedHashMap<>();
             out.put("status", res.status());
@@ -223,7 +242,8 @@ public final class HttpRoutes {
             out.put("contentType", res.contentType());
             out.put("body", res.body());
             out.put("bodyBase64", res.bodyBase64());
-            out.put("bodyBytes", res.body() == null ? 0 : res.body().length());
+            out.put("bodyBytes", res.bodyBytes());
+            if (res.savedTo() != null) out.put("savedTo", res.savedTo());
             out.put("error", res.error());
             out.put("url", sr.resolvedUrl());
             if (res.truncated()) {
@@ -242,10 +262,109 @@ public final class HttpRoutes {
                         "header", sr.oauthJwtHeader() == null ? Map.of() : sr.oauthJwtHeader(),
                         "payload", sr.oauthJwtPayload() == null ? Map.of() : sr.oauthJwtPayload()));
             }
+            if (sr.extracted() != null && !sr.extracted().isEmpty()) {
+                out.put("extracted", sr.extracted());
+            }
             ctx.json(out);
         } catch (IllegalArgumentException e) {
             ctx.status(400).json(Map.of("error", e.getMessage()));
         }
+    }
+
+    @SuppressWarnings("unchecked")
+    private void cancelSend(Context ctx) {
+        Map<?, ?> body = ctx.bodyAsClass(Map.class);
+        String requestId = body == null ? null : String.valueOf(body.get("requestId"));
+        boolean cancelled = requestId != null && !"null".equals(requestId) && !requestId.isBlank()
+                && scope.sendHttpRequest().cancel(requestId);
+        ctx.json(Map.of("ok", cancelled));
+    }
+
+    // —— Collection Runner (Fase 3) ——
+
+    @SuppressWarnings("unchecked")
+    private void runnerRun(Context ctx) {
+        Map<?, ?> body = ctx.bodyAsClass(Map.class);
+        String folderId = body == null ? null : (body.get("folderId") == null ? null : String.valueOf(body.get("folderId")));
+        String environmentId = body == null ? null : (body.get("environmentId") == null ? null : String.valueOf(body.get("environmentId")));
+        long delayMs = body != null && body.get("delayMs") instanceof Number n ? n.longValue() : 0;
+        boolean stopOnFailure = body != null && Boolean.TRUE.equals(body.get("stopOnFailure"));
+        try {
+            scope.runCollection().start(new ponto.tools.http.application.port.in.RunCollectionUseCase.StartCommand(
+                    folderId, environmentId, delayMs, stopOnFailure));
+            ctx.json(Map.of("ok", true));
+        } catch (IllegalArgumentException e) {
+            ctx.status(409).json(Map.of("error", e.getMessage() == null ? "Run em andamento." : e.getMessage()));
+        }
+    }
+
+    private void runnerCancel(Context ctx) {
+        boolean ok = scope.runCollection().cancel();
+        ctx.json(Map.of("ok", ok));
+    }
+
+    private void runnerState(Context ctx) {
+        ctx.json(runnerStateAsMap(scope.runCollection().state()));
+    }
+
+    private void runnerProgress(io.javalin.http.sse.SseClient client) {
+        try {
+            while (!client.terminated()) {
+                RunCollectionUseCase.RunState st = scope.runCollection().state();
+                client.sendEvent("progress", runnerStateAsMap(st));
+                if (!st.running()) {
+                    client.close();
+                    return;
+                }
+                Thread.sleep(300);
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } catch (Exception ignored) { /* client disconnected */ }
+    }
+
+    private static Map<String, Object> runnerStateAsMap(RunCollectionUseCase.RunState st) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("running", st.running());
+        out.put("folderId", st.folderId());
+        out.put("folderName", st.folderName());
+        out.put("total", st.total());
+        out.put("index", st.index());
+        out.put("error", st.error());
+        List<Map<String, Object>> items = new ArrayList<>();
+        for (RunCollectionUseCase.ItemResult r : st.results()) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("itemId", r.itemId());
+            m.put("name", r.name());
+            m.put("status", r.status());
+            m.put("elapsedMs", r.elapsedMs());
+            m.put("error", r.error());
+            m.put("requestSummary", r.requestSummary());
+            List<Map<String, Object>> tests = new ArrayList<>();
+            for (ponto.tools.http.domain.DeclarativeTests.TestResult t : r.tests()) {
+                if (!t.enabled()) continue;
+                Map<String, Object> tm = new LinkedHashMap<>();
+                tm.put("target", t.target());
+                tm.put("op", t.op());
+                tm.put("expected", t.expected());
+                tm.put("header", t.header());
+                tm.put("path", t.path());
+                tm.put("pass", t.pass());
+                tm.put("detail", t.detail());
+                tests.add(tm);
+            }
+            m.put("tests", tests);
+            m.put("extracted", r.extracted());
+            items.add(m);
+        }
+        out.put("results", items);
+        long total = st.results().stream()
+                .flatMap(r -> r.tests().stream()).filter(ponto.tools.http.domain.DeclarativeTests.TestResult::enabled).count();
+        long passed = st.results().stream()
+                .flatMap(r -> r.tests().stream()).filter(t -> t.enabled() && Boolean.TRUE.equals(t.pass())).count();
+        out.put("testsTotal", total);
+        out.put("testsPassed", passed);
+        return out;
     }
 
     @SuppressWarnings("unchecked")
@@ -269,6 +388,33 @@ public final class HttpRoutes {
         }
     }
 
+    private void oauthClientCredentials(Context ctx) {
+        Map<?, ?> body = ctx.bodyAsClass(Map.class);
+        Map<String, Object> config = new HashMap<>();
+        if (body != null) body.forEach((k, v) -> { if (k != null) config.put(String.valueOf(k), v); });
+        try {
+            ctx.json(scope.manageOAuth2().clientCredentials(config));
+        } catch (IllegalArgumentException e) {
+            ctx.status(400).json(Map.of("error", e.getMessage()));
+        } catch (Exception e) {
+            ctx.status(502).json(Map.of("error", e.getMessage() == null ? "Falha no client_credentials." : e.getMessage()));
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private void oauthDiscover(Context ctx) {
+        Map<?, ?> body = ctx.bodyAsClass(Map.class);
+        String issuer = body == null ? null : (body.get("issuer") == null ? null : String.valueOf(body.get("issuer")));
+        try {
+            ctx.json(scope.manageOAuth2().discover(issuer));
+        } catch (IllegalArgumentException e) {
+            ctx.status(400).json(Map.of("error", e.getMessage()));
+        } catch (Exception e) {
+            ctx.status(502).json(Map.of("error", e.getMessage() == null ? "Falha no discovery." : e.getMessage()));
+        }
+    }
+
+    @SuppressWarnings("unchecked")
     private void oauthStatus(Context ctx) {
         String connectionId = ctx.queryParam("connectionId");
         if (connectionId == null || connectionId.isBlank()) { ctx.status(400).json(Map.of("error", "connectionId obrigatório.")); return; }
@@ -409,6 +555,51 @@ public final class HttpRoutes {
         }
     }
 
+    private static HttpModels.HttpExecutorTls toTls(TlsIn t) {
+        if (t == null) return null;
+        boolean has = notBlank(t.trustStorePath) || notBlank(t.keyStorePath) || Boolean.TRUE.equals(t.allowAllCertificates);
+        if (!has) return null;
+        return new HttpModels.HttpExecutorTls(t.trustStorePath, t.trustStorePassword,
+                t.keyStorePath, t.keyStorePassword, Boolean.TRUE.equals(t.allowAllCertificates));
+    }
+
+    private static HttpModels.HttpExecutorProxy toProxy(ProxyIn p) {
+        if (p == null || p.host == null || p.host.isBlank()) return null;
+        return new HttpModels.HttpExecutorProxy(p.host, p.port == null ? 0 : p.port, p.username, p.password);
+    }
+
+    private static HttpModels.HttpExecutorAws toAws(AwsIn a) {
+        if (a == null || a.accessKeyId == null || a.accessKeyId.isBlank()
+                || a.secretAccessKey == null || a.secretAccessKey.isBlank()) return null;
+        return new HttpModels.HttpExecutorAws(a.accessKeyId, a.secretAccessKey,
+                a.sessionToken, a.region, a.service);
+    }
+
+    /** Same cap as response bodies (HttpExecutor.MAX_ALLOWED_BYTES). */
+    private static final long MAX_UPLOAD_BYTES = 64L * 1024 * 1024;
+
+    /** Validates the multipart file list (Fase 6) — same 64 MB cap as responses. */
+    private static List<HttpModels.FilePart> toFiles(List<FileIn> files) {
+        if (files == null || files.isEmpty()) return null;
+        long total = 0;
+        List<HttpModels.FilePart> out = new ArrayList<>();
+        for (FileIn f : files) {
+            if (f == null || f.base64 == null || f.base64.isBlank()) continue;
+            long size = (long) f.base64.length() * 3L / 4L;
+            total += size;
+            if (total > MAX_UPLOAD_BYTES) {
+                throw new IllegalArgumentException("Upload excede o limite de "
+                        + (MAX_UPLOAD_BYTES / (1024 * 1024)) + " MB.");
+            }
+            out.add(new HttpModels.FilePart(
+                    f.name == null || f.name.isBlank() ? "file" : f.name,
+                    f.filename, f.contentType, f.base64));
+        }
+        return out.isEmpty() ? null : out;
+    }
+
+    private static boolean notBlank(String s) { return s != null && !s.isBlank(); }
+
     private static String str(Object v, String fallback) {
         return v == null ? (fallback == null ? "" : fallback) : String.valueOf(v);
     }
@@ -424,6 +615,51 @@ public final class HttpRoutes {
         public Long maxBytes;
         public List<String> secretKeys;
         public String oauthConnectionId;
+        public String requestId;
+        public List<ExtractIn> extracts;
+        public TlsIn tls;
+        public ProxyIn proxy;
+        public AwsIn aws;
+        public String cookieJar;
+        public List<FileIn> files;
+        public String saveTo;
+    }
+
+    public static final class FileIn {
+        public String name;
+        public String filename;
+        public String contentType;
+        public String base64;
+    }
+
+    public static final class AwsIn {
+        public String accessKeyId;
+        public String secretAccessKey;
+        public String sessionToken;
+        public String region;
+        public String service;
+    }
+
+    public static final class TlsIn {
+        public String trustStorePath;
+        public String trustStorePassword;
+        public String keyStorePath;
+        public String keyStorePassword;
+        public Boolean allowAllCertificates;
+    }
+
+    public static final class ProxyIn {
+        public String host;
+        public Integer port;
+        public String username;
+        public String password;
+    }
+
+    public static final class ExtractIn {
+        public String var;
+        public String kind;
+        public String path;
+        public Boolean enabled;
     }
 
     public static final class HeaderIn {

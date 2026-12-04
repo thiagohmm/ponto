@@ -11,4 +11,5 @@ public interface HttpToolScope {
     ManageOAuth2UseCase manageOAuth2();
     ManageKeychainSecretUseCase manageKeychainSecret();
     ManageKeepScreenOnUseCase manageKeepScreenOn();
+    RunCollectionUseCase runCollection();
 }

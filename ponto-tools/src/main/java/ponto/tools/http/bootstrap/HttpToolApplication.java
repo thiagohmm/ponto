@@ -22,17 +22,20 @@ public final class HttpToolApplication implements HttpToolScope {
     private final ManageOAuth2UseCase manageOAuth2;
     private final ManageKeychainSecretUseCase manageKeychainSecret;
     private final ManageKeepScreenOnUseCase manageKeepScreenOn;
+    private final RunCollectionUseCase runCollection;
 
     public HttpToolApplication(CollectionStorePort collectionStore, RemoteSyncPort remoteSync,
                                String windowsHost, SystemAwakePort keepScreenOn,
                                long defaultMaxBytes, SecretStorePort keychain, OAuth2Port oauth) {
         SecretStorePort ks = keychain == null ? KeychainFactory.defaultKeychain() : keychain;
         OAuth2Port oa = oauth == null ? new OAuth2Flow(ks) : oauth;
+        JsonPort json = new ponto.tools.http.adapter.out.serde.JacksonJson();
         this.manageKeychainSecret = new KeychainSecretInteractor(ks);
-        this.sendHttpRequest = new SendHttpRequestInteractor(new HttpExecutor(), oa, manageKeychainSecret, windowsHost, defaultMaxBytes);
+        this.sendHttpRequest = new SendHttpRequestInteractor(new HttpExecutor(), oa, manageKeychainSecret, windowsHost, defaultMaxBytes, json);
         this.importCurl = new ImportCurlInteractor();
         this.importOpenApi = new ImportOpenApiInteractor(new OpenApiImporter());
         this.collection = new CollectionInteractor(collectionStore);
+        this.runCollection = new CollectionRunnerInteractor(collectionStore, this.sendHttpRequest, manageKeychainSecret, json);
         this.manageRemoteSync = new RemoteSyncInteractor(remoteSync);
         this.manageOAuth2 = new OAuth2Interactor(oa);
         this.manageKeepScreenOn = new KeepScreenOnInteractor(keepScreenOn);
@@ -47,4 +50,5 @@ public final class HttpToolApplication implements HttpToolScope {
     @Override public ManageOAuth2UseCase manageOAuth2() { return manageOAuth2; }
     @Override public ManageKeychainSecretUseCase manageKeychainSecret() { return manageKeychainSecret; }
     @Override public ManageKeepScreenOnUseCase manageKeepScreenOn() { return manageKeepScreenOn; }
+    @Override public RunCollectionUseCase runCollection() { return runCollection; }
 }

@@ -327,7 +327,9 @@
       if (typeof it.auth.type !== "string") it.auth.type = "none";
       if (!Array.isArray(it.tests)) it.tests = [];
       it.tests.forEach((t) => { if (t && !t.id) t.id = "t_" + Math.random().toString(36).slice(2, 10); });
+      if (!Array.isArray(it.extracts)) it.extracts = [];
       if (!it.vars || typeof it.vars !== "object") it.vars = {};
+      if (!it.ssl || typeof it.ssl !== "object") it.ssl = null;
       if (!Array.isArray(it.secretVars)) it.secretVars = [];
       it.secretVars = it.secretVars.filter((k) => typeof k === "string" && k.trim());
     });
@@ -697,6 +699,8 @@
     bodyNone.classList.toggle("hidden", !isNone);
     bodyEditorWrap.classList.toggle("hidden", isNone || isForm);
     bodyForm.classList.toggle("hidden", !isForm);
+    const mpWrap = $("body-multipart");
+    if (mpWrap) mpWrap.classList.toggle("hidden", mode !== "multipartForm");
     prettifyBtn.classList.toggle("hidden", mode !== "json");
     if (mode === "json") bodyEl.placeholder = '{\n  "key": "value"\n}';
     else if (mode === "xml") bodyEl.placeholder = "<root></root>";
@@ -717,6 +721,113 @@
     return bodyEl.value;
   }
 
+  function renderMultipartFiles(item) {
+    const list = $("multipart-files");
+    if (!list) return;
+    list.innerHTML = "";
+    const files = (item && item.multipartFiles) || [];
+    if (!files.length) {
+      const li = document.createElement("li");
+      li.className = "muted tiny";
+      li.textContent = "Nenhum arquivo — adicione com “+ Arquivo”.";
+      list.appendChild(li);
+      return;
+    }
+    files.forEach((f, idx) => {
+      const li = document.createElement("li");
+      li.className = "mp-item";
+      const sizeKb = Math.round((f.base64 || "").length * 3 / 4 / 102.4) / 10;
+      const label = document.createElement("span");
+      label.className = "mp-label";
+      label.textContent = `${f.name || "file"} → ${f.filename || "?"} (${f.contentType || "application/octet-stream"}, ${sizeKb} KB)`;
+      const rm = document.createElement("button");
+      rm.type = "button";
+      rm.className = "btn ghost sm";
+      rm.textContent = "×";
+      rm.addEventListener("click", () => {
+        const it = active();
+        if (!it) return;
+        it.multipartFiles = (it.multipartFiles || []).filter((_, i) => i !== idx);
+        saveState();
+        renderMultipartFiles(it);
+      });
+      li.appendChild(label);
+      li.appendChild(rm);
+      list.appendChild(li);
+    });
+  }
+
+  const MAX_UPLOAD_BYTES = 64 * 1024 * 1024;
+
+  function addMultipartFiles(fileList) {
+    const item = active();
+    if (!item) return;
+    if (!item.multipartFiles) item.multipartFiles = [];
+    const pending = Array.from(fileList || []);
+    let read = 0;
+    const next = () => {
+      if (read >= pending.length) {
+        saveState();
+        renderMultipartFiles(item);
+        return;
+      }
+      const file = pending[read++];
+      if (file.size > MAX_UPLOAD_BYTES) {
+        alert(`“${file.name}” excede o limite de 64 MB.`);
+        next();
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = () => {
+        const dataUrl = String(reader.result || "");
+        const comma = dataUrl.indexOf(",");
+        const base64 = comma >= 0 ? dataUrl.slice(comma + 1) : "";
+        item.multipartFiles.push({
+          name: "file" + (item.multipartFiles.length + 1),
+          filename: file.name,
+          contentType: file.type || "application/octet-stream",
+          base64,
+        });
+        next();
+      };
+      reader.onerror = () => next();
+      reader.readAsDataURL(file);
+    };
+    next();
+  }
+
+  function renderResponsePreview(data) {
+    const pv = $("resp-preview");
+    if (!pv) return;
+    pv.innerHTML = "";
+    pv.classList.add("hidden");
+    if (!data) return;
+    if (data.savedTo) {
+      pv.classList.remove("hidden");
+      const p = document.createElement("p");
+      p.className = "muted tiny";
+      p.textContent = `💾 Resposta salva em disco: ${data.savedTo} (${Math.round((data.bodyBytes || 0) / 102.4) / 10} KB)`;
+      pv.appendChild(p);
+      return;
+    }
+    const ct = (data.contentType || "").toLowerCase();
+    if (ct.startsWith("image/") && data.body) {
+      pv.classList.remove("hidden");
+      const img = document.createElement("img");
+      img.className = "resp-preview-img";
+      img.alt = "preview da resposta";
+      img.src = `data:${ct};base64,${data.body}`;
+      pv.appendChild(img);
+    } else if (ct.includes("pdf") && data.body) {
+      pv.classList.remove("hidden");
+      const em = document.createElement("embed");
+      em.className = "resp-preview-pdf";
+      em.type = "application/pdf";
+      em.src = `data:application/pdf;base64,${data.body}`;
+      pv.appendChild(em);
+    }
+  }
+
   function fillForm(item) {
     suppressSave = true;
     ensureMethodOption(item.method || "GET");
@@ -729,6 +840,11 @@
     fillAuthForm(item);
     renderVarsList(item);
     renderTestsList(item);
+    renderExtractsList(item);
+    renderSslForm(item);
+    renderMultipartFiles(item);
+    const saveToEl = $("save-to");
+    if (saveToEl) saveToEl.value = (item && item.saveTo) || "";
     updateTestsTabBadge(null);
     syncEnvSelect();
     suppressSave = false;
@@ -749,6 +865,8 @@
     }
     item.name = reqNameEl.value.trim() || requestTitle(item.method, item.url);
     item.headers = readHeaders();
+    const saveToEl2 = $("save-to");
+    item.saveTo = saveToEl2 ? saveToEl2.value.trim() : "";
     saveState();
     renderCollection();
     syncGutter();
@@ -937,6 +1055,13 @@
     head.appendChild(icon);
     head.appendChild(name);
     head.appendChild(count);
+    const run = document.createElement("button");
+    run.type = "button";
+    run.className = "folder-run";
+    run.textContent = "▶";
+    run.title = "Executar todos os itens desta pasta";
+    run.addEventListener("click", (e) => { e.stopPropagation(); runFolder(folder.id); });
+    head.appendChild(run);
     head.appendChild(del);
     section.appendChild(head);
     const list = document.createElement("div");
@@ -985,6 +1110,10 @@
     if (varsP) varsP.classList.toggle("hidden", name !== "variables");
     const testsP = $("panel-tests");
     if (testsP) testsP.classList.toggle("hidden", name !== "tests");
+    const extractsP = $("panel-extracts");
+    if (extractsP) extractsP.classList.toggle("hidden", name !== "extracts");
+    const sslP = $("panel-ssl");
+    if (sslP) sslP.classList.toggle("hidden", name !== "ssl");
     bodyModeBar.classList.toggle("hidden", name !== "body");
   }
 
@@ -1401,6 +1530,35 @@
   async function connectOAuth() {
     const item = active();
     if (!item || item.auth?.type !== "oauth2") return;
+    const grant = $("oauth-grant")?.value || "authorization_code";
+    if (grant === "client_credentials") {
+      const tokenUrl = $("auth-oauth-token-url")?.value.trim();
+      const clientId = $("auth-oauth-client-id")?.value.trim();
+      const clientSecret = $("auth-oauth-client-secret")?.value || "";
+      const scopes = $("auth-oauth-scope")?.value.trim() || "";
+      if (!clientId || !tokenUrl) {
+        const line = $("oauth-status-line");
+        if (line) line.textContent = "Preencha Client ID e Token URL.";
+        return;
+      }
+      const connId = oauthConnectionId();
+      try {
+        const res = await apiFetch("/api/oauth/cc", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ connectionId: connId, tokenUrl, clientId, clientSecret, scopes }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Falha no client_credentials.");
+        const line = $("oauth-status-line");
+        if (line) line.textContent = "Token client_credentials obtido e guardado no cofre.";
+        updateOAuthStatus();
+      } catch (e) {
+        const line = $("oauth-status-line");
+        if (line) line.textContent = "Erro: " + (e.message || e);
+      }
+      return;
+    }
     const clientId = $("auth-oauth-client-id")?.value.trim();
     const authUrl = $("auth-oauth-auth-url")?.value.trim();
     const tokenUrl = $("auth-oauth-token-url")?.value.trim();
@@ -1431,6 +1589,30 @@
       setTimeout(updateOAuthStatus, 3000);
     } catch (e) {
       const line = $("oauth-status-line");
+      if (line) line.textContent = "Erro: " + (e.message || e);
+    }
+  }
+
+  async function discoverOAuth() {
+    const item = active();
+    if (!item || item.auth?.type !== "oauth2") return;
+    const issuer = $("oauth-issuer")?.value.trim();
+    const line = $("oauth-status-line");
+    if (!issuer) { if (line) line.textContent = "Informe o issuer para discovery."; return; }
+    try {
+      const res = await apiFetch("/api/oauth/discover", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ issuer }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Falha no discovery.");
+      const authUrl = data.authorization_endpoint || "";
+      const tokenUrl = data.token_endpoint || "";
+      if (authUrl) { const el = $("auth-oauth-auth-url"); if (el) el.value = authUrl; }
+      if (tokenUrl) { const el = $("auth-oauth-token-url"); if (el) el.value = tokenUrl; }
+      if (line) line.textContent = (authUrl || tokenUrl) ? "URLs preenchidas pelo discovery." : "Discovery não trouxe authorization/token endpoint.";
+    } catch (e) {
       if (line) line.textContent = "Erro: " + (e.message || e);
     }
   }
@@ -2069,8 +2251,9 @@
       bearer: ["auth-token-wrap"],
       apiKey: ["auth-key-wrap", "auth-value-wrap", "auth-add-to-wrap"],
       oauth2: ["auth-oauth2-wrap"],
+      aws4: ["auth-awsv4-wrap"],
     };
-    ["auth-username-wrap", "auth-password-wrap", "auth-token-wrap", "auth-key-wrap", "auth-value-wrap", "auth-add-to-wrap", "auth-oauth2-wrap"].forEach((id) => {
+    ["auth-username-wrap", "auth-password-wrap", "auth-token-wrap", "auth-key-wrap", "auth-value-wrap", "auth-add-to-wrap", "auth-oauth2-wrap", "auth-awsv4-wrap"].forEach((id) => {
       const el = $(id);
       if (el) el.classList.toggle("hidden", !(show[type] || []).includes(id));
     });
@@ -2104,6 +2287,13 @@
       if (secretEl) secretEl.value = "";
       updateOAuthStatus();
     }
+    if (a.type === "aws4") {
+      setVal("auth-aws-key-id", a.accessKeyId);
+      setVal("auth-aws-secret", a.secretAccessKey);
+      setVal("auth-aws-session", a.sessionToken);
+      setVal("auth-aws-region", a.region);
+      setVal("auth-aws-service", a.service);
+    }
   }
 
   function persistAuthFromForm() {
@@ -2127,6 +2317,13 @@
       item.auth.tokenUrl = get("auth-oauth-token-url");
       item.auth.scope = get("auth-oauth-scope");
       // clientSecret: intentionally not stored — it is kept in the OS keychain.
+    }
+    if (type === "aws4") {
+      item.auth.accessKeyId = get("auth-aws-key-id");
+      item.auth.secretAccessKey = get("auth-aws-secret");
+      item.auth.sessionToken = get("auth-aws-session");
+      item.auth.region = get("auth-aws-region");
+      item.auth.service = get("auth-aws-service");
     }
     saveState();
   }
@@ -2355,6 +2552,210 @@
     return row.dataset.testId || null;
   }
 
+  // —— Extracts (Fase 2): response values -> environment variables ——
+  function renderExtractsList(item) {
+    const list = $("extracts-editor-list");
+    if (!list) return;
+    list.innerHTML = "";
+    const extracts = (item && item.extracts) || [];
+    if (!extracts.length) {
+      const li = document.createElement("li");
+      li.className = "tests-empty muted";
+      li.textContent = "Nenhuma extração configurada.";
+      list.appendChild(li);
+      return;
+    }
+    extracts.forEach((e) => addExtractEditorRow(list, e));
+  }
+
+  function addExtractEditorRow(list, extract) {
+    const li = document.createElement("li");
+    li.className = "test-editor-row";
+    li.dataset.extractId = extract.id || "";
+
+    const enabled = document.createElement("input");
+    enabled.type = "checkbox";
+    enabled.checked = extract.enabled !== false;
+    enabled.title = "Habilitado";
+
+    const kind = document.createElement("select");
+    kind.className = "extract-kind";
+    [["token", "Token"], ["json", "JSON path"], ["header", "Header"], ["cookie", "Cookie"], ["status", "Status"], ["body", "Body"]].forEach(([v, l]) => {
+      const opt = document.createElement("option");
+      opt.value = v;
+      opt.textContent = l;
+      kind.appendChild(opt);
+    });
+    kind.value = extract.kind || "token";
+
+    const varInput = document.createElement("input");
+    varInput.className = "extract-var";
+    varInput.placeholder = "nome da variável (ex.: token)";
+    varInput.spellcheck = false;
+    varInput.value = extract.var || "";
+
+    const pathInput = document.createElement("input");
+    pathInput.className = "extract-path";
+    pathInput.placeholder = "caminho (ex.: data.token)";
+    pathInput.spellcheck = false;
+    pathInput.value = extract.path || "";
+
+    const del = document.createElement("button");
+    del.type = "button";
+    del.className = "icon-btn";
+    del.textContent = "×";
+    del.title = "Remover extração";
+
+    const usesPath = () => ["token", "json", "header", "cookie"].includes(kind.value);
+    const sync = () => {
+      pathInput.classList.toggle("hidden", !usesPath());
+      if (kind.value === "token") pathInput.placeholder = "opcional — padrão access_token";
+      else if (kind.value === "json") pathInput.placeholder = "caminho JSON (ex.: data.users.0.id)";
+      else if (kind.value === "header") pathInput.placeholder = "nome do header";
+      else if (kind.value === "cookie") pathInput.placeholder = "nome do cookie";
+    };
+    sync();
+
+    kind.addEventListener("change", () => { sync(); persistExtractsFromForm(); });
+    varInput.addEventListener("input", persistExtractsFromForm);
+    pathInput.addEventListener("input", persistExtractsFromForm);
+    enabled.addEventListener("change", persistExtractsFromForm);
+    del.addEventListener("click", () => {
+      const item = active();
+      if (item) {
+        item.extracts = (item.extracts || []).filter((e) => e !== extract);
+        renderExtractsList(item);
+        saveState();
+      }
+    });
+
+    li.appendChild(enabled);
+    li.appendChild(kind);
+    li.appendChild(varInput);
+    li.appendChild(pathInput);
+    li.appendChild(del);
+    list.appendChild(li);
+  }
+
+  function persistExtractsFromForm() {
+    const item = active();
+    if (!item) return;
+    const list = $("extracts-editor-list");
+    const next = [];
+    list.querySelectorAll(".test-editor-row").forEach((li) => {
+      const kind = li.querySelector(".extract-kind").value;
+      const varName = li.querySelector(".extract-var").value.trim();
+      if (!varName) return;
+      next.push({
+        id: li.dataset.extractId || "x_" + Math.random().toString(36).slice(2, 10),
+        enabled: li.querySelector("input[type=checkbox]").checked,
+        kind,
+        var: varName,
+        path: ["token", "json", "header", "cookie"].includes(kind) ? li.querySelector(".extract-path").value.trim() : undefined,
+      });
+    });
+    item.extracts = next;
+    saveState();
+  }
+
+  function addExtractRow() {
+    const item = active();
+    if (!item) return;
+    if (!Array.isArray(item.extracts)) item.extracts = [];
+    const extract = { id: "x_" + Math.random().toString(36).slice(2, 10), enabled: true, kind: "token", var: "", path: "" };
+    item.extracts = [...item.extracts, extract];
+    renderExtractsList(item);
+    saveState();
+  }
+
+  // —— SSL, mTLS e Proxy (Fase 4) ——
+  function sslVal(id) {
+    const el = $(id);
+    return el ? el.value.trim() : "";
+  }
+
+  function renderSslForm(item) {
+    const ssl = item && item.ssl && typeof item.ssl === "object" ? item.ssl : {};
+    const set = (id, v) => { const el = $(id); if (el) el.value = v || ""; };
+    const all = $("ssl-allow-all");
+    if (all) all.checked = !!ssl.allowAllCertificates;
+    set("ssl-trust-path", ssl.trustStorePath);
+    set("ssl-trust-pass", ssl.trustStorePassword);
+    set("ssl-key-path", ssl.keyStorePath);
+    set("ssl-key-pass", ssl.keyStorePassword);
+    const p = ssl.proxy || {};
+    set("ssl-proxy-host", p.host);
+    set("ssl-proxy-port", p.port);
+    set("ssl-proxy-user", p.username);
+    set("ssl-proxy-pass", p.password);
+  }
+
+  function persistSslFromForm() {
+    const item = active();
+    if (!item) return;
+    const proxy = {
+      host: sslVal("ssl-proxy-host"),
+      port: Number(sslVal("ssl-proxy-port")) || 0,
+      username: sslVal("ssl-proxy-user"),
+      password: sslVal("ssl-proxy-pass"),
+    };
+    const ssl = {
+      allowAllCertificates: !!($("ssl-allow-all") && $("ssl-allow-all").checked),
+      trustStorePath: sslVal("ssl-trust-path"),
+      trustStorePassword: sslVal("ssl-trust-pass"),
+      keyStorePath: sslVal("ssl-key-path"),
+      keyStorePassword: sslVal("ssl-key-pass"),
+      proxy: proxy.host ? proxy : null,
+    };
+    const empty = !ssl.allowAllCertificates && !ssl.trustStorePath && !ssl.keyStorePath && !ssl.trustStorePassword
+      && !ssl.keyStorePassword && !ssl.proxy;
+    item.ssl = empty ? null : ssl;
+    saveState();
+  }
+
+  /** TLS payload for POST /api/send (Fase 4). */
+  function sslTlsPayload(item) {
+    const ssl = item && item.ssl;
+    if (!ssl) return null;
+    const has = ssl.allowAllCertificates || (ssl.trustStorePath || "") || (ssl.keyStorePath || "");
+    if (!has) return null;
+    return {
+      allowAllCertificates: !!ssl.allowAllCertificates,
+      trustStorePath: ssl.trustStorePath || null,
+      trustStorePassword: ssl.trustStorePassword || null,
+      keyStorePath: ssl.keyStorePath || null,
+      keyStorePassword: ssl.keyStorePassword || null,
+    };
+  }
+
+  /** Proxy payload for POST /api/send: request first, active environment as fallback. */
+  function sslProxyPayload(item) {
+    let p = item && item.ssl && item.ssl.proxy;
+    if (!p || !p.host) {
+      const env = activeEnvironment();
+      p = env && env.proxy;
+    }
+    if (!p || !p.host) return null;
+    return {
+      host: p.host,
+      port: Number(p.port) || 0,
+      username: p.username || null,
+      password: p.password || null,
+    };
+  }
+
+  /** Applies server-computed extractions to the active environment variables. */
+  function applyExtractedVars(data) {
+    const extracted = data && data.extracted;
+    if (!extracted || !Object.keys(extracted).length) return;
+    const env = activeEnvironment();
+    if (!env) return;
+    if (!env.variables || typeof env.variables !== "object") env.variables = {};
+    Object.entries(extracted).forEach(([k, v]) => { env.variables[k] = String(v); });
+    saveState();
+    syncEnvSelect();
+  }
+
   function addTestRow() {
     const item = active();
     if (!item) return;
@@ -2408,6 +2809,10 @@
     const active = env.find((e) => e.id === state.activeEnvironmentId) || env[0] || null;
     const nameInput = $("env-name-input");
     nameInput.value = active ? active.name : "";
+    const eHost = $("env-proxy-host");
+    const ePort = $("env-proxy-port");
+    if (eHost) eHost.value = active && active.proxy ? active.proxy.host || "" : "";
+    if (ePort) ePort.value = active && active.proxy ? active.proxy.port || "" : "";
     $("env-vars-head").textContent = active ? `Variáveis — ${active.name}` : "Variáveis";
     const list = $("env-vars-list");
     list.innerHTML = "";
@@ -2673,6 +3078,7 @@
     respMeta.textContent = "Sending…";
     respMeta.classList.add("resp-meta-sending");
     respBody.textContent = "";
+    renderResponsePreview(null);
     respHeaders.textContent = "";
     if (respTruncated) respTruncated.classList.add("hidden");
 
@@ -2690,6 +3096,27 @@
       secretKeys: resolved.secrets || [],
       // Fase 3 — OAuth2 connection id for bearer injection.
       oauthConnectionId: item && item.auth && item.auth.type === "oauth2" ? oauthConnectionId() : null,
+      // Fase 2 — response extractions saved into environment variables.
+      extracts: (item.extracts || []).filter((e) => e && e.var && String(e.var).trim() && e.enabled !== false),
+      // Fase 4 — TLS/mTLS and proxy (request first, active environment proxy as fallback).
+      tls: sslTlsPayload(item),
+      proxy: sslProxyPayload(item),
+      // Fase 5 — AWS SigV4 signing + per-environment cookie jar.
+      aws: item && item.auth && item.auth.type === "aws4" && item.auth.accessKeyId && item.auth.secretAccessKey
+        ? {
+            accessKeyId: item.auth.accessKeyId,
+            secretAccessKey: item.auth.secretAccessKey,
+            sessionToken: item.auth.sessionToken || null,
+            region: item.auth.region || "us-east-1",
+            service: item.auth.service || "execute-api",
+          }
+        : null,
+      cookieJar: activeEnvironment() ? "env:" + activeEnvironment().id : null,
+      // Fase 6 — multipart uploads e download direto para disco.
+      files: item.bodyMode === "multipartForm" && (item.multipartFiles || []).length
+        ? item.multipartFiles.filter((f) => f && f.base64)
+        : null,
+      saveTo: ($("save-to")?.value || "").trim() || null,
     };
 
     try {
@@ -2714,16 +3141,20 @@
         const st = data.statusText ? ` ${data.statusText}` : "";
         const mapped = data.mappedFrom ? ` · via ${data.url}` : "";
         respMeta.textContent = `${data.status}${st} · ${data.elapsedMs} ms${mapped}`;
-        if (data.bodyBase64) {
+        if (data.savedTo) {
+          respBody.textContent = `Resposta salva em: ${data.savedTo}`;
+        } else if (data.bodyBase64) {
           respBody.textContent = `[binário base64]\n${data.body || ""}`;
         } else {
           renderResponseBody(data.body || "", data.contentType);
         }
+        renderResponsePreview(data);
         respHeaders.textContent = (data.headers || [])
           .map((h) => `${h.name}: ${h.value}`)
           .join("\n") || "(sem headers)";
         lastTestResults = runTests(item, data);
         showTestsTab(lastTestResults);
+        applyExtractedVars(data);
       }
     } catch (e) {
       respError.textContent = e.message || String(e);
@@ -2899,6 +3330,11 @@
     addHeaderRow();
     persistFromForm();
   });
+  $("multipart-file-input") && $("multipart-file-input").addEventListener("change", (e) => {
+    addMultipartFiles(e.target.files);
+    e.target.value = "";
+  });
+
   $("btn-add-param").addEventListener("click", () => {
     addParamRow();
     persistFromForm();
@@ -3015,6 +3451,7 @@
     if (el) el.addEventListener("change", persistAuthFromForm);
   });
   $("btn-oauth-connect") && $("btn-oauth-connect").addEventListener("click", connectOAuth);
+  $("btn-oauth-discover") && $("btn-oauth-discover").addEventListener("click", discoverOAuth);
   $("btn-oauth-disconnect") && $("btn-oauth-disconnect").addEventListener("click", disconnectOAuth);
 
   $("btn-add-var") && $("btn-add-var").addEventListener("click", () => {
@@ -3029,6 +3466,130 @@
   });
 
   $("btn-add-test") && $("btn-add-test").addEventListener("click", addTestRow);
+  $("btn-add-extract") && $("btn-add-extract").addEventListener("click", addExtractRow);
+
+  // —— Collection runner (Fase 3) ——
+  let runnerEs = null;
+  let runnerBusy = false;
+
+  async function runFolder(folderId) {
+    if (runnerBusy) return;
+    const folder = state.folders.find((f) => f.id === folderId);
+    showRunnerPanel(folder ? folder.name : "pasta");
+    try {
+      const res = await fetch("/api/runner/run", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          folderId,
+          environmentId: state.activeEnvironmentId || null,
+        }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        setRunnerError(err.error || "Não foi possível iniciar o run.");
+        return;
+      }
+      openRunnerStream();
+    } catch (e) {
+      setRunnerError(String((e && e.message) || e));
+    }
+  }
+
+  function openRunnerStream() {
+    if (runnerEs) { runnerEs.close(); runnerEs = null; }
+    if (typeof EventSource === "undefined") { pollRunnerState(); return; }
+    runnerEs = new EventSource("/api/runner/progress");
+    runnerEs.addEventListener("progress", (ev) => {
+      try { renderRunnerState(JSON.parse(ev.data)); } catch (_) { /* ignore */ }
+    });
+    runnerEs.onerror = () => {
+      // stream ends when the run finishes (server closes); fall back to polling
+      if (runnerEs) { runnerEs.close(); runnerEs = null; }
+      pollRunnerState();
+    };
+  }
+
+  async function pollRunnerState() {
+    try {
+      const res = await fetch("/api/runner/state");
+      const data = await res.json();
+      renderRunnerState(data);
+      if (data.running) setTimeout(pollRunnerState, 500);
+    } catch (_) { /* ignore */ }
+  }
+
+  function showRunnerPanel(folderName) {
+    runnerBusy = true;
+    const panel = $("runner-panel");
+    if (panel) panel.classList.remove("hidden");
+    $("runner-title").textContent = "▶ " + (folderName || "pasta");
+    $("runner-progress").textContent = "";
+    $("runner-summary").textContent = "Executando…";
+    $("runner-results").innerHTML = "";
+  }
+
+  function setRunnerError(msg) {
+    runnerBusy = false;
+    $("runner-summary").textContent = msg;
+  }
+
+  function renderRunnerState(st) {
+    if (!st) return;
+    runnerBusy = !!st.running;
+    $("runner-progress").textContent = st.total ? (st.index + "/" + st.total) : "";
+    const results = st.results || [];
+    const list = $("runner-results");
+    list.innerHTML = "";
+    results.forEach((r) => {
+      const li = document.createElement("li");
+      const failed = r.error || (r.tests || []).some((t) => t.enabled !== false && t.pass === false);
+      li.className = "runner-item " + (failed ? (r.error ? "err" : "fail") : "pass");
+      const nm = document.createElement("span");
+      nm.className = "ri-name";
+      nm.textContent = r.name || r.requestSummary || "(sem nome)";
+      const meta = document.createElement("span");
+      meta.className = "ri-meta";
+      const bits = [];
+      if (r.status) bits.push(String(r.status));
+      if (typeof r.elapsedMs === "number") bits.push(r.elapsedMs + " ms");
+      const failedTests = (r.tests || []).filter((t) => t.enabled !== false && t.pass === false);
+      if (failedTests.length) bits.push(failedTests.length + " teste(s) reprovado(s)");
+      if (r.error) bits.push("erro");
+      meta.textContent = bits.join(" · ");
+      li.appendChild(nm);
+      li.appendChild(meta);
+      if (r.error) {
+        const det = document.createElement("span");
+        det.className = "ri-meta";
+        det.textContent = r.error;
+        li.appendChild(det);
+      }
+      list.appendChild(li);
+    });
+    const done = st.total && !st.running;
+    if (st.error) {
+      $("runner-summary").textContent = st.error;
+    } else if (st.running) {
+      $("runner-summary").textContent = "Executando…";
+    } else if (done) {
+      const total = st.testsTotal || 0;
+      const passed = st.testsPassed || 0;
+      $("runner-summary").textContent = total
+        ? passed + " de " + total + " testes passaram · " + results.length + " requisição(ões)"
+        : results.length + " requisição(ões) executada(s)";
+    }
+  }
+
+  $("btn-runner-cancel") && $("btn-runner-cancel").addEventListener("click", async () => {
+    try { await fetch("/api/runner/cancel", { method: "POST" }); } catch (_) { /* ignore */ }
+  });
+  $("btn-runner-close") && $("btn-runner-close").addEventListener("click", () => {
+    if (runnerEs) { runnerEs.close(); runnerEs = null; }
+    runnerBusy = false;
+    const panel = $("runner-panel");
+    if (panel) panel.classList.add("hidden");
+  });
 
   $("env-select") && $("env-select").addEventListener("change", () => {
     const v = $("env-select").value;
@@ -3079,6 +3640,31 @@
   });
   $("btn-env-add-var") && $("btn-env-add-var").addEventListener("click", addEnvVarRowButton);
   $("btn-collection-add-var") && $("btn-collection-add-var").addEventListener("click", addCollectionVarRowButton);
+
+  // —— SSL & proxy listeners (Fase 4) ——
+  ["ssl-allow-all", "ssl-trust-path", "ssl-trust-pass", "ssl-key-path", "ssl-key-pass",
+    "ssl-proxy-host", "ssl-proxy-port", "ssl-proxy-user", "ssl-proxy-pass"].forEach((id) => {
+    const el = $(id);
+    if (!el) return;
+    el.addEventListener("change", persistSslFromForm);
+    if (el.tagName === "INPUT" && el.type !== "checkbox") el.addEventListener("blur", persistSslFromForm);
+  });
+
+  function persistEnvProxy() {
+    const cur = (state.environments || []).find((e) => e.id === state.activeEnvironmentId)
+      || (state.environments || [])[0];
+    if (!cur) return;
+    const host = ($("env-proxy-host") || {}).value ? $("env-proxy-host").value.trim() : "";
+    const port = Number(($("env-proxy-port") || {}).value) || 0;
+    cur.proxy = host ? { host, port } : null;
+    saveState();
+  }
+  ["env-proxy-host", "env-proxy-port"].forEach((id) => {
+    const el = $(id);
+    if (!el) return;
+    el.addEventListener("change", persistEnvProxy);
+    el.addEventListener("blur", persistEnvProxy);
+  });
 
   $("btn-curl-export") && $("btn-curl-export").addEventListener("click", openCurlExport);
   $("btn-curl-copy") && $("btn-curl-copy").addEventListener("click", () => {

@@ -13,4 +13,10 @@ public interface OAuth2Port {
     Map<String, Object> jwtHeader(String jwt);
     Map<String, Object> jwtPayload(String jwt);
     boolean jwtUsable(String jwt);
+
+    /** OIDC discovery (Fase 5). */
+    default Map<String, Object> discover(String issuer) { throw new UnsupportedOperationException(); }
+
+    /** OAuth2 Client Credentials grant (Fase 5). */
+    default Map<String, Object> clientCredentials(Map<String, Object> config) { throw new UnsupportedOperationException(); }
 }

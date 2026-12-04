@@ -75,6 +75,8 @@
               <button type="button" class="tab" data-tab="auth" role="tab">Auth</button>
               <button type="button" class="tab" data-tab="variables" role="tab">Variables</button>
               <button type="button" class="tab" data-tab="tests" role="tab">Tests</button>
+              <button type="button" class="tab" data-tab="extracts" role="tab">Extracts</button>
+              <button type="button" class="tab" data-tab="ssl" role="tab">SSL &amp; Proxy</button>
             </div>
             <div id="body-mode-bar" class="body-mode-bar hidden">
               <select id="body-mode" aria-label="Body mode">
@@ -108,6 +110,16 @@
               <div id="form-params"></div>
               <button type="button" class="btn ghost" id="btn-add-param">+ Param</button>
             </div>
+            <div id="body-multipart" class="hidden">
+              <div class="mp-head muted tiny">Arquivos (multipart/form-data — até 64 MB por arquivo)</div>
+              <ul id="multipart-files" class="mp-list"></ul>
+              <label class="btn ghost sm mp-add">+ Arquivo
+                <input type="file" id="multipart-file-input" multiple hidden />
+              </label>
+            </div>
+            <label class="field" id="save-to-wrap">Salvar resposta em disco <span class="muted tiny">(caminho local — opcional, evita base64 no JSON)</span>
+              <input id="save-to" type="text" spellcheck="false" autocomplete="off" placeholder="C:\\tmp\\resposta.bin ou /tmp/resposta.bin" />
+            </label>
           </div>
           <div id="panel-auth" class="panel hidden">
             <label class="field">Tipo de autenticação
@@ -117,14 +129,27 @@
                 <option value="bearer">Bearer Token</option>
                 <option value="apiKey">API Key</option>
                 <option value="oauth2">OAuth2 (Authorization Code + PKCE)</option>
+                <option value="aws4">AWS Signature V4</option>
               </select>
             </label>
             <div id="auth-oauth2-wrap" class="hidden">
+              <label class="field">Grant
+                <select id="oauth-grant">
+                  <option value="authorization_code">Authorization Code + PKCE (navegador)</option>
+                  <option value="client_credentials">Client Credentials (direto, sem navegador)</option>
+                </select>
+              </label>
               <label class="field">Client ID
                 <input id="auth-oauth-client-id" type="text" spellcheck="false" autocomplete="off" placeholder="meu-cliente" />
               </label>
               <label class="field">Client Secret <span class="muted tiny">(opcional — só para clients confidenciais)</span>
                 <input id="auth-oauth-client-secret" type="password" spellcheck="false" autocomplete="off" placeholder="não armazenado aqui — vai para o cofre" />
+              </label>
+              <label class="field">Issuer <span class="muted tiny">(OIDC discovery — preenche as URLs abaixo)</span>
+                <span class="row">
+                  <input id="oauth-issuer" type="text" spellcheck="false" placeholder="https://issuer.example.com" />
+                  <button type="button" class="btn ghost sm" id="btn-oauth-discover">Descobrir</button>
+                </span>
               </label>
               <label class="field">Authorization URL
                 <input id="auth-oauth-auth-url" type="text" spellcheck="false" placeholder="https://provider.com/authorize" />
@@ -145,6 +170,24 @@
                 <pre id="oauth-jwt-pre" class="oauth-jwt-pre"></pre>
               </details>
               <p class="muted tiny">Fluxo PKCE (S256). Tokens e refresh ficam no cofre do sistema; o navegador nunca vê o access token. Ao enviar a requisição, o server injeta o <code>Authorization: Bearer</code> automaticamente.</p>
+            </div>
+            <div id="auth-awsv4-wrap" class="hidden">
+              <label class="field">Access Key ID
+                <input id="auth-aws-key-id" type="text" spellcheck="false" autocomplete="off" placeholder="AKIA… ou {{aws_key_id}}" />
+              </label>
+              <label class="field">Secret Access Key
+                <input id="auth-aws-secret" type="text" spellcheck="false" autocomplete="off" placeholder="valor ou {{aws_secret}}" />
+              </label>
+              <label class="field">Session Token <span class="muted tiny">(opcional)</span>
+                <input id="auth-aws-session" type="text" spellcheck="false" autocomplete="off" />
+              </label>
+              <label class="field">Region
+                <input id="auth-aws-region" type="text" spellcheck="false" placeholder="us-east-1" />
+              </label>
+              <label class="field">Service
+                <input id="auth-aws-service" type="text" spellcheck="false" placeholder="execute-api" />
+              </label>
+              <p class="muted tiny">Assinatura AWS SigV4 (AWS4-HMAC-SHA256) aplicada no server antes do envio. Credenciais podem usar variáveis e/ou chave do cofre.</p>
             </div>
             <label class="field hidden" id="auth-username-wrap">Usuário
               <input id="auth-username" type="text" autocomplete="username" spellcheck="false" />
@@ -179,6 +222,43 @@
             <ul id="tests-editor-list" class="tests-list"></ul>
             <button type="button" class="btn ghost" id="btn-add-test">+ Teste</button>
           </div>
+          <div id="panel-extracts" class="panel hidden">
+            <p class="muted tiny">Após a resposta, salva o valor em uma variável do <strong>environment ativo</strong>. Ex.: extrai <code>access_token</code> do login para <code>{{token}}</code> usado em <code>Authorization: Bearer {{token}}</code> nas próximas requisições.</p>
+            <ul id="extracts-editor-list" class="tests-list"></ul>
+            <button type="button" class="btn ghost" id="btn-add-extract">+ Extração</button>
+          </div>
+          <div id="panel-ssl" class="panel hidden">
+            <div class="ssl-grid">
+              <fieldset class="ssl-group">
+                <legend>Certificado do servidor</legend>
+                <label class="ssl-check"><input type="checkbox" id="ssl-allow-all"> Aceitar qualquer certificado (self-signed — apenas laboratório)</label>
+                <label>Truststore (caminho .p12/.jks/.pem/.crt)</label>
+                <input type="text" id="ssl-trust-path" placeholder="/home/user/ca.p12 ou ca.pem">
+                <label>Senha do truststore</label>
+                <input type="password" id="ssl-trust-pass" autocomplete="off">
+              </fieldset>
+              <fieldset class="ssl-group">
+                <legend>mTLS — certificado do cliente</legend>
+                <label>Keystore (caminho .p12/.jks/.pem com chave)</label>
+                <input type="text" id="ssl-key-path" placeholder="/home/user/client.p12 ou bundle.pem">
+                <label>Senha do keystore</label>
+                <input type="password" id="ssl-key-pass" autocomplete="off">
+                <p class="muted tiny">Arquivos <code>.pem/.crt/.cer/.key</code> são convertidos para PKCS12 via <code>openssl</code>/<code>keytool</code> (requer openssl no WSL2). Para gerar: <code>openssl pkcs12 -export -inkey client.key -in client.crt -out client.p12</code>.</p>
+              </fieldset>
+              <fieldset class="ssl-group">
+                <legend>Proxy</legend>
+                <div class="ssl-row">
+                  <label>Host<input type="text" id="ssl-proxy-host" placeholder="proxy.local"></label>
+                  <label>Porta<input type="number" id="ssl-proxy-port" placeholder="8080" min="1" max="65535"></label>
+                </div>
+                <div class="ssl-row">
+                  <label>Usuário<input type="text" id="ssl-proxy-user" autocomplete="off"></label>
+                  <label>Senha<input type="password" id="ssl-proxy-pass" autocomplete="off"></label>
+                </div>
+              </fieldset>
+            </div>
+            <p class="muted tiny">Configurações deste request. O proxy pode ser definido por ambiente: se o environment ativo tiver proxy, ele entra quando o request não definir o seu.</p>
+          </div>
         </section>
 
         <div class="resizer resizer-h" id="pane-resizer" role="separator" aria-orientation="horizontal" title="Arraste para redimensionar"></div>
@@ -197,8 +277,19 @@
             <button type="button" class="tab" data-rtab="tests" role="tab">Tests <span id="tests-badge" class="tests-badge"></span></button>
           </div>
           <pre id="resp-body" class="code">Envie uma requisição para ver a resposta.</pre>
+          <div id="resp-preview" class="resp-preview hidden"></div>
           <pre id="resp-headers" class="code hidden"></pre>
           <ul id="tests-results" class="tests-results hidden"></ul>
+          <div id="runner-panel" class="runner-panel hidden">
+            <div class="runner-head">
+              <strong id="runner-title">Runner</strong>
+              <span id="runner-progress" class="muted"></span>
+              <button type="button" class="btn ghost sm" id="btn-runner-cancel">Cancelar</button>
+              <button type="button" class="btn ghost sm" id="btn-runner-close">×</button>
+            </div>
+            <div id="runner-summary" class="runner-summary muted"></div>
+            <ul id="runner-results" class="runner-results"></ul>
+          </div>
         </section>
       </div>
     </main>
@@ -302,6 +393,12 @@
       <h3 id="env-vars-head">Variáveis</h3>
       <ul id="env-vars-list" class="vars-list"></ul>
       <button type="button" class="btn ghost" id="btn-env-add-var">+ Variável do environment</button>
+      <h3>Proxy do environment</h3>
+      <p class="muted tiny">Aplicado aos requests do environment ativo quando o próprio request não definir proxy (aba SSL &amp; Proxy).</p>
+      <div class="ssl-row">
+        <label>Host<input type="text" id="env-proxy-host" placeholder="proxy.local"></label>
+        <label>Porta<input type="number" id="env-proxy-port" min="1" max="65535" placeholder="8080"></label>
+      </div>
       <h3>Variáveis de collection</h3>
       <ul id="collection-vars-list" class="vars-list"></ul>
       <button type="button" class="btn ghost" id="btn-collection-add-var">+ Variável de collection</button>

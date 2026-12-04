@@ -20,4 +20,6 @@ public final class OAuth2Interactor implements ManageOAuth2UseCase {
     @Override public Map<String, Object> jwtHeader(String jwt) { return oauth.jwtHeader(jwt); }
     @Override public Map<String, Object> jwtPayload(String jwt) { return oauth.jwtPayload(jwt); }
     @Override public boolean jwtUsable(String jwt) { return oauth.jwtUsable(jwt); }
+    @Override public Map<String, Object> discover(String issuer) { return oauth.discover(issuer); }
+    @Override public Map<String, Object> clientCredentials(Map<String, Object> config) { return oauth.clientCredentials(config); }
 }

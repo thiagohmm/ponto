@@ -13,4 +13,10 @@ public interface ManageOAuth2UseCase {
     Map<String, Object> jwtHeader(String jwt);
     Map<String, Object> jwtPayload(String jwt);
     boolean jwtUsable(String jwt);
+
+    /** OIDC discovery: fetch {@code <issuer>/.well-known/openid-configuration}. */
+    default Map<String, Object> discover(String issuer) { throw new UnsupportedOperationException(); }
+
+    /** OAuth2 Client Credentials grant (no browser): fetch token directly. */
+    default Map<String, Object> clientCredentials(Map<String, Object> config) { throw new UnsupportedOperationException(); }
 }

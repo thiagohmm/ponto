@@ -67,6 +67,13 @@
       <artifactId>mssql-jdbc</artifactId>
       <version>${mssql.version}</version>
     </dependency>
+    <!-- HTTP client transport (connection pooling, multipart, mTLS, proxy) -->
+    <dependency>
+      <groupId>org.apache.httpcomponents.client5</groupId>
+      <artifactId>httpclient5</artifactId>
+      <version>5.4.4</version>
+    </dependency>
+
     <!-- SSH Tunnel (CloudBeaver-style port forwarding, modern ed25519/rsa-sha2) -->
     <dependency>
       <groupId>com.github.mwiede</groupId>

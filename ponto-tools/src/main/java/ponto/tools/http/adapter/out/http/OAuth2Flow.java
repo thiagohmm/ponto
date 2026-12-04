@@ -322,6 +322,18 @@ public final class OAuth2Flow implements OAuth2Port {
     }
 
     private String refreshAccessToken(String connectionId) {
+        String grantType = keychain.get(SecretStorePort.HTTP_SERVICE, tokenAccount(connectionId, "grant_type"));
+        if ("client_credentials".equals(grantType)) {
+            String tokenUrl = storedTokenUrl(connectionId);
+            String clientId = storedClientId(connectionId);
+            if (tokenUrl == null || clientId == null)
+                throw new IllegalStateException("conexão client_credentials ausente — reconecte.");
+            String secret = keychain.get(SecretStorePort.HTTP_SERVICE, tokenAccount(connectionId, "client_secret"));
+            String scopes = keychain.get(SecretStorePort.HTTP_SERVICE, tokenAccount(connectionId, "scopes"));
+            requestClientCredentials(connectionId, tokenUrl, clientId,
+                    secret == null ? "" : secret, scopes == null ? "" : scopes);
+            return keychain.get(SecretStorePort.HTTP_SERVICE, tokenAccount(connectionId, "access_token"));
+        }
         String refresh = keychain.get(SecretStorePort.HTTP_SERVICE, tokenAccount(connectionId, "refresh_token"));
         if (refresh == null || refresh.isBlank()) return null;
         String pendingAuth = str(pending.get(connectionId) == null ? null : pending.get(connectionId).authUrl);
@@ -388,7 +400,7 @@ public final class OAuth2Flow implements OAuth2Port {
 
     public void disconnect(String connectionId) {
         if (connectionId == null) return;
-        for (String k : new String[] { "access_token", "refresh_token", "expires_in", "obtained_at", "token_url", "client_id", "client_secret" }) {
+        for (String k : new String[] { "access_token", "refresh_token", "expires_in", "obtained_at", "token_url", "client_id", "client_secret", "grant_type", "scopes" }) {
             try { keychain.delete(SecretStorePort.HTTP_SERVICE, tokenAccount(connectionId, k)); } catch (Exception ignored) { }
         }
         pending.remove(connectionId);
@@ -437,4 +449,95 @@ public final class OAuth2Flow implements OAuth2Port {
     @Override public Map<String, Object> jwtHeader(String jwt) { return decodeJwtHeader(jwt); }
     @Override public Map<String, Object> jwtPayload(String jwt) { return decodeJwtPayload(jwt); }
     @Override public boolean jwtUsable(String jwt) { return isJwtUsable(jwt); }
+
+    // —— OIDC discovery (Fase 5) ——
+
+    /**
+     * Fetches {@code <issuer>/.well-known/openid-configuration} and returns the
+     * raw document (authorization_endpoint, token_endpoint, …).
+     */
+    public Map<String, Object> discover(String issuer) {
+        if (issuer == null || issuer.isBlank()) throw new IllegalArgumentException("issuer obrigatório.");
+        String base = issuer.endsWith("/") ? issuer.substring(0, issuer.length() - 1) : issuer;
+        String url = base + "/.well-known/openid-configuration";
+        HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
+        HttpRequest req = HttpRequest.newBuilder(URI.create(url))
+                .timeout(Duration.ofSeconds(15))
+                .header("Accept", "application/json")
+                .GET().build();
+        try {
+            HttpResponse<String> res = client.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            if (res.statusCode() >= 400)
+                throw new IllegalStateException("discovery HTTP " + res.statusCode() + ": " + truncate(res.body()));
+            Map<String, Object> doc = JSON.readValue(res.body(), Map.class);
+            Map<String, Object> out = new LinkedHashMap<>();
+            out.put("issuer", base);
+            out.put("discoveryUrl", url);
+            out.putAll(doc == null ? Map.of() : doc);
+            return out;
+        } catch (IllegalStateException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new IllegalStateException("Falha no discovery OIDC: " + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage()));
+        }
+    }
+
+    // —— OAuth2 Client Credentials (Fase 5) ——
+
+    /**
+     * Client Credentials grant: POSTs grant_type=client_credentials directly to
+     * the token URL (no browser/callback) and stores the tokens. Refresh re-runs
+     * the same grant.
+     */
+    public Map<String, Object> clientCredentials(Map<String, Object> config) {
+        String connectionId = str(config.get("connectionId"));
+        String tokenUrl = str(config.get("tokenUrl"));
+        String clientId = str(config.get("clientId"));
+        String clientSecret = config.get("clientSecret") == null ? "" : String.valueOf(config.get("clientSecret"));
+        String scopes = str(config.get("scopes"));
+        if (connectionId == null || connectionId.isBlank())
+            throw new IllegalArgumentException("connectionId obrigatório.");
+        if (!connectionId.matches("[A-Za-z0-9_-]{1,128}"))
+            throw new IllegalArgumentException("connectionId só pode conter letras, dígitos, - e _.");
+        if (tokenUrl == null || tokenUrl.isBlank())
+            throw new IllegalArgumentException("tokenUrl obrigatório.");
+        if (clientId == null || clientId.isBlank())
+            throw new IllegalArgumentException("clientId obrigatório.");
+        Map<String, Object> out = requestClientCredentials(connectionId, tokenUrl, clientId, clientSecret, scopes);
+        keychain.put(SecretStorePort.HTTP_SERVICE, tokenAccount(connectionId, "grant_type"), "client_credentials");
+        keychain.put(SecretStorePort.HTTP_SERVICE, tokenAccount(connectionId, "token_url"), tokenUrl);
+        keychain.put(SecretStorePort.HTTP_SERVICE, tokenAccount(connectionId, "client_id"), clientId);
+        if (clientSecret != null && !clientSecret.isBlank())
+            keychain.put(SecretStorePort.HTTP_SERVICE, tokenAccount(connectionId, "client_secret"), clientSecret);
+        if (scopes != null && !scopes.isBlank())
+            keychain.put(SecretStorePort.HTTP_SERVICE, tokenAccount(connectionId, "scopes"), scopes);
+        return out;
+    }
+
+    private Map<String, Object> requestClientCredentials(String connectionId, String tokenUrl,
+                                                         String clientId, String clientSecret, String scopes) {
+        Map<String, String> form = new LinkedHashMap<>();
+        form.put("grant_type", "client_credentials");
+        form.put("client_id", clientId);
+        if (clientSecret != null && !clientSecret.isBlank()) form.put("client_secret", clientSecret);
+        if (scopes != null && !scopes.isBlank()) form.put("scope", scopes);
+        HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
+        HttpRequest req = HttpRequest.newBuilder(URI.create(tokenUrl))
+                .timeout(Duration.ofSeconds(30))
+                .header("Content-Type", "application/x-www-form-urlencoded")
+                .header("Accept", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(formEncode(form), StandardCharsets.UTF_8))
+                .build();
+        try {
+            HttpResponse<String> res = client.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            if (res.statusCode() >= 400)
+                throw new IllegalStateException("client_credentials HTTP " + res.statusCode() + ": " + truncate(res.body()));
+            Map<String, Object> data = JSON.readValue(res.body(), Map.class);
+            return storeTokens(connectionId, data);
+        } catch (IllegalStateException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new IllegalStateException("Falha no client_credentials: " + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage()));
+        }
+    }
 }

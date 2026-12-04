@@ -1079,3 +1079,79 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .response-pane .tabs { flex: 0 0 auto; min-height: 42px; align-items: flex-end; }
 .response-pane .resp-bar { flex: 0 0 auto; }
 .code { font-size: 13.5px; line-height: 1.55; }
+
+
+/* —— Collection runner (Fase 3) —— */
+.runner-panel {
+  margin-top: 0.75rem;
+  border: 1px solid var(--border, #2a2f3a);
+  border-radius: 8px;
+  padding: 0.6rem 0.75rem;
+  background: rgba(255, 255, 255, 0.02);
+}
+.runner-head {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin-bottom: 0.4rem;
+}
+.runner-summary { margin-bottom: 0.4rem; }
+.runner-results {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 300px;
+  overflow-y: auto;
+}
+.runner-item {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  padding: 0.3rem 0.4rem;
+  border-bottom: 1px dashed rgba(255, 255, 255, 0.06);
+}
+.runner-item:last-child { border-bottom: none; }
+.runner-item .ri-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.runner-item .ri-meta { color: #9aa4b2; font-size: 0.8rem; white-space: nowrap; }
+.runner-item.pass { border-left: 3px solid #3ecf6e; }
+.runner-item.fail { border-left: 3px solid #ff5c5c; }
+.runner-item.err { border-left: 3px solid #e0a93e; }
+.folder-run {
+  border: none;
+  background: none;
+  cursor: pointer;
+  color: #3ecf6e;
+  font-size: 0.8rem;
+  padding: 0 0.25rem;
+}
+.folder-run:hover { color: #7fe0a3; }
+
+
+/* —— SSL & proxy (Fase 4) —— */
+.ssl-grid { display: flex; flex-direction: column; gap: 0.75rem; }
+.ssl-group {
+  border: 1px solid var(--border, #2a2f3a);
+  border-radius: 8px;
+  padding: 0.5rem 0.75rem 0.65rem;
+  margin: 0;
+}
+.ssl-group legend { font-size: 0.85rem; padding: 0 0.35rem; }
+.ssl-group label { display: block; font-size: 0.8rem; color: #9aa4b2; margin: 0.45rem 0 0.2rem; }
+.ssl-group input[type="text"],
+.ssl-group input[type="password"],
+.ssl-group input[type="number"] { width: 100%; }
+.ssl-row { display: flex; gap: 0.75rem; }
+.ssl-row label { flex: 1; }
+.ssl-check { display: flex; align-items: center; gap: 0.45rem; color: inherit; }
+.ssl-check input { margin: 0; }
+
+/* ——— Fase 6: multipart uploads + previews ——— */
+#body-multipart { margin-top: 12px; }
+.mp-head { margin-bottom: 6px; }
+.mp-list { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.mp-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; border: 1px solid var(--border, #333); border-radius: 6px; padding: 4px 8px; }
+.mp-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mp-add { display: inline-block; cursor: pointer; }
+.resp-preview { margin-top: 8px; }
+.resp-preview-img { max-width: 100%; max-height: 70vh; display: block; border: 1px solid var(--border, #333); border-radius: 6px; }
+.resp-preview-pdf { width: 100%; height: 70vh; border: 1px solid var(--border, #333); border-radius: 6px; }
