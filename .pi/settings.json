@@ -1,0 +1,16 @@
+{
+  "subagents": {
+    "agentOverrides": {
+      "reviewer": {
+        "model": "local/Tess-4.5-26B-A3B-oQ8-fp16"
+      }
+    },
+    "watchdog": {
+      "enabled": true,
+      "main": {
+        "model": "local/Tess-4.5-26B-A3B-oQ8-fp16",
+        "thinking": "high"
+      }
+    }
+  }
+}
