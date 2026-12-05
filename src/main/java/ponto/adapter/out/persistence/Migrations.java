@@ -13,7 +13,7 @@ import java.sql.Statement;
  * with the final version half-way through.
  */
 public final class Migrations {
-    public static final int VERSION = 14;
+    public static final int VERSION = 15;
 
     static void apply(Db db) {
         int version = 0;
@@ -102,6 +102,15 @@ public final class Migrations {
                 db.exec("ALTER TABLE support_ticket DROP CONSTRAINT IF EXISTS support_ticket_status_check");
                 db.exec("ALTER TABLE support_ticket ADD CONSTRAINT support_ticket_status_check CHECK "
                         + "(status IN ('aberto','em_andamento','aguardando','resolvido','fechado','arquivado'))");
+                db.exec("UPDATE schema_migrations SET version = 14");
+                return null;
+            });
+            version = 14;
+        }
+        if (version == 14) {
+            db.transaction(() -> {
+                // v15: seção Documentos — tabelas novas, nada existente é alterado.
+                createDocuments(db);
                 db.exec("UPDATE schema_migrations SET version = " + VERSION);
                 return null;
             });
@@ -210,6 +219,7 @@ public final class Migrations {
         createSqlClientConnections(db);
         createKnowledgeBase(db);
         createSupportTickets(db);
+        createDocuments(db);
 
         db.exec("CREATE INDEX ix_note_upd ON note(upd)");
         db.exec("CREATE INDEX ix_note_company ON note(company_id, upd)");
@@ -348,6 +358,34 @@ public final class Migrations {
         db.exec("CREATE INDEX ix_support_ticket_company ON support_ticket(company_id, status, opened_at DESC, id DESC)");
         db.exec("CREATE INDEX ix_support_ticket_note ON support_ticket(note_id) WHERE note_id IS NOT NULL");
         db.exec("CREATE INDEX ix_support_ticket_kanban ON support_ticket(kanban_card_id) WHERE kanban_card_id IS NOT NULL");
+    }
+
+    /**
+     * v15: the documents section. Purely additive — no existing table is
+     * touched. Document bytes live in the object store under the "doc/" key
+     * prefix; async sync reuses the object_job queue.
+     */
+    static void createDocuments(Db db) {
+        String created = "crea TEXT NOT NULL DEFAULT to_char(now(), 'YYYY-MM-DD HH24:MI')";
+        String company = "company_id INTEGER NOT NULL REFERENCES company(id)";
+        db.exec("CREATE TABLE IF NOT EXISTS doc_file ("
+                + "id BIGSERIAL PRIMARY KEY, " + company + ", "
+                + "name TEXT NOT NULL DEFAULT '', "
+                + "key TEXT NOT NULL UNIQUE, "
+                + "size BIGINT NOT NULL DEFAULT 0 CHECK(size >= 0), "
+                + "ctype TEXT NOT NULL DEFAULT '', " + created + ", "
+                + "state TEXT NOT NULL DEFAULT 'ready' CHECK(state IN ('uploading','ready','failed')))");
+        db.exec("CREATE INDEX IF NOT EXISTS ix_doc_file_company ON doc_file(company_id, id DESC)");
+        db.exec("CREATE TABLE IF NOT EXISTS doc_tag ("
+                + "id BIGSERIAL PRIMARY KEY, " + company + ", "
+                + "name TEXT NOT NULL DEFAULT '', "
+                + "color TEXT NOT NULL DEFAULT '', " + created + ")");
+        db.exec("CREATE UNIQUE INDEX IF NOT EXISTS ux_doc_tag_company_name ON doc_tag(company_id, lower(name))");
+        db.exec("CREATE TABLE IF NOT EXISTS doc_tag_link ("
+                + "doc_id INTEGER NOT NULL REFERENCES doc_file(id) ON DELETE CASCADE, "
+                + "tag_id INTEGER NOT NULL REFERENCES doc_tag(id) ON DELETE CASCADE, "
+                + "PRIMARY KEY(doc_id, tag_id))");
+        db.exec("CREATE INDEX IF NOT EXISTS ix_doc_tag_link_tag ON doc_tag_link(tag_id)");
     }
 
     /** Shared ponto-http collection (curl imports / requests) per company. */

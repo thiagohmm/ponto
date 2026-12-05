@@ -57,7 +57,7 @@ public final class Web {
     public Javalin application() {
         Javalin app = Javalin.create(cfg -> {
             cfg.showJavalinBanner = false;
-            cfg.http.maxRequestSize = svc.getStorageStatus().maxUploadBytes() + 1024 * 1024;
+            cfg.http.maxRequestSize = Math.max(svc.getStorageStatus().maxUploadBytes(), svc.getStorageStatus().maxDocumentBytes()) + 1024 * 1024;
             cfg.jsonMapper(new Json3());
             // Single-user Raspberry Pi 4B: bounded small thread pool avoids Jetty's 200-thread default stack footprint.
             var pool = new org.eclipse.jetty.util.thread.QueuedThreadPool(16, 2, 60_000);
@@ -185,6 +185,7 @@ public final class Web {
         app.put("/api/companies/{id}", this::companyUpdate);
         app.delete("/api/companies/{id}", this::companyDelete);
         new NoteRoutes(this::service).register(app);
+        new DocumentRoutes(this::service).register(app);
         new KanbanRoutes(this::service).register(app);
         new AssistRoutes(svc).register(app);
         new DiarioRoutes(this::service).register(app);

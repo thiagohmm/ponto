@@ -25,3 +25,20 @@ it("lets a known mime win over the extension", () => {
   expect(classify("enganoso.pdf", "image/png")).toBe("image");
   expect(classify("binario.png", "application/zip")).toBe("none");
 });
+
+import { classifyDoc } from "../src/pages/fileKind";
+
+it("classifyDoc recognizes Word and Excel previews", () => {
+  expect(classifyDoc("doc.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document")).toBe("docx");
+  expect(classifyDoc("plan.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")).toBe("xlsx");
+  expect(classifyDoc("planilha.xls", "")).toBe("xlsx");
+  expect(classifyDoc("antigo.doc", "application/msword")).toBe("none"); // .doc binário não tem preview
+});
+
+it("classifyDoc keeps the base rules: mime still wins", () => {
+  expect(classifyDoc("foto.png", "image/png")).toBe("image");
+  expect(classifyDoc("doc.pdf", "application/pdf")).toBe("pdf");
+  expect(classifyDoc("enganoso.docx", "image/png")).toBe("image");
+  expect(classifyDoc("nota.txt", "text/plain")).toBe("text");
+  expect(classifyDoc("sem-extensao", "application/octet-stream")).toBe("none");
+});

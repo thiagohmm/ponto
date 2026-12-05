@@ -16,6 +16,7 @@ public interface AttachmentRepository extends AutoCloseable {
     boolean storageUp();
     int pending();
     long maxUploadBytes();
+    long maxDocUploadBytes();
 
     Map<Integer, List<String>> namesByNotes(int companyId, Collection<Integer> noteIds);
     List<NoteFile> listNoteFiles(int companyId, int noteId);

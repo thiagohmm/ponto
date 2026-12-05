@@ -1,4 +1,4 @@
-import type { AssistJust, AssistNoteTags, AssistStatus, Bank, Company, CompanyList, Config, DayDigest, DayInfo, Diario, Entry, EntryList, Folder, Home, KanbanBoard, KanbanCard, KanbanCardFile, KanbanColumn, Note, NoteBacklinks, NoteFile, NoteList, NoteLinks, NoteRevision, NoteSearchResult, NoteTemplate, SearchHit, Snippet, SqlClientConnections, Sum, SupportTicket, SupportTicketList, SupportTicketStatus, Tag, VaultMeta, VaultRecord } from "./types";
+import type { AssistJust, AssistNoteTags, AssistStatus, Bank, Company, CompanyList, Config, DayDigest, DayInfo, Diario, DocFile, DocList, DocTag, Entry, EntryList, Folder, Home, KanbanBoard, KanbanCard, KanbanCardFile, KanbanColumn, Note, NoteBacklinks, NoteFile, NoteList, NoteLinks, NoteRevision, NoteSearchResult, NoteTemplate, SearchHit, Snippet, SqlClientConnections, Sum, SupportTicket, SupportTicketList, SupportTicketStatus, Tag, VaultMeta, VaultRecord } from "./types";
 import { ApiError } from "./types";
 
 export type EntrySave = { dia: string; tin: string; tout: string; just: string; closeOpen?: boolean; confirmMidnight?: boolean; confirmOverlap?: boolean };
@@ -300,4 +300,43 @@ export const api = {
     req<SupportTicket>("/tickets/" + id + "/status", { method: "PATCH", body: JSON.stringify(body) }),
   removeTicket: (id: number) =>
     req<{ ok: boolean; id: number }>("/tickets/" + id, { method: "DELETE" }),
+
+  // ---- documentos ----------------------------------------------------------------
+  documents: (params?: { q?: string; tag?: number }) => {
+    const sp = new URLSearchParams();
+    if (params?.q) sp.set("q", params.q);
+    if (params?.tag) sp.set("tag", String(params.tag));
+    const qs = sp.toString();
+    return req<DocList>("/documents" + (qs ? "?" + qs : ""));
+  },
+  uploadDocument: async (file: File) => {
+    const fd = new FormData();
+    fd.append("file", file);
+    const r = await fetch(companyUrl("/documents"), { method: "POST", body: fd, credentials: "include" });
+    const body = await parse(r) as { error?: string; message?: string; need?: string; requestId?: string };
+    if (!r.ok) fail(r, body);
+    return body as DocFile;
+  },
+  renameDocument: (id: number, name: string) =>
+    req<DocFile>("/documents/" + id, { method: "PUT", body: JSON.stringify({ name }) }),
+  removeDocument: (id: number) =>
+    req<{ ok: boolean; id: number }>("/documents/" + id, { method: "DELETE" }),
+  documentDownloadUrl: (id: number) =>
+    companyUrl("/documents/" + id + "/download"),
+  documentBytes: async (id: number): Promise<Blob> => {
+    const r = await fetch(companyUrl("/documents/" + id + "/download"), { credentials: "include" });
+    if (!r.ok) {
+      const body = await parse(r) as { error?: string; message?: string; requestId?: string };
+      fail(r, body);
+    }
+    return r.blob();
+  },
+  createDocTag: (body: { name: string; color?: string }) =>
+    req<DocTag>("/document-tags", { method: "POST", body: JSON.stringify(body) }),
+  updateDocTag: (id: number, body: { name?: string; color?: string }) =>
+    req<DocTag>("/document-tags/" + id, { method: "PUT", body: JSON.stringify(body) }),
+  removeDocTag: (id: number) =>
+    req<{ ok: boolean }>("/document-tags/" + id, { method: "DELETE" }),
+  setDocTags: (id: number, tagIds: number[]) =>
+    req<DocFile>("/documents/" + id + "/tags", { method: "PUT", body: JSON.stringify({ tagIds }) }),
 };

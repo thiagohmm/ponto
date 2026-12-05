@@ -4,6 +4,7 @@ import ponto.application.port.in.assist.*;
 import ponto.application.port.in.company.*;
 import ponto.application.port.in.config.*;
 import ponto.application.port.in.diario.*;
+import ponto.application.port.in.documents.*;
 import ponto.application.port.in.files.*;
 import ponto.application.port.in.httpclient.*;
 import ponto.application.port.in.sqlclient.*;
@@ -84,6 +85,12 @@ public interface CompanyScope {
     ListAttachmentsQuery listAttachments();
     DownloadAttachmentQuery downloadAttachment();
     GetStorageStatusQuery getStorageStatus();
+
+    // Documents
+    ListDocumentsQuery listDocuments();
+    ManageDocumentsUseCase manageDocuments();
+    DownloadDocumentQuery downloadDocument();
+    ManageDocTagsUseCase manageDocTags();
 
     // Diario
     GetDailySnapshotQuery getDailySnapshot();

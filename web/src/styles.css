@@ -3187,3 +3187,208 @@ td { padding: 14px 12px; }
   border-radius: 4px;
   padding: 1px 5px;
 }
+
+/* ---- Documentos ---------------------------------------------------------- */
+
+.documents-page {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.documents-drop {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.documents-search {
+  flex: 1;
+  min-width: 180px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--ink);
+  padding: 8px 12px;
+  font-size: 13px;
+}
+
+.documents-tagpanel {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: var(--card-shadow);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.documents-newtag {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.documents-newtag input {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--ink);
+  padding: 6px 10px;
+  font-size: 13px;
+}
+
+.documents-colors {
+  display: inline-flex;
+  gap: 5px;
+}
+
+.documents-color {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  cursor: pointer;
+  padding: 0;
+}
+
+.documents-color.sel {
+  border-color: var(--ink);
+}
+
+.documents-taglist {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.documents-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.documents-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.documents-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: var(--card-shadow);
+  padding: 10px 14px;
+}
+
+.documents-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 0;
+  min-width: 0;
+}
+
+.documents-name svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  flex: none;
+}
+
+.documents-name span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 34ch;
+}
+
+.documents-kind {
+  flex: none;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--muted);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 1px 8px;
+}
+
+.documents-meta {
+  display: inline-flex;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.documents-rowtags {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.documents-actions {
+  display: inline-flex;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.documents-danger {
+  color: var(--stamp);
+}
+
+.documents-tageditor {
+  width: min(420px, calc(100vw - 32px));
+}
+
+.documents-tageditor-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px 16px;
+}
+
+.documents-tagcheck {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.doc-preview-sheet {
+  margin: 10px 0 6px;
+  font-size: 13px;
+}
+
+.doc-preview-xlsx table {
+  border-collapse: collapse;
+  margin-bottom: 12px;
+}
+
+.doc-preview-xlsx td,
+.doc-preview-xlsx th {
+  border: 1px solid var(--line);
+  padding: 3px 8px;
+  font-size: 12px;
+}
+
+.doc-preview-docx .docx-wrapper {
+  background: transparent;
+  padding: 0;
+}

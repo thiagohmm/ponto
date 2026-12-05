@@ -206,6 +206,29 @@ export type Tag = {
   crea: string;
 };
 
+export type DocTag = {
+  id: number;
+  name: string;
+  color: string;
+  crea: string;
+};
+
+export type DocFile = {
+  state: "ready" | "uploading" | "failed";
+  id: number;
+  name: string;
+  size: number;
+  ctype: string;
+  crea: string;
+  tags: DocTag[];
+};
+
+export type DocList = {
+  total: number;
+  documents: DocFile[];
+  tags: DocTag[];
+};
+
 export type NoteList = {
   total: number;
   notes: Note[];

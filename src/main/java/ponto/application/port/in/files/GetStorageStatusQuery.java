@@ -5,4 +5,5 @@ public interface GetStorageStatusQuery {
     boolean storageUp();
     int pending();
     long maxUploadBytes();
+    long maxDocumentBytes();
 }

@@ -8,6 +8,7 @@ import ponto.domain.exception.Problema;
 import ponto.domain.exception.StorageFailure;
 
 import ponto.domain.model.*;
+import ponto.application.port.out.DocumentRepository;
 import ponto.application.port.out.ObjectStorePort;
 import java.nio.file.Path;
 import java.sql.ResultSet;
@@ -23,9 +24,10 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
 /** Durable object operations. Database critical sections never include network calls. */
-public final class Files implements AttachmentRepository {
+public final class Files implements AttachmentRepository, DocumentRepository {
     private static final String COLS = "id,note_id,name,key,size,ctype,crea";
     private static final String CARD_COLS = "id,card_id,name,key,size,ctype,crea";
+    private static final String DOC_COLS = "id,name,key,size,ctype,crea";
     private final Db db;
     private final Object lock;
     private final ObjectStorePort s3;
@@ -46,6 +48,16 @@ public final class Files implements AttachmentRepository {
             if (mib < 1 || mib > 100) throw new NumberFormatException();
             return mib * 1024L * 1024;
         } catch (NumberFormatException e) { throw new Problema("PONTO_UPLOAD_MIB: use 1 a 100"); }
+    }
+
+    /** Documents have their own, usually larger, upload limit. */
+    public static long maxDocUpload() {
+        String raw = System.getenv().getOrDefault("PONTO_DOC_MIB", "50");
+        try {
+            int mib = Integer.parseInt(raw);
+            if (mib < 1 || mib > 200) throw new NumberFormatException();
+            return mib * 1024L * 1024;
+        } catch (NumberFormatException e) { throw new Problema("PONTO_DOC_MIB: use 1 a 200"); }
     }
 
     public synchronized void start() {
@@ -164,7 +176,7 @@ public final class Files implements AttachmentRepository {
 
     public NoteFile add(int companyId, int noteId, String name, String ctype, byte[] data) {
         db.transaction(() -> { requireNoteInCompany(companyId, noteId); return null; });
-        StagedUpload up = stage(name, ctype, data, "note-" + noteId + "/");
+        StagedUpload up = stage(name, ctype, data, "note-" + noteId + "/", maxUpload());
         int id;
         try {
             id = db.transaction(() -> {
@@ -202,7 +214,7 @@ public final class Files implements AttachmentRepository {
     }
 
     public KanbanCardFile addForCard(int companyId, int cardId, String name, String ctype, byte[] data) {
-        StagedUpload up = stage(name, ctype, data, "kanban-" + cardId + "/");
+        StagedUpload up = stage(name, ctype, data, "kanban-" + cardId + "/", maxUpload());
         int id;
         try {
             id = db.transaction(() -> {
@@ -295,9 +307,9 @@ public final class Files implements AttachmentRepository {
 
     private record StagedUpload(String filename, String key, String ctype, long size, Path staged) { }
 
-    private StagedUpload stage(String name, String ctype, byte[] data, String keyPrefix) {
+    private StagedUpload stage(String name, String ctype, byte[] data, String keyPrefix, long limit) {
         if (s3 == null) throw new StorageFailure("Armazenamento não configurado.");
-        if (data.length == 0 || data.length > maxUpload()) throw new Bad("Arquivo vazio ou maior que o limite de upload.");
+        if (data.length == 0 || data.length > limit) throw new Bad("Arquivo vazio ou maior que o limite de upload.");
         String safe = name == null ? "file" : name.replace('\\', '/');
         safe = safe.substring(safe.lastIndexOf('/') + 1).replaceAll("[\\p{Cntrl}]", "");
         if (safe.isBlank()) safe = "file";
@@ -356,6 +368,7 @@ public final class Files implements AttachmentRepository {
                     if (latest != null && latest.operation().equals(job.operation())) {
                         write("UPDATE note_file SET state='ready' WHERE key=?", key);
                         write("UPDATE kanban_card_file SET state='ready' WHERE key=?", key);
+                        write("UPDATE doc_file SET state='ready' WHERE key=?", key);
                         write("DELETE FROM object_job WHERE key=?", key);
                     }
                     return null;
@@ -368,6 +381,7 @@ public final class Files implements AttachmentRepository {
                         write("UPDATE object_job SET attempts=attempts+1,last_error='armazenamento indisponível' WHERE key=?", key);
                         write("UPDATE note_file SET state='failed' WHERE key=?", key);
                         write("UPDATE kanban_card_file SET state='failed' WHERE key=?", key);
+                        write("UPDATE doc_file SET state='failed' WHERE key=?", key);
                     }
                     return null;
                 });
@@ -405,6 +419,231 @@ public final class Files implements AttachmentRepository {
     }
 
     public void kick() { if (!worker.isShutdown()) worker.execute(this::reconcile); }
+
+    // ---- Documents (v15): same queue, staging and worker; keys under "doc/" ----
+
+    public List<DocFile> listDocs(int companyId, String q, Integer tagId) {
+        StringBuilder sql = new StringBuilder("SELECT " + DOC_COLS + " FROM doc_file WHERE company_id=?");
+        List<Object> args = new ArrayList<>();
+        args.add(companyId);
+        if (q != null && !q.isBlank()) { sql.append(" AND lower(name) LIKE ?"); args.add("%" + q.trim().toLowerCase() + "%"); }
+        if (tagId != null) { sql.append(" AND id IN (SELECT doc_id FROM doc_tag_link WHERE tag_id=?)"); args.add(tagId); }
+        sql.append(" ORDER BY id DESC");
+        String query = sql.toString();
+        Object[] params = args.toArray();
+        return db.transaction(() -> docRows(query, params));
+    }
+
+    public DocFile addDoc(int companyId, String name, String ctype, byte[] data) {
+        StagedUpload up = stage(name, ctype, data, "doc/", maxDocUpload());
+        int id;
+        try {
+            id = db.transaction(() -> {
+                try (var q = db.conn().prepareStatement(
+                        "INSERT INTO doc_file(company_id,name,key,size,ctype,state) VALUES(?,?,?,?,?,'uploading')",
+                        java.sql.Statement.RETURN_GENERATED_KEYS)) {
+                    q.setInt(1, companyId); q.setString(2, up.filename()); q.setString(3, up.key());
+                    q.setLong(4, up.size()); q.setString(5, up.ctype());
+                    q.executeUpdate();
+                    queue(up.key(), "PUT", up.staged().toString(), up.ctype());
+                    try (var rs = q.getGeneratedKeys()) { return rs.next() ? rs.getInt(1) : 0; }
+                } catch (SQLException e) { throw problem(e); }
+            });
+        } catch (RuntimeException e) { deleteStaged(up.staged().toString()); throw e; }
+        process(up.key(), data);
+        return mustDoc(companyId, id);
+    }
+
+    public DocFile mustDoc(int companyId, int id) {
+        return db.transaction(() -> {
+            var rows = docRows("SELECT " + DOC_COLS + " FROM doc_file WHERE id=? AND company_id=?", id, companyId);
+            if (rows.isEmpty()) throw new NotFound("documento " + id + " não existe");
+            return rows.getFirst();
+        });
+    }
+
+    public String docState(int companyId, int id) {
+        return db.transaction(() -> {
+            try (var q = db.conn().prepareStatement("SELECT state FROM doc_file WHERE id=? AND company_id=?")) {
+                q.setInt(1, id); q.setInt(2, companyId);
+                try (var rs = q.executeQuery()) {
+                    if (!rs.next()) throw new NotFound("documento " + id + " não existe");
+                    return rs.getString(1);
+                }
+            } catch (SQLException e) { throw problem(e); }
+        });
+    }
+
+    public byte[] downloadDoc(int companyId, int id) {
+        return db.transaction(() -> {
+            DocFile f = mustDoc(companyId, id);
+            if (!docState(companyId, id).equals("ready")) throw new StorageFailure("Upload pendente. Tente novamente em instantes.");
+            return fetch(f.key(), f.size());
+        });
+    }
+
+    public DocFile renameDoc(int companyId, int id, String name) {
+        String raw = name == null ? "" : name.replace('\\', '/');
+        String safe = raw.substring(raw.lastIndexOf('/') + 1).replaceAll("[\\p{Cntrl}]", "").trim();
+        if (safe.isBlank()) throw new Bad("nome do documento obrigatório");
+        db.transaction(() -> { mustDoc(companyId, id); write("UPDATE doc_file SET name=? WHERE id=? AND company_id=?", safe, id, companyId); return null; });
+        return mustDoc(companyId, id);
+    }
+
+    /** Metadata deletion and remote cleanup intent commit together. */
+    public void removeDoc(int companyId, int id) {
+        db.transaction(() -> {
+            DocFile f = mustDoc(companyId, id);
+            queueDelete(f.key());
+            write("DELETE FROM doc_file WHERE id=?", id);
+            return null;
+        });
+        kick();
+    }
+
+    public List<DocTag> listDocTags(int companyId) {
+        return db.transaction(() -> docTagRows("SELECT id,name,color,crea FROM doc_tag WHERE company_id=? ORDER BY lower(name), id", companyId));
+    }
+
+    public DocTag addDocTag(int companyId, String name, String color) {
+        String n = docTagName(name);
+        return db.transaction(() -> {
+            requireDocTagNameFree(companyId, n, 0);
+            try (var q = db.conn().prepareStatement("INSERT INTO doc_tag(company_id,name,color) VALUES(?,?,?)",
+                    java.sql.Statement.RETURN_GENERATED_KEYS)) {
+                q.setInt(1, companyId); q.setString(2, n); q.setString(3, color == null ? "" : color.trim());
+                q.executeUpdate();
+                try (var rs = q.getGeneratedKeys()) { return docTagById(rs.next() ? rs.getInt(1) : 0); }
+            } catch (SQLException e) { throw problem(e); }
+        });
+    }
+
+    public DocTag updateDocTag(int companyId, int id, String name, String color) {
+        db.transaction(() -> {
+            mustDocTag(companyId, id);
+            if (name != null && !name.isBlank()) {
+                String n = docTagName(name);
+                requireDocTagNameFree(companyId, n, id);
+                write("UPDATE doc_tag SET name=? WHERE id=? AND company_id=?", n, id, companyId);
+            }
+            if (color != null) write("UPDATE doc_tag SET color=? WHERE id=? AND company_id=?", color.trim(), id, companyId);
+            return null;
+        });
+        return docTagById(id);
+    }
+
+    public void removeDocTag(int companyId, int id) {
+        db.transaction(() -> {
+            mustDocTag(companyId, id);
+            write("DELETE FROM doc_tag WHERE id=? AND company_id=?", id, companyId);
+            return null;
+        });
+    }
+
+    public Map<Integer, String> docStates(int companyId, Collection<Integer> docIds) {
+        if (docIds.isEmpty()) return Map.of();
+        return db.transaction(() -> {
+            String in = String.join(",", docIds.stream().map(n -> "?").toList());
+            try (var q = db.conn().prepareStatement(
+                    "SELECT id, state FROM doc_file WHERE company_id=? AND id IN (" + in + ")")) {
+                int i = 1;
+                q.setInt(i++, companyId);
+                for (Integer id : docIds) q.setInt(i++, id);
+                Map<Integer, String> out = new LinkedHashMap<>();
+                try (var rs = q.executeQuery()) {
+                    while (rs.next()) out.put(rs.getInt("id"), rs.getString("state"));
+                }
+                return out;
+            } catch (SQLException e) { throw problem(e); }
+        });
+    }
+
+    public Map<Integer, List<DocTag>> docTags(int companyId, Collection<Integer> docIds) {
+        if (docIds.isEmpty()) return Map.of();
+        return db.transaction(() -> {
+            String in = String.join(",", docIds.stream().map(n -> "?").toList());
+            try (var q = db.conn().prepareStatement(
+                    "SELECT l.doc_id, t.id, t.name, t.color, t.crea FROM doc_tag_link l "
+                    + "JOIN doc_tag t ON t.id=l.tag_id JOIN doc_file f ON f.id=l.doc_id "
+                    + "WHERE f.company_id=? AND l.doc_id IN (" + in + ") ORDER BY lower(t.name)")) {
+                int i = 1;
+                q.setInt(i++, companyId);
+                for (Integer id : docIds) q.setInt(i++, id);
+                Map<Integer, List<DocTag>> out = new LinkedHashMap<>();
+                try (var rs = q.executeQuery()) {
+                    while (rs.next()) out.computeIfAbsent(rs.getInt("doc_id"), k -> new ArrayList<>()).add(mapDocTag(rs));
+                }
+                return out;
+            } catch (SQLException e) { throw problem(e); }
+        });
+    }
+
+    public DocFile setDocTags(int companyId, int docId, List<Integer> tagIds) {
+        db.transaction(() -> {
+            mustDoc(companyId, docId);
+            java.util.TreeSet<Integer> ids = new java.util.TreeSet<>(tagIds == null ? java.util.List.of() : tagIds);
+            for (int t : ids) mustDocTag(companyId, t);
+            write("DELETE FROM doc_tag_link WHERE doc_id=?", docId);
+            for (int t : ids) write("INSERT INTO doc_tag_link(doc_id,tag_id) VALUES(?,?) ON CONFLICT DO NOTHING", docId, t);
+            return null;
+        });
+        return mustDoc(companyId, docId);
+    }
+
+    private DocTag docTagById(int id) {
+        return db.transaction(() -> {
+            var rows = docTagRows("SELECT id,name,color,crea FROM doc_tag WHERE id=?", id);
+            if (rows.isEmpty()) throw new NotFound("tag " + id + " não existe");
+            return rows.getFirst();
+        });
+    }
+
+    private void mustDocTag(int companyId, int id) {
+        if (docTagRows("SELECT id,name,color,crea FROM doc_tag WHERE id=? AND company_id=?", id, companyId).isEmpty())
+            throw new NotFound("tag " + id + " não existe");
+    }
+
+    private void requireDocTagNameFree(int companyId, String name, int exceptId) {
+        if (!docTagRows("SELECT id,name,color,crea FROM doc_tag WHERE company_id=? AND lower(name)=lower(?) AND id<>?", companyId, name, exceptId).isEmpty())
+            throw new Bad("já existe uma tag com esse nome");
+    }
+
+    private static String docTagName(String name) {
+        String n = name == null ? "" : name.replaceAll("[\\p{Cntrl}]", "").trim();
+        if (n.isBlank()) throw new Bad("nome da tag obrigatório");
+        return n.length() > 40 ? n.substring(0, 40) : n;
+    }
+
+    private List<DocFile> docRows(String sql, Object... args) {
+        try (var q = db.conn().prepareStatement(sql)) {
+            for (int i = 0; i < args.length; i++) q.setObject(i + 1, args[i]);
+            try (var rs = q.executeQuery()) {
+                List<DocFile> out = new ArrayList<>();
+                while (rs.next()) out.add(mapDoc(rs));
+                return out;
+            }
+        } catch (SQLException e) { throw problem(e); }
+    }
+
+    private List<DocTag> docTagRows(String sql, Object... args) {
+        try (var q = db.conn().prepareStatement(sql)) {
+            for (int i = 0; i < args.length; i++) q.setObject(i + 1, args[i]);
+            try (var rs = q.executeQuery()) {
+                List<DocTag> out = new ArrayList<>();
+                while (rs.next()) out.add(mapDocTag(rs));
+                return out;
+            }
+        } catch (SQLException e) { throw problem(e); }
+    }
+
+    private static DocFile mapDoc(ResultSet rs) throws SQLException {
+        return new DocFile(rs.getInt("id"), rs.getString("name"), rs.getString("key"), rs.getLong("size"),
+                rs.getString("ctype"), rs.getString("crea"));
+    }
+
+    private static DocTag mapDocTag(ResultSet rs) throws SQLException {
+        return new DocTag(rs.getInt("id"), rs.getString("name"), rs.getString("color"), rs.getString("crea"));
+    }
 
     private List<NoteFile> rows(String sql, int... ids) {
         try (var q = db.conn().prepareStatement(sql)) {
@@ -469,4 +708,5 @@ public final class Files implements AttachmentRepository {
     @Override public List<KanbanCardFile> listCardFiles(int companyId, int cardId) { return listForCard(companyId, cardId); }
     @Override public KanbanCardFile addCardFile(int companyId, int cardId, String name, String contentType, byte[] data) { return addForCard(companyId, cardId, name, contentType, data); }
     @Override public String cardFileState(int companyId, int id) { return cardState(companyId, id); }
+    @Override public long maxDocUploadBytes() { return maxDocUpload(); }
 }

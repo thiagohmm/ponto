@@ -13,6 +13,8 @@ import ponto.domain.model.Note;
 import ponto.domain.model.NoteRevision;
 import ponto.domain.model.NoteTemplate;
 import ponto.domain.model.NoteFile;
+import ponto.domain.model.DocFile;
+import ponto.domain.model.DocTag;
 import ponto.domain.model.Report;
 import ponto.domain.model.BankDay;
 import ponto.domain.model.BankSummary;
@@ -112,6 +114,25 @@ public final class Json {
     }
 
     public static Map<String, Object> json(Tag t) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("id", t.id());
+        m.put("name", t.name());
+        m.put("color", t.color());
+        m.put("crea", t.crea());
+        return m;
+    }
+
+    public static Map<String, Object> json(DocFile f) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("id", f.id());
+        m.put("name", f.name());
+        m.put("size", f.size());
+        m.put("ctype", f.ctype());
+        m.put("crea", f.crea());
+        return m;
+    }
+
+    public static Map<String, Object> json(DocTag t) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("id", t.id());
         m.put("name", t.name());

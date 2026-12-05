@@ -172,6 +172,17 @@ store — no SDK, a minimal SigV4 client in `ponto/model/Minio.java`:
 * Without an endpoint the app runs fine — the attachment button just says
   storage is not set, and the config page shows the status.
 
+### Documentos
+
+A *Documentos* section (sidebar, above *Configurações*) stores standalone files —
+PDF, Word (`.docx` preview via `docx-preview`), Excel (`.xlsx`/`.xls` preview via
+SheetJS), images and plain text — with per-company tags and name search.
+Same bucket and MinIO instance as note attachments; documents live under their
+own `doc/` key prefix (`doc_file`, `doc_tag`, `doc_tag_link` tables, migration
+v15) so existing objects are never touched. Uploads reuse the same staged
+upload + durable `object_job` queue. Per-file size limit is its own env var:
+`PONTO_DOC_MIB` (default 50, range 1–200) — independent of `PONTO_UPLOAD_MIB`.
+
 The launcher finds a Java 25+ runtime by itself (`$PONTO_JAVA`, then
 `/usr/libexec/java_home -v 25`, then the asdf install, then `java` on the PATH)
 and adds `--enable-native-access=ALL-UNNAMED` so the JVM stays quiet on Java 25.

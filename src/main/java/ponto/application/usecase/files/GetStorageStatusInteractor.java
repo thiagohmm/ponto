@@ -10,4 +10,5 @@ public final class GetStorageStatusInteractor implements GetStorageStatusQuery {
     @Override public boolean storageUp() { return repo.storageUp(); }
     @Override public int pending() { return repo.pending(); }
     @Override public long maxUploadBytes() { return repo.maxUploadBytes(); }
+    @Override public long maxDocumentBytes() { return repo.maxDocUploadBytes(); }
 }

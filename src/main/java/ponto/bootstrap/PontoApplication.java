@@ -13,6 +13,7 @@ import ponto.application.port.in.assist.*;
 import ponto.application.port.in.company.*;
 import ponto.application.port.in.config.*;
 import ponto.application.port.in.diario.*;
+import ponto.application.port.in.documents.*;
 import ponto.application.port.in.files.*;
 import ponto.application.port.in.httpclient.*;
 import ponto.application.port.in.sqlclient.*;
@@ -26,6 +27,7 @@ import ponto.application.usecase.assist.*;
 import ponto.application.usecase.company.*;
 import ponto.application.usecase.config.*;
 import ponto.application.usecase.diario.*;
+import ponto.application.usecase.documents.*;
 import ponto.application.usecase.files.*;
 import ponto.application.usecase.httpclient.*;
 import ponto.application.usecase.sqlclient.*;
@@ -112,6 +114,11 @@ public final class PontoApplication implements CompanyScope {
     private final ListAttachmentsQuery listAttachments;
     private final DownloadAttachmentQuery downloadAttachment;
     private final GetStorageStatusQuery getStorageStatus;
+
+    private final ListDocumentsQuery listDocuments;
+    private final ManageDocumentsUseCase manageDocuments;
+    private final DownloadDocumentQuery downloadDocument;
+    private final ManageDocTagsUseCase manageDocTags;
 
     private final GetDailySnapshotQuery getDailySnapshot;
     private final GenerateDailyDigestUseCase generateDailyDigest;
@@ -258,6 +265,12 @@ public final class PontoApplication implements CompanyScope {
         this.downloadAttachment = new DownloadAttachmentInteractor(attachments, db::company);
         this.getStorageStatus = new GetStorageStatusInteractor(attachments);
 
+        // Documents use cases
+        this.listDocuments = new ListDocumentsInteractor(attachments, db::company);
+        this.manageDocuments = new ManageDocumentsInteractor(attachments, db::company);
+        this.downloadDocument = new DownloadDocumentInteractor(attachments, db::company);
+        this.manageDocTags = new ManageDocTagsInteractor(attachments, db::company);
+
         // Diario use cases
         this.getDailySnapshot = new GetDailySnapshotInteractor(diarioRepo, cache, db::company,
                 getBankSnapshot::dailyMinutes, getDayDetails::falta, getDayDetails::normal);
@@ -389,6 +402,11 @@ public final class PontoApplication implements CompanyScope {
     @Override public DownloadAttachmentQuery downloadAttachment() { return downloadAttachment; }
     @Override public GetStorageStatusQuery getStorageStatus() { return getStorageStatus; }
 
+    @Override public ListDocumentsQuery listDocuments() { return listDocuments; }
+    @Override public ManageDocumentsUseCase manageDocuments() { return manageDocuments; }
+    @Override public DownloadDocumentQuery downloadDocument() { return downloadDocument; }
+    @Override public ManageDocTagsUseCase manageDocTags() { return manageDocTags; }
+
     @Override public GetDailySnapshotQuery getDailySnapshot() { return getDailySnapshot; }
     @Override public GenerateDailyDigestUseCase generateDailyDigest() { return generateDailyDigest; }
 
@@ -430,7 +448,7 @@ public final class PontoApplication implements CompanyScope {
      * Lazy shared AttachmentRepository holder so all company scopes share one worker thread
      * and tests can inject a fake ObjectStorePort before first use.
      */
-    private static final class LazyAttachments implements AttachmentRepository {
+    private static final class LazyAttachments implements AttachmentRepository, DocumentRepository {
         private final Db db;
         private final Object lock;
         private ObjectStorePort store;
@@ -464,6 +482,7 @@ public final class PontoApplication implements CompanyScope {
         @Override public boolean storageUp() { return raw().storageUp(); }
         @Override public int pending() { return raw().pending(); }
         @Override public long maxUploadBytes() { return Files.maxUpload(); }
+        @Override public long maxDocUploadBytes() { return Files.maxDocUpload(); }
 
         @Override public Map<Integer, List<String>> namesByNotes(int companyId, Collection<Integer> noteIds) { return raw().namesByNotes(companyId, noteIds); }
         @Override public List<NoteFile> listNoteFiles(int companyId, int noteId) { return raw().listNoteFiles(companyId, noteId); }
@@ -485,5 +504,21 @@ public final class PontoApplication implements CompanyScope {
         @Override public void scheduleNoteDeletion(int companyId, int noteId) { raw().scheduleNoteDeletion(companyId, noteId); }
         @Override public void scheduleCardDeletion(int companyId, int cardId) { raw().scheduleCardDeletion(companyId, cardId); }
         @Override public void kick() { raw().kick(); }
+
+        @Override public List<DocFile> listDocs(int companyId, String q, Integer tagId) { return raw().listDocs(companyId, q, tagId); }
+        @Override public DocFile addDoc(int companyId, String name, String contentType, byte[] data) { return raw().addDoc(companyId, name, contentType, data); }
+        @Override public DocFile mustDoc(int companyId, int id) { return raw().mustDoc(companyId, id); }
+        @Override public byte[] downloadDoc(int companyId, int id) { return raw().downloadDoc(companyId, id); }
+        @Override public DocFile renameDoc(int companyId, int id, String name) { return raw().renameDoc(companyId, id, name); }
+        @Override public void removeDoc(int companyId, int id) { raw().removeDoc(companyId, id); }
+        @Override public String docState(int companyId, int id) { return raw().docState(companyId, id); }
+        @Override public Map<Integer, String> docStates(int companyId, Collection<Integer> docIds) { return raw().docStates(companyId, docIds); }
+
+        @Override public List<DocTag> listDocTags(int companyId) { return raw().listDocTags(companyId); }
+        @Override public DocTag addDocTag(int companyId, String name, String color) { return raw().addDocTag(companyId, name, color); }
+        @Override public DocTag updateDocTag(int companyId, int id, String name, String color) { return raw().updateDocTag(companyId, id, name, color); }
+        @Override public void removeDocTag(int companyId, int id) { raw().removeDocTag(companyId, id); }
+        @Override public Map<Integer, List<DocTag>> docTags(int companyId, Collection<Integer> docIds) { return raw().docTags(companyId, docIds); }
+        @Override public DocFile setDocTags(int companyId, int docId, List<Integer> tagIds) { return raw().setDocTags(companyId, docId, tagIds); }
     }
 }
