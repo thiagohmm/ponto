@@ -99,6 +99,7 @@ function Shell() {
   const kanban = loc.pathname.startsWith("/kanban");
   const editing = loc.pathname.startsWith("/edit");
   const [menu, setMenu] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
   const diario = loc.pathname.startsWith("/diario");
   const title = editing ? "Editar registro" : TABS.find(t => t.to === loc.pathname)?.label ?? "Notas";
   const blurb = vault
@@ -128,7 +129,7 @@ function Shell() {
           <b className="mobile-brand"><BrandMark className="brand-mark brand-mark-sm" /><span>Ponto</span></b>
           <button className="btn" aria-expanded={menu} aria-controls="main-navigation" onClick={() => setMenu(!menu)}>Menu {menu ? "−" : "+"}</button>
         </header>
-        <aside className={"sidebar" + (menu ? " expanded" : "")}>
+        <aside className={"sidebar" + (menu ? " expanded" : "") + (collapsed ? " collapsed" : "")}>
           <div className="brand"><BrandMark /><div>Ponto<small>GESTÃO DE JORNADA</small></div></div>
           <p className="nav-caption">ESPAÇO DE TRABALHO</p>
           <nav id="main-navigation" className="side-nav" aria-label="Navegação principal">
@@ -142,7 +143,13 @@ function Shell() {
           <div className="sidebar-foot">Sua jornada, organizada.<small>Registros · Horas · Notas · Kanban</small></div>
         </aside>
         <div className="workspace-body">
-          <header className="workspace-header"><span>Espaço de trabalho <span className="muted">/ {title}</span></span><CompanyBar /></header>
+          <header className="workspace-header">
+            <button type="button" className="btn nav-toggle" aria-label={collapsed ? "Mostrar menu" : "Esconder menu"}
+              aria-expanded={!collapsed} onClick={() => setCollapsed(!collapsed)}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d={collapsed ? "M9 5l7 7-7 7" : "M15 5l-7 7 7 7"} /></svg>
+            </button>
+            <span>Espaço de trabalho <span className="muted">/ {title}</span></span><CompanyBar />
+          </header>
           <main id="conteudo" className="page-content" tabIndex={-1}>
             <div className="page-heading"><div><p className="eyebrow">GESTÃO DE JORNADA</p><h1>{title}</h1>
               <p className="muted">{blurb}</p></div></div>
