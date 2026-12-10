@@ -53,14 +53,35 @@ describe("global-search helpers", () => {
   });
 
   describe("buildHttpHits", () => {
-    it("returns a single umbrella hit when the text is found in the collection", () => {
-      const collection = { requests: [{ method: "GET", url: "https://api.exemplo.com/v1/usuarios" }] };
-      const [hit] = buildHttpHits(collection, "usuarios");
-      expect(hit.kind).toBe("http");
+    it("returns one hit per matching request (name, method and url all searched)", () => {
+      const collection = {
+        items: [
+          { id: "r1", name: "Buscar usuarios", method: "GET", url: "https://api.exemplo.com/v1/usuarios" },
+          { id: "r2", name: "Criar pedido", method: "POST", url: "https://api.exemplo.com/v1/pedidos" },
+          { id: "r3", name: "Saude", method: "GET", url: "https://api.exemplo.com/health" },
+        ],
+      };
+      const byUrl = buildHttpHits(collection, "usuarios");
+      expect(byUrl).toHaveLength(1);
+      expect(byUrl[0].kind).toBe("http");
+      expect(byUrl[0].id).toBe("r1");
+      expect(byUrl[0].title).toBe("Buscar usuarios");
+      expect(byUrl[0].subtitle).toContain("GET");
+      expect(byUrl[0].subtitle).toContain("/v1/usuarios");
+
+      expect(buildHttpHits(collection, "metodo POST")).toHaveLength(0); // one term is "metodo"
+      expect(buildHttpHits(collection, "POST pedidos").map((h) => h.id)).toEqual(["r2"]);
+    });
+
+    it("accepts the collection as a JSON string and tolerates junk", () => {
+      const text = JSON.stringify({ items: [{ id: "r1", name: "X", method: "GET", url: "https://y/z" }] });
+      expect(buildHttpHits(text, "y")).toHaveLength(1);
+      expect(buildHttpHits("{not json", "y")).toEqual([]);
+      expect(buildHttpHits({ items: "nope" }, "y")).toEqual([]);
     });
 
     it("returns nothing when the query is empty or absent", () => {
-      expect(buildHttpHits({ requests: [] }, "")).toEqual([]);
+      expect(buildHttpHits({ items: [{ id: "r1", name: "X", method: "GET", url: "u" }] }, "")).toEqual([]);
       expect(buildHttpHits(undefined, "x")).toEqual([]);
     });
   });
@@ -84,17 +105,19 @@ describe("global-search helpers", () => {
         { kind: "snippet", id: "a", title: "A", subtitle: "", route: "snippet:a" },
         { kind: "card", id: 1, title: "C", subtitle: "", route: "kanban?card=1" },
         { kind: "card", id: 2, title: "C2", subtitle: "", route: "kanban?card=2" },
+        { kind: "document", id: 4, title: "D", subtitle: "", route: "/documentos?doc=4" },
         { kind: "note", id: 3, title: "N", subtitle: "", route: "/notas/3" },
       ]);
-      expect(groups.map((g) => g.kind)).toEqual(["note", "card", "snippet"]);
+      expect(groups.map((g) => g.kind)).toEqual(["note", "card", "document", "snippet"]);
       expect(groups[1].hits).toHaveLength(2);
     });
   });
 
   describe("labels + navigation set", () => {
-    it("labels every kind and restricts navigation to note/ticket/card", () => {
+    it("labels every kind and restricts navigation to note/ticket/card/document", () => {
       expect(KIND_LABEL.note).toBe("Nota");
-      for (const k of ["note", "ticket", "card"]) expect(NAVIGABLE_KINDS.has(k as never)).toBe(true);
+      expect(KIND_LABEL.document).toBe("Documento");
+      for (const k of ["note", "ticket", "card", "document"]) expect(NAVIGABLE_KINDS.has(k as never)).toBe(true);
       for (const k of ["connection", "http", "snippet"]) expect(NAVIGABLE_KINDS.has(k as never)).toBe(false);
     });
   });

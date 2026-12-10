@@ -308,8 +308,8 @@ public final class PontoApplication implements CompanyScope {
         this.updateTicket = new UpdateTicketInteractor(ticketsRepo, cache, db::company);
         this.deleteTicket = new DeleteTicketInteractor(ticketsRepo, cache, db::company);
 
-        // Unified search across notes, tickets and kanban cards.
-        this.search = new GlobalSearchInteractor(searchNotes, listTickets, getKanbanBoard);
+        // Unified search across notes, tickets, kanban cards and documents.
+        this.search = new GlobalSearchInteractor(searchNotes, listTickets, getKanbanBoard, listDocuments);
     }
 
     private Set<LocalDate> extraOffDays(CompaniesStore companiesRepo) {

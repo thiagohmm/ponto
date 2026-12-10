@@ -9,14 +9,15 @@ import type {
   SqlClientConnection,
 } from "../types";
 
-/** Domains the overlay can never navigate to — selecting them shows a hint instead. */
-export const NAVIGABLE_KINDS = new Set<SearchHitKind>(["note", "ticket", "card"]);
+/** Domains the overlay can navigate to — selecting them routes; others show a hint. */
+export const NAVIGABLE_KINDS = new Set<SearchHitKind>(["note", "ticket", "card", "document"]);
 
 /** Human labels per kind, used by the overlay result rows. */
 export const KIND_LABEL: Record<SearchHitKind, string> = {
   note: "Nota",
   ticket: "Chamado",
   card: "Cartão",
+  document: "Documento",
   connection: "Conexão",
   http: "HTTP",
   snippet: "Snippet",
@@ -60,13 +61,28 @@ export function buildSnippetHits(snippets: Snippet[], query: string, limit = 8):
     }));
 }
 
+/** HTTP hits: one per request of the collection (name + method + url matched). */
 export function buildHttpHits(httpClient: unknown, query: string): SearchHit[] {
   if (!query.trim() || httpClient == null) return [];
   try {
-    const text = typeof httpClient === "string" ? httpClient : JSON.stringify(httpClient);
-    return noteMatches(query, text)
-      ? [{ kind: "http", id: 0, title: "Requisições HTTP", subtitle: "collection da empresa · cliente local", route: "http" }]
-      : [];
+    const data = (typeof httpClient === "string" ? JSON.parse(httpClient) : httpClient) as {
+      items?: unknown[];
+    };
+    const items = Array.isArray(data?.items) ? data.items : [];
+    const hits: SearchHit[] = [];
+    for (const raw of items) {
+      const item = raw as { id?: string; name?: string; method?: string; url?: string };
+      const haystack = [item.name, item.method, item.url].filter((v) => v != null && v !== "").join(" ");
+      if (!noteMatches(query, haystack)) continue;
+      hits.push({
+        kind: "http",
+        id: item.id ?? haystack,
+        title: item.name || item.url || "(sem nome)",
+        subtitle: [item.method, item.url].filter((v) => v != null && v !== "").join(" · "),
+        route: "http",
+      });
+    }
+    return hits;
   } catch {
     return [];
   }
@@ -79,7 +95,7 @@ function previewSql(sql: string): string {
 
 type Group = { kind: SearchHitKind; label: string; hits: SearchHit[] };
 
-/** Server hits (note/ticket/card) first, then connections, HTTP, snippets — each group non-empty only. */
+/** Server hits (note/ticket/card/document) first, then connections, HTTP, snippets — each group non-empty only. */
 export function groupSearch(hits: SearchHit[]): Group[] {
   const byKind = new Map<SearchHitKind, SearchHit[]>();
   for (const h of hits) {
@@ -87,7 +103,7 @@ export function groupSearch(hits: SearchHit[]): Group[] {
     list.push(h);
     byKind.set(h.kind, list);
   }
-  const order: SearchHitKind[] = ["note", "ticket", "card", "connection", "http", "snippet"];
+  const order: SearchHitKind[] = ["note", "ticket", "card", "document", "connection", "http", "snippet"];
   return order
     .filter((k) => byKind.get(k)?.length)
     .map((k) => ({ kind: k, label: KIND_LABEL[k], hits: byKind.get(k)! }));

@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, expect, it, vi } from "vitest";
 import { DocumentsPage } from "../src/pages/Documentos";
 import { api } from "../src/api";
@@ -11,6 +12,7 @@ vi.mock("../src/Company", () => ({
 const listMock = vi.fn();
 const createTagMock = vi.fn();
 const setTagsMock = vi.fn();
+const bytesMock = vi.fn();
 
 vi.mock("../src/api", () => ({
   api: {
@@ -22,7 +24,7 @@ vi.mock("../src/api", () => ({
     removeDocument: vi.fn(),
     uploadDocument: vi.fn(),
     documentDownloadUrl: (id: number) => "/api/documents/" + id + "/download?companyId=1",
-    documentBytes: vi.fn(),
+    documentBytes: (...args: unknown[]) => bytesMock(...args),
   },
 }));
 
@@ -44,9 +46,19 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
+function renderAt(route = "/documentos") {
+  return render(
+    <MemoryRouter initialEntries={[route]}>
+      <Routes>
+        <Route path="/documentos" element={<DocumentsPage />} />
+      </Routes>
+    </MemoryRouter>,
+  );
+}
+
 it("lists documents with kind, size and tags", async () => {
   listMock.mockResolvedValue(payload([doc({ tags: [tag()] })]));
-  render(<DocumentsPage />);
+  renderAt();
   expect(await screen.findByRole("button", { name: /relatorio\.pdf/ })).toBeTruthy();
   expect(screen.getByText("Fiscal")).toBeTruthy();
   expect(screen.getByText("PDF")).toBeTruthy();
@@ -56,7 +68,7 @@ it("lists documents with kind, size and tags", async () => {
 it("filters the list by the selected tag chip", async () => {
   const fiscal = tag();
   listMock.mockResolvedValue(payload([doc({ tags: [fiscal] })], [fiscal]));
-  render(<DocumentsPage />);
+  renderAt();
   await screen.findByRole("button", { name: /relatorio\.pdf/ });
   const chip = await screen.findByRole("tab", { name: "Fiscal" });
   listMock.mockResolvedValue(payload([doc({ tags: [fiscal] })], [fiscal]));
@@ -67,7 +79,7 @@ it("filters the list by the selected tag chip", async () => {
 it("creates a tag from the tag panel", async () => {
   createTagMock.mockResolvedValue(tag());
   listMock.mockResolvedValue(payload([]));
-  render(<DocumentsPage />);
+  renderAt();
   fireEvent.click(screen.getByRole("button", { name: "tags" }));
   const input = await screen.findByLabelText("nome da nova tag");
   fireEvent.change(input, { target: { value: "Contrato" } });
@@ -77,6 +89,21 @@ it("creates a tag from the tag panel", async () => {
 
 it("empty state explains how to send documents", async () => {
   listMock.mockResolvedValue(payload([]));
-  render(<DocumentsPage />);
+  renderAt();
   expect(await screen.findByText(/Arraste arquivos aqui/)).toBeTruthy();
+});
+
+it("global search deep link /documentos?doc=<id> opens the preview", async () => {
+  listMock.mockResolvedValue(payload([doc({ id: 7, name: "relatorio.pdf" })]));
+  bytesMock.mockResolvedValue(new Blob(["%PDF-1.4"], { type: "application/pdf" }));
+  renderAt("/documentos?doc=7");
+  expect(await screen.findByRole("dialog", { name: /relatorio\.pdf/ })).toBeTruthy();
+  expect(bytesMock).toHaveBeenCalledWith(7);
+});
+
+it("deep link for a document that is not in the list opens nothing", async () => {
+  listMock.mockResolvedValue(payload([]));
+  renderAt("/documentos?doc=99");
+  await screen.findByText(/Arraste arquivos aqui/);
+  expect(screen.queryByRole("dialog")).toBeNull();
 });

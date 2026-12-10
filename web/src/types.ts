@@ -406,7 +406,7 @@ export type NoteSearchResult = {
 };
 
 /** One unified global-search result. `route` is a client path to navigate to. */
-export type SearchHitKind = "note" | "ticket" | "card" | "http" | "connection" | "snippet";
+export type SearchHitKind = "note" | "ticket" | "card" | "document" | "http" | "connection" | "snippet";
 export type SearchHit = {
   kind: SearchHitKind;
   id: number | string;

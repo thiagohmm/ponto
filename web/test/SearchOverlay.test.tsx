@@ -34,7 +34,7 @@ function spyApi() {
   vi.spyOn(api, "search").mockImplementation(async (q) => ({ hits: serverMatches[q.toLowerCase()] ?? [] }));
   vi.spyOn(api, "snippets").mockResolvedValue({ snippets: [snippet] });
   vi.spyOn(api, "getConnectionsBlob").mockResolvedValue({ connections: [connection], revision: 1, upd: "" });
-  vi.spyOn(api, "httpClientCollection").mockResolvedValue({ requests: [{ method: "GET", url: "https://api.exemplo.com/usuarios" }] } as never);
+  vi.spyOn(api, "httpClientCollection").mockResolvedValue({ items: [{ id: "r1", name: "Buscar usuarios", method: "GET", url: "https://api.exemplo.com/usuarios" }] } as never);
 }
 
 const navOf = () => vi.mocked(useNavigate);
@@ -114,14 +114,19 @@ describe("SearchOverlay", () => {
     expect(nav).not.toHaveBeenCalled();
   });
 
-  it("falls back to the HTTP hint for opaque domains", async () => {
-    navOf().mockReturnValue(vi.fn());
+  it("shows one HTTP hit per matching request and keeps it opaque", async () => {
+    const nav = vi.fn();
+    navOf().mockReturnValue(nav);
     spyApi();
     const { container } = render(<MemoryRouter><SearchOverlay/></MemoryRouter>);
     open();
     await waitFor(() => expect(dialog(container)).not.toBeNull());
     await typeInto("usuarios");
-    await waitFor(() => expect(screen.getByText("Requisições HTTP")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("Buscar usuarios")).toBeTruthy());
+
+    fireEvent.click(screen.getByText("Buscar usuarios"));
+    await waitFor(() => expect(screen.getByText("disponível no cliente local")).toBeTruthy());
+    expect(nav).not.toHaveBeenCalled();
   });
 
   it("shows the empty state when nothing matches", async () => {

@@ -3153,12 +3153,14 @@ td { padding: 14px 12px; }
 .search-badge-note { background: #e0f2ff; color: #0a66c2; }
 .search-badge-ticket { background: #fff4d6; color: #9a6b00; }
 .search-badge-card { background: #e4f8ea; color: #1f7a38; }
+.search-badge-document { background: #ffe9f2; color: #c2185b; }
 .search-badge-connection { background: #f3e8ff; color: #7a36c0; }
 .search-badge-http { background: #ffe5e3; color: #c2291c; }
 .search-badge-snippet { background: #e8e8ed; color: #3a3a3c; }
 :root[data-tema="escuro"] .search-badge-note { background: #0c2a45; color: #73b3ff; }
 :root[data-tema="escuro"] .search-badge-ticket { background: #3a2f12; color: #ffcf6b; }
 :root[data-tema="escuro"] .search-badge-card { background: #12331f; color: #62d691; }
+:root[data-tema="escuro"] .search-badge-document { background: #3a1226; color: #ff8fb8; }
 :root[data-tema="escuro"] .search-badge-connection { background: #2a1640; color: #c39bff; }
 :root[data-tema="escuro"] .search-badge-http { background: #3a1410; color: #ff8f86; }
 :root[data-tema="escuro"] .search-badge-snippet { background: #3a3a3c; color: #f2f2f7; }

@@ -1,33 +1,42 @@
 package ponto.application.usecase;
 
 import ponto.application.port.in.SearchProvider;
+import ponto.application.port.in.documents.ListDocumentsQuery;
 import ponto.application.port.in.kanban.GetKanbanBoardQuery;
 import ponto.application.port.in.notes.SearchNotesQuery;
 import ponto.application.port.in.tickets.ListTicketsQuery;
+import ponto.domain.model.DocFile;
 import ponto.domain.model.KanbanCard;
 import ponto.domain.model.KanbanColumn;
 import ponto.domain.model.Note;
 import ponto.domain.model.SearchHit;
 import ponto.domain.model.SupportTicket;
 
+import java.text.Normalizer;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.StringJoiner;
 
 /**
- * Orchestrates the per-domain queries (notes, support tickets, kanban cards) and
- * flattens them into unified {@link SearchHit}s for the global overlay. Each hit
- * carries the client route the SPA should navigate to on selection.
+ * Orchestrates the per-domain queries (notes, support tickets, kanban cards,
+ * documents) and flattens them into unified {@link SearchHit}s for the global
+ * overlay. Each hit carries the client route the SPA should navigate to on
+ * selection.
  */
 public final class GlobalSearchInteractor implements SearchProvider {
     private final SearchNotesQuery notes;
     private final ListTicketsQuery tickets;
     private final GetKanbanBoardQuery kanban;
+    private final ListDocumentsQuery documents;
 
-    public GlobalSearchInteractor(SearchNotesQuery notes, ListTicketsQuery tickets, GetKanbanBoardQuery kanban) {
+    public GlobalSearchInteractor(SearchNotesQuery notes, ListTicketsQuery tickets,
+                                  GetKanbanBoardQuery kanban, ListDocumentsQuery documents) {
         this.notes = notes;
         this.tickets = tickets;
         this.kanban = kanban;
+        this.documents = documents;
     }
 
     @Override
@@ -41,10 +50,64 @@ public final class GlobalSearchInteractor implements SearchProvider {
         for (SupportTicket t : tickets.list(needle, null, null))
             hits.add(new SearchHit("ticket", t.id(), blankOr(blankOr(t.title(), t.code()), "#" + t.id()),
                     statusLine(t), "/chamados?ticket=" + t.id()));
+        Map<Integer, String> columnsById = columnNamesById();
+        List<String> terms = terms(needle);
         for (KanbanCard c : kanban.cards())
-            hits.add(new SearchHit("card", c.id(), blankOr(c.title(), "(sem título)"),
-                    columnOf(c), "/kanban?card=" + c.id()));
+            if (matches(terms, c))
+                hits.add(new SearchHit("card", c.id(), blankOr(c.title(), "(sem título)"),
+                        columnsById.getOrDefault(c.columnId(), ""), "/kanban?card=" + c.id()));
+        for (DocFile d : documents.list(needle, null))
+            hits.add(new SearchHit("document", d.id(), blankOr(d.name(), "(sem nome)"),
+                    kindLabel(d), "/documentos?doc=" + d.id()));
         return hits;
+    }
+
+    /** Column names loaded once per search, keyed by column id. */
+    private Map<Integer, String> columnNamesById() {
+        Map<Integer, String> byId = new HashMap<>();
+        for (KanbanColumn col : kanban.columns())
+            byId.put(col.id(), col.name());
+        return byId;
+    }
+
+    /** Lowercase, accent-free terms — mirrors {@code normalize} in web/src/pages/noteSearch.ts. */
+    private static List<String> terms(String needle) {
+        List<String> out = new ArrayList<>();
+        for (String raw : needle.split("\\s+")) {
+            String term = normalize(raw);
+            if (!term.isEmpty()) out.add(term);
+        }
+        return out;
+    }
+
+    private static String normalize(String s) {
+        String lowered = s.toLowerCase();
+        return Normalizer.normalize(lowered, Normalizer.Form.NFD)
+                .replaceAll("\\p{M}", "");
+    }
+
+    /** Every term must appear in the title or the body, case/accent insensitive. */
+    private static boolean matches(List<String> terms, KanbanCard c) {
+        String title = normalize(c.title() == null ? "" : c.title());
+        String body = normalize(c.body() == null ? "" : c.body());
+        for (String term : terms)
+            if (!title.contains(term) && !body.contains(term)) return false;
+        return true;
+    }
+
+    /** Human kind of the document from the stored content type / file name. */
+    private static String kindLabel(DocFile d) {
+        String ctype = d.ctype() == null ? "" : d.ctype();
+        String name = d.name() == null ? "" : d.name().toLowerCase();
+        if (ctype.startsWith("application/pdf") || name.endsWith(".pdf")) return "PDF";
+        if (ctype.startsWith("application/vnd.openxmlformats-officedocument.wordprocessingml")
+                || name.endsWith(".docx")) return "Word";
+        if (ctype.startsWith("application/vnd.ms-excel")
+                || ctype.startsWith("application/vnd.openxmlformats-officedocument.spreadsheetml")
+                || name.endsWith(".xlsx") || name.endsWith(".xls")) return "Excel";
+        if (ctype.startsWith("image/")) return "Imagem";
+        if (ctype.startsWith("text/")) return "Texto";
+        return ctype.isBlank() ? "" : ctype;
     }
 
     private static String statusLine(SupportTicket t) {
@@ -52,14 +115,6 @@ public final class GlobalSearchInteractor implements SearchProvider {
         j.add(t.status().label());
         if (t.system() != null && !t.system().isBlank()) j.add(t.system());
         return j.toString();
-    }
-
-    private String columnOf(KanbanCard c) {
-        return kanban.columns().stream()
-                .filter(col -> col.id() == c.columnId())
-                .map(KanbanColumn::name)
-                .findFirst()
-                .orElse("");
     }
 
     /** First ~100 non-blank characters of the body, markdown stripped, for context. */

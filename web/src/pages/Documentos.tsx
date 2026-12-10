@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
+import { useLocation } from "react-router-dom";
 import { useCompany } from "../Company";
 import { api } from "../api";
 import type { DocFile, DocTag } from "../types";
@@ -34,6 +35,18 @@ export function DocumentsPage() {
       setError(e instanceof Error ? e.message : "falha ao carregar documentos");
     }
   }, [tagFilter]);
+
+  // Global search lands here as `/documentos?doc=<id>`: open that document's preview.
+  const loc = useLocation();
+  const seenDoc = useRef<Set<number>>(new Set());
+  useEffect(() => {
+    const id = Number(new URLSearchParams(loc.search).get("doc"));
+    if (Number.isNaN(id) || seenDoc.current.has(id)) return;
+    if (docs.some((d) => d.id === id)) {
+      seenDoc.current.add(id);
+      setPreviewId(id);
+    }
+  }, [loc.search, docs]);
 
   // Recarrega quando a empresa troca ou o filtro de tag muda; a busca tem debounce.
   useEffect(() => { void load(q); }, [tagFilter, active?.id]); // eslint-disable-line react-hooks/exhaustive-deps
