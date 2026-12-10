@@ -89,7 +89,7 @@ export function SearchOverlay() {
           type="text"
           inputMode="text"
           autoFocus
-          placeholder="Buscar notas, chamados, cartões, conexões…"
+          placeholder="Buscar notas, chamados, cartões, documentos, conexões…"
           value={state.query}
           onChange={(e) => setQuery(e.target.value)}
           onClick={(e) => e.stopPropagation()}

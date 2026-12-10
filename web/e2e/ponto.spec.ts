@@ -3,6 +3,12 @@ import { expect, test, type APIRequestContext, type Page } from "@playwright/tes
 const USER = "e2e";
 const PASS = "e2e-secret";
 
+// A session cookie would make /login redirect straight to the Dashboard, so the
+// UI login always starts from a logged-out state.
+async function logout(request: APIRequestContext) {
+  await request.post("/api/logout");
+}
+
 async function apiLogin(request: APIRequestContext) {
   const r = await request.post("/api/login", { data: { user: USER, password: PASS } });
   expect(r.ok()).toBeTruthy();
@@ -169,6 +175,7 @@ test("the cofre opens with a master password and never puts a secret in the page
 });
 
 test("the global search (Ctrl/Cmd+K) opens from any page, finds a note, and navigates to it", async ({ page, request }) => {
+  await logout(request);
   await apiLogin(request);
   const catalog = await (await request.get("/api/companies")).json();
   const note = await (await request.post("/api/notes?companyId=" + catalog.activeId, { data: { title: "Prova CRM 2026", body: "reprovedor noturno" } })).json();
@@ -180,7 +187,7 @@ test("the global search (Ctrl/Cmd+K) opens from any page, finds a note, and navi
   await page.keyboard.press(trigger);
   await expect(page.getByRole("dialog")).toBeVisible();
 
-  await page.getByRole("textbox").fill("CRM");
+  await page.getByRole("textbox", { name: /buscar notas/i }).fill("CRM");
   // the result lives inside the dialog, not behind the translucent backdrop
   const row = page.locator(".search-dialog button").filter({ hasText: "Prova CRM 2026" });
   await expect(row).toBeVisible({ timeout: 5000 });
