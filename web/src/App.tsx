@@ -146,7 +146,7 @@ function Shell() {
           <header className="workspace-header">
             <button type="button" className="btn nav-toggle" aria-label={collapsed ? "Mostrar menu" : "Esconder menu"}
               aria-expanded={!collapsed} onClick={() => setCollapsed(!collapsed)}>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d={collapsed ? "M9 5l7 7-7 7" : "M15 5l-7 7 7 7"} /></svg>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
             </button>
             <span>Espaço de trabalho <span className="muted">/ {title}</span></span><CompanyBar />
           </header>
