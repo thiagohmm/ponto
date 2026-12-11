@@ -266,6 +266,17 @@ def create_database(name):
         pg_maintenance('CREATE DATABASE ' + name + ' OWNER ' + OWNER)
 
 
+def _benign_restore_skew(stderr):
+    """pg_dump 18 stamps `SET transaction_timeout = 0` into the archive; a PostgreSQL
+    16 server rejects that unknown GUC (exit 1) while restoring everything else.
+    Tolerate exactly that error and nothing else."""
+    if 'transaction_timeout' not in stderr:
+        return False
+    return all('unrecognized configuration parameter "transaction_timeout"' in line
+               for line in stderr.splitlines()
+               if line.startswith('pg_restore: error'))
+
+
 def pg_restore_into(dump, db):
     """pg_restore a custom-format dump into `db`."""
     if in_container():
@@ -280,9 +291,14 @@ def pg_restore_into(dump, db):
             subprocess.run(['docker', 'exec', CONTAINER, 'rm', '-f', '/tmp/' + DUMP_NAME], check=False)
     else:
         url = PG_URL.rsplit('/', 1)[0] + '/' + db
-        subprocess.run(['pg_restore', '--dbname=' + url, '--no-owner',
-                        '--role=' + OWNER, str(dump)],
-                       check=True, capture_output=True)
+        try:
+            subprocess.run(['pg_restore', '--dbname=' + url, '--no-owner',
+                            '--role=' + OWNER, str(dump)],
+                           check=True, capture_output=True)
+        except subprocess.CalledProcessError as e:
+            stderr = (e.stderr or b'').decode('utf-8', 'replace')
+            if not _benign_restore_skew(stderr):
+                raise
 
 
 def verify_restored(db):
