@@ -23,6 +23,12 @@ jobs:
     env:
       PONTO_TEST_PG: jdbc:postgresql://127.0.0.1:5432/ponto_test?user=ponto&password=ponto
       PGPASSWORD: ponto
+      # Pin the JVM/OS timezone to the same zone the app clock uses (Time defaults
+      # to America/Sao_Paulo): `crea` timestamps follow the session timezone pinned
+      # by Db.tz(), so a UTC runner would store crea in UTC while Time.today()
+      # returns the São Paulo day — breaking day-scoped queries (kanban activity)
+      # between 00:00 and 02:59 UTC.
+      TZ: America/Sao_Paulo
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
