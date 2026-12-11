@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useNavigate } from "react-router-dom";
 import { afterEach, expect, it, vi } from "vitest";
 import { DocumentsPage } from "../src/pages/Documentos";
 import { api } from "../src/api";
@@ -99,6 +99,30 @@ it("global search deep link /documentos?doc=<id> opens the preview", async () =>
   renderAt("/documentos?doc=7");
   expect(await screen.findByRole("dialog", { name: /relatorio\.pdf/ })).toBeTruthy();
   expect(bytesMock).toHaveBeenCalledWith(7);
+});
+
+function ReopenLink() {
+  const nav = useNavigate();
+  return <button onClick={() => nav("/documentos?doc=7")}>reabrir</button>;
+}
+
+it("reopens the same document from a repeated deep link", async () => {
+  listMock.mockResolvedValue(payload([doc({ id: 7, name: "relatorio.pdf" })]));
+  bytesMock.mockResolvedValue(new Blob(["%PDF-1.4"], { type: "application/pdf" }));
+  render(
+    <MemoryRouter initialEntries={["/documentos?doc=7"]}>
+      <Routes>
+        <Route path="/documentos" element={<><DocumentsPage /><ReopenLink /></>} />
+      </Routes>
+    </MemoryRouter>,
+  );
+  expect(await screen.findByRole("dialog", { name: /relatorio\.pdf/ })).toBeTruthy();
+  // Closing the preview strips ?doc from the URL…
+  fireEvent.keyDown(window, { key: "Escape" });
+  expect(await vi.waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())).toBeTruthy();
+  // …and a new deep link to the same document opens it again.
+  fireEvent.click(screen.getByText("reabrir"));
+  expect(await screen.findByRole("dialog", { name: /relatorio\.pdf/ })).toBeTruthy();
 });
 
 it("deep link for a document that is not in the list opens nothing", async () => {

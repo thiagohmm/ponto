@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
-import { useLocation } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { useCompany } from "../Company";
 import { api } from "../api";
 import type { DocFile, DocTag } from "../types";
@@ -36,17 +36,19 @@ export function DocumentsPage() {
     }
   }, [tagFilter]);
 
-  // Global search lands here as `/documentos?doc=<id>`: open that document's preview.
+  // Global search lands here as `/documentos?doc=<id>`: open that document's preview
+  // and strip the param, so the same document can be reopened by the deep link later.
   const loc = useLocation();
-  const seenDoc = useRef<Set<number>>(new Set());
+  const nav = useNavigate();
   useEffect(() => {
-    const id = Number(new URLSearchParams(loc.search).get("doc"));
-    if (Number.isNaN(id) || seenDoc.current.has(id)) return;
-    if (docs.some((d) => d.id === id)) {
-      seenDoc.current.add(id);
-      setPreviewId(id);
-    }
-  }, [loc.search, docs]);
+    const params = new URLSearchParams(loc.search);
+    const id = Number(params.get("doc"));
+    if (Number.isNaN(id) || !docs.some((d) => d.id === id)) return;
+    setPreviewId(id);
+    params.delete("doc");
+    const qs = params.toString();
+    nav({ pathname: loc.pathname, search: qs ? `?${qs}` : "" }, { replace: true });
+  }, [loc.search, loc.pathname, docs, nav]);
 
   // Recarrega quando a empresa troca ou o filtro de tag muda; a busca tem debounce.
   useEffect(() => { void load(q); }, [tagFilter, active?.id]); // eslint-disable-line react-hooks/exhaustive-deps

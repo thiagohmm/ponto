@@ -129,6 +129,27 @@ describe("SearchOverlay", () => {
     expect(nav).not.toHaveBeenCalled();
   });
 
+  it("shows local hits as soon as the local sources finish loading, even if typed before", async () => {
+    navOf().mockReturnValue(vi.fn());
+    // The connection blob stays pending: the user types before loadStable() resolves.
+    let releaseConns: (value: unknown) => void = () => {};
+    vi.spyOn(api, "search").mockResolvedValue({ hits: [] });
+    vi.spyOn(api, "snippets").mockResolvedValue({ snippets: [] });
+    vi.spyOn(api, "getConnectionsBlob").mockReturnValue(
+      new Promise((resolve) => { releaseConns = resolve; }) as never,
+    );
+    vi.spyOn(api, "httpClientCollection").mockResolvedValue({} as never);
+    const { container } = render(<MemoryRouter><SearchOverlay/></MemoryRouter>);
+    open();
+    await waitFor(() => expect(dialog(container)).not.toBeNull());
+    await typeInto("oracle");
+    // Server has no hits and the local sources are still loading: empty state.
+    await waitFor(() => expect(screen.getByText("nenhum resultado")).toBeTruthy());
+    // The connections blob resolves late — the row must appear without retyping.
+    releaseConns({ connections: [connection], revision: 1, upd: "" });
+    await waitFor(() => expect(screen.getByText("Prod Oracle")).toBeTruthy());
+  });
+
   it("shows the empty state when nothing matches", async () => {
     navOf().mockReturnValue(vi.fn());
     spyApi();

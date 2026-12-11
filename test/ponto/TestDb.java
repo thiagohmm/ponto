@@ -87,19 +87,55 @@ public final class TestDb {
             if (!schema.isEmpty()) q.execute("DROP SCHEMA IF EXISTS \"" + schema + "\" CASCADE");
         }
         String pgUrl = Db.libpqUrl(jdbcUrl);
-        int code = new ProcessBuilder("pg_restore", "--dbname=" + pgUrl, "--no-owner", "--no-privileges",
-                dump.toString()).redirectErrorStream(true).start().waitFor();
-        if (code != 0) {
-            // No pg_restore on the host: copy the dump into the container and restore from there
-            // (port 5432 is PostgreSQL's own port inside the container).
-            String inner = pgUrl.replaceAll("@(127\\.0\\.0\\.1|localhost):\\d+/", "@127.0.0.1:5432/");
-            new ProcessBuilder("docker", "cp", dump.toString(), containerName() + ":/tmp/ponto-restore.dump")
-                    .redirectErrorStream(true).start().waitFor();
-            code = new ProcessBuilder("docker", "exec", containerName(),
-                    "pg_restore", "--dbname=" + inner, "--no-owner", "--no-privileges",
-                    "/tmp/ponto-restore.dump").redirectErrorStream(true).start().waitFor();
+        ProcResult r;
+        try {
+            r = run("pg_restore", "--dbname=" + pgUrl, "--no-owner", "--no-privileges", dump.toString());
+        } catch (java.io.IOException missing) {
+            // No pg_restore on the host: fall through to the container fallback below.
+            r = new ProcResult(127, "pg_restore não encontrado no host: " + missing.getMessage());
         }
-        if (code != 0) throw new IllegalStateException("pg_restore failed");
+        if (r.code == 0) return;
+        // Client newer than the server (e.g. pg_dump 18 against PostgreSQL 16) stamps
+        // `SET transaction_timeout = 0` into the archive; the older server rejects that
+        // GUC but restores everything else. Tolerate exactly that error and nothing else.
+        if (isBenignVersionSkew(r.output)) return;
+        boolean ownsContainer = System.getenv("PONTO_TEST_PG") == null || System.getenv("PONTO_TEST_PG").isBlank();
+        if (!ownsContainer) {
+            // External/service database (CI): the host client is the only option — fail loudly.
+            throw new IllegalStateException("pg_restore falhou (exit " + r.code + "):\n" + r.output);
+        }
+        // The container owns the database: restore with its version-matched pg_restore
+        // (port 5432 is PostgreSQL's own port inside the container).
+        String inner = pgUrl.replaceAll("@(127\\.0\\.0\\.1|localhost):\\d+/", "@127.0.0.1:5432/");
+        String remote = "/tmp/ponto-restore.dump";
+        ProcResult cp = run("docker", "cp", dump.toString(), containerName() + ":" + remote);
+        if (cp.code != 0) throw new IllegalStateException("docker cp falhou (exit " + cp.code + "):\n" + cp.output);
+        try {
+            ProcResult rest = run("docker", "exec", containerName(),
+                    "pg_restore", "--dbname=" + inner, "--no-owner", "--no-privileges", remote);
+            if (rest.code != 0) throw new IllegalStateException("pg_restore no container falhou (exit " + rest.code + "):\n" + rest.output);
+        } finally {
+            run("docker", "exec", containerName(), "rm", "-f", remote);
+        }
+    }
+
+    private record ProcResult(int code, String output) {}
+
+    /** Runs a process capturing merged stdout+stderr (pipes are always drained). */
+    private static ProcResult run(String... cmd) throws Exception {
+        Process p = new ProcessBuilder(cmd).redirectErrorStream(true).start();
+        String out = new String(p.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        return new ProcResult(p.waitFor(), out);
+    }
+
+    /** True when the only pg_restore errors are the unknown `transaction_timeout` GUC. */
+    private static boolean isBenignVersionSkew(String out) {
+        if (!out.contains("transaction_timeout")) return false;
+        for (String line : out.split("\n")) {
+            if (line.startsWith("pg_restore: error")
+                    && !line.contains("unrecognized configuration parameter \"transaction_timeout\"")) return false;
+        }
+        return true;
     }
 
     public static String schemaOf(String url) {

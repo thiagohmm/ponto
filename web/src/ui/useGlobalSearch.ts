@@ -137,7 +137,7 @@ export function useGlobalSearch() {
   const [error, setError] = useState<string | null>(null);
   const [localStatus, setStatus] = useState<string | null>(null);
   const [stale, setStale] = useState<StableData>({ snippets: [], connections: [], httpClient: {} });
-  const [hits, setHits] = useState<SearchHit[]>([]);
+  const [serverHits, setServerHits] = useState<SearchHit[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const controllerRef = useRef<AbortController | null>(null);
@@ -166,7 +166,7 @@ export function useGlobalSearch() {
       setStatus(null);
       if (!q.trim()) {
         // Empty query: no server fetch — just keep the SQL templates browsable.
-        setHits(buildSnippetHits(stale.snippets, ""));
+        setServerHits([]);
         setLoading(false);
         return;
       }
@@ -177,13 +177,7 @@ export function useGlobalSearch() {
         api.search(q)
           .then((res) => {
             if (controller.signal.aborted) return;
-            const server = res.hits ?? [];
-            const local = [
-              ...buildConnectionHits(stale.connections, q),
-              ...buildHttpHits(stale.httpClient, q),
-              ...buildSnippetHits(stale.snippets, q),
-            ];
-            setHits([...server, ...local]);
+            setServerHits(res.hits ?? []);
             setError(null);
           })
           .catch((e: unknown) => {
@@ -194,14 +188,14 @@ export function useGlobalSearch() {
       }, 150);
       debounceRef.current = t;
     },
-    [stale],
+    [],
   );
 
   const reset = useCallback(() => {
     if (debounceRef.current) clearTimeout(debounceRef.current);
     if (controllerRef.current) controllerRef.current.abort();
     setQueryState("");
-    setHits([]);
+    setServerHits([]);
     setLoading(false);
     setStatus(null);
     setError(null);
@@ -252,9 +246,24 @@ export function useGlobalSearch() {
     if (controllerRef.current) controllerRef.current.abort();
   }, []);
 
+  // Local hits are derived from the *current* query and the stable sources, so
+  // typing before loadStable() finishes does not lose connection/http/snippet
+  // results: when `stale` arrives, the memo recomputes and the rows appear
+  // without the user retyping.
+  const localHits = useMemo<SearchHit[]>(
+    () => query.trim()
+      ? [
+          ...buildConnectionHits(stale.connections, query),
+          ...buildHttpHits(stale.httpClient, query),
+          ...buildSnippetHits(stale.snippets, query),
+        ]
+      : [],
+    [query, stale],
+  );
+  const hits = useMemo(() => [...serverHits, ...localHits], [serverHits, localHits]);
+
   // On an empty query the opaque domains (connections/http) have nothing to match
-  // against, so surface the SQL templates for browsing. Once the user types, the
-  // already-computed `hits` (server + local) are the source of truth.
+  // against, so surface the SQL templates for browsing.
   const groups = useMemo(
     () => (query.trim() || hits.length)
       ? groupSearch(hits)

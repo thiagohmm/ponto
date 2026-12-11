@@ -156,7 +156,7 @@ class IntegrityTest {
         try (var c = DriverManager.getConnection(TestDb.baseUrl()); var q = c.createStatement()) {
             q.execute("DROP SCHEMA " + sourceSchema + " CASCADE");
         }
-        restoreDump(TestDb.baseUrl(), dump);
+        TestDb.restoreDump(TestDb.baseUrl(), dump);
         try (Db db = Db.open(dir, sourceUrl)) {
             var notes = new PontoApplication(db).listNotes().execute(null);
             assertEquals(1, notes.size());
@@ -169,32 +169,17 @@ class IntegrityTest {
             db.backup(dump);
         } catch (Problema e) {
             // Local dev hosts without pg_dump installed fall back to the test container's pg_dump.
+            // With PONTO_TEST_PG (CI service database) the container does not exist — fail with the original error.
+            String env = System.getenv("PONTO_TEST_PG");
+            if (env != null && !env.isBlank()) throw e;
             String pgUrl = Db.libpqUrl(db.url).replaceAll("@(127\\.0\\.0\\.1|localhost):\\d+/", "@127.0.0.1:5432/");
             String sc = Db.currentSchema(db.url);
             var cmd = new java.util.ArrayList<>(List.of("docker", "exec", TestDb.containerName(),
                     "pg_dump", "--dbname=" + pgUrl, "--format=custom", "--no-password"));
             if (!sc.isEmpty()) cmd.add("--schema=" + sc);
-            int code = new ProcessBuilder(cmd).redirectOutput(dump.toFile()).start().waitFor();
-            assertEquals(0, code, "pg_dump via docker falhou");
-        }
-    }
-
-    private static void restoreDump(String baseJdbcUrl, Path dump) throws Exception {
-        String pgUrl = Db.libpqUrl(baseJdbcUrl);
-        try {
-            int code = new ProcessBuilder("pg_restore", "--dbname=" + pgUrl, "--no-owner", "--no-privileges", dump.toString())
-                    .redirectErrorStream(true).start().waitFor();
-            if (code == 0) return;
-        } catch (java.io.IOException ignored) { /* fallback to container */ }
-        String inContainer = pgUrl.replaceAll("@(127\\.0\\.0\\.1|localhost):\\d+/", "@127.0.0.1:5432/");
-        String remote = "/tmp/" + dump.getFileName();
-        assertEquals(0, new ProcessBuilder("docker", "cp", dump.toString(), TestDb.containerName() + ":" + remote).start().waitFor());
-        try {
-            assertEquals(0, new ProcessBuilder("docker", "exec", TestDb.containerName(),
-                    "pg_restore", "--dbname=" + inContainer, "--no-owner", "--no-privileges", remote)
-                    .redirectErrorStream(true).start().waitFor());
-        } finally {
-            new ProcessBuilder("docker", "exec", TestDb.containerName(), "rm", "-f", remote).start().waitFor();
+            int code = new ProcessBuilder(cmd).redirectOutput(dump.toFile())
+                    .redirectError(ProcessBuilder.Redirect.INHERIT).start().waitFor();
+            assertEquals(0, code, "pg_dump via docker falhou (stderr acima)");
         }
     }
 
