@@ -18,7 +18,7 @@ class KeepScreenOnTest {
 
     @Test
     void unsupportedEnvironmentDoesNothing() {
-        KeepScreenOn k = new KeepScreenOn(null, cmd -> {
+        KeepScreenOn k = new KeepScreenOn((String) null, cmd -> {
             fail("launcher should not be called when unsupported");
             return null;
         }, 2);
@@ -98,7 +98,7 @@ class KeepScreenOnTest {
 
         assertFalse(k.start());
         assertFalse(k.isActive());
-        assertEquals("not found", k.lastError());
+        assertTrue(k.lastError().contains("not found"), k.lastError());
     }
 
     @Test
@@ -115,6 +115,50 @@ class KeepScreenOnTest {
         assertTrue(script.contains("[DllImport(\"kernel32.dll\")]"));
         assertTrue(script.contains("SetThreadExecutionState"));
         assertTrue(script.contains("ManualResetEventSlim"));
+    }
+
+    @Test
+    void scriptIsCSharp5CompatibleAndReportsAddTypeErrors() {
+        List<String> cmd = KeepScreenOn.buildCommand("powershell.exe");
+        String script = new String(Base64.getDecoder().decode(cmd.get(cmd.size() - 1)), StandardCharsets.UTF_16LE);
+        // Windows PowerShell 5.1 compiles with C# 5: a parameterless catch is a compile error.
+        assertTrue(script.contains("catch (Exception) { }"), script);
+        assertFalse(script.contains("catch { }"), script);
+        assertTrue(script.contains("Add-Type -TypeDefinition"));
+        assertTrue(script.contains("-ErrorAction Stop"));
+        assertTrue(script.contains("ERR Add-Type: "));
+    }
+
+    @Test
+    void resolvesPowerShellCandidatesWithPwshFallback() {
+        assertEquals(List.of("powershell.exe", "pwsh.exe"), KeepScreenOn.resolvePowerShells("Windows 11", false));
+        assertTrue(KeepScreenOn.resolvePowerShells("Linux", false).isEmpty());
+        assertTrue(KeepScreenOn.resolvePowerShells("Mac OS X", false).isEmpty());
+    }
+
+    @Test
+    void triesEveryCandidateAndKeepsTheLastError() {
+        List<String> tried = new java.util.ArrayList<>();
+        KeepScreenOn k = new KeepScreenOn(List.of("powershell.exe", "pwsh.exe"), cmd -> {
+            tried.add(cmd.get(0));
+            throw new java.io.IOException("absent");
+        }, 1);
+
+        assertFalse(k.start());
+        assertEquals(List.of("powershell.exe", "pwsh.exe"), tried);
+        assertNotNull(k.lastError());
+        assertTrue(k.lastError().contains("powershell.exe: absent"), k.lastError());
+        assertTrue(k.lastError().contains("pwsh.exe: absent"), k.lastError());
+    }
+
+    @Test
+    void surfacesHelperReportedReason() {
+        FakeProcess proc = new FakeProcess("ERR Add-Type : compilation failed\n", false);
+        KeepScreenOn k = new KeepScreenOn("powershell.exe", cmd -> proc, 1);
+
+        assertFalse(k.start());
+        assertNotNull(k.lastError());
+        assertTrue(k.lastError().contains("compilation failed"), k.lastError());
     }
 
     private static final class FakeProcess extends Process {

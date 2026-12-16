@@ -1,5 +1,6 @@
 package ponto.tools;
 
+import ponto.tools.bootstrap.AwakeGuard;
 import ponto.tools.http.bootstrap.HttpTool;
 import ponto.tools.http.domain.HttpModels;
 import ponto.tools.sql.bootstrap.SqlTool;
@@ -17,6 +18,11 @@ import ponto.tools.sql.bootstrap.SqlTool;
  * Runs both tools in the same JVM on two loopback ports:
  *   HTTP client — http://127.0.0.1:1984
  *   SQL client  — http://127.0.0.1:1990
+ *
+ * The "stay awake" helpers (screen always on, Teams idle jiggler) are owned by
+ * the process, not by one tool: they are activated before either server starts
+ * and are restored on exit, so they also apply when only the SQL client runs
+ * (--no-http).
  *
  * Requires Java 17 or newer.
  */
@@ -101,12 +107,19 @@ public final class PontoTools {
         System.out.println("  Ponto local tools");
         System.out.println("══════════════════════════════════════════════");
 
+        // Process-scope: assert "don't sleep" before any tool (and any network I/O) starts.
+        AwakeGuard guard = new AwakeGuard(keepScreenEnabled, teamsIdleEnabled);
+        guard.registerShutdownHook();
+        guard.start();
+
         if (!noHttp) {
             try {
-                HttpTool.start(httpPort, openBrowser, keepScreenEnabled, teamsIdleEnabled, maxBytes);
+                HttpTool.start(httpPort, openBrowser, keepScreenEnabled, teamsIdleEnabled, maxBytes,
+                        guard.keepScreenOn(), guard.idleMouse());
             } catch (Exception e) {
                 System.err.println("HTTP tool não iniciou: " + e.getMessage());
                 System.err.println("Tente outra porta: java -jar ponto-tools.jar --port=1985");
+                guard.stop();
                 System.exit(1);
                 return;
             }
@@ -118,6 +131,7 @@ public final class PontoTools {
             } catch (Exception e) {
                 System.err.println("SQL tool não iniciou: " + e.getMessage());
                 System.err.println("Tente outra porta: java -jar ponto-tools.jar --sql-port=1991");
+                guard.stop();
                 System.exit(1);
                 return;
             }

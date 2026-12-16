@@ -1,5 +1,6 @@
 package ponto.tools.http.bootstrap;
 
+import ponto.tools.bootstrap.AwakeGuard;
 import ponto.tools.http.adapter.in.web.HttpRoutes;
 import ponto.tools.http.adapter.out.http.HttpExecutor;
 import ponto.tools.http.adapter.out.http.RemoteSync;
@@ -114,12 +115,35 @@ public final class HttpTool {
      */
     public static void start(int port, boolean openBrowser, boolean keepScreenEnabled,
                              boolean teamsIdleEnabled, long maxBytes) {
+        start(port, openBrowser, keepScreenEnabled, teamsIdleEnabled, maxBytes, null, null);
+    }
+
+    /**
+     * Boots the HTTP server with helpers owned elsewhere (see
+     * {@link ponto.tools.bootstrap.AwakeGuard}) so the same instances serve the
+     * process lifecycle and the {@code /api/keep-screen-on} endpoints.
+     */
+    public static void start(int port, boolean openBrowser, boolean keepScreenEnabled,
+                             boolean teamsIdleEnabled, long maxBytes,
+                             KeepScreenOn sharedKeepScreenOn, IdleMouse sharedIdleMouse) {
+        // Screen/system stay awake from the very first instruction: this must not
+        // wait for the server to bind, for the browser, or for any network I/O.
+        // When the helpers are shared, their owner (PontoTools/AwakeGuard) already
+        // started them and owns the shutdown hook — don't register a second one.
+        boolean owned = sharedKeepScreenOn == null || sharedIdleMouse == null;
+        AwakeGuard guard = owned
+                ? new AwakeGuard(keepScreenEnabled, teamsIdleEnabled)
+                : new AwakeGuard(sharedKeepScreenOn, sharedIdleMouse, keepScreenEnabled, teamsIdleEnabled);
+        if (owned) {
+            guard.registerShutdownHook();
+            guard.start();
+        }
+
         String windowsHost = Wsl.windowsHostIp();
         String token = TokenUtil.generate();
         CollectionStore collection = CollectionStore.defaultStore();
         RemoteSync remote = new RemoteSync(collection.path().getParent());
-        KeepScreenOn keepScreenOn = new KeepScreenOn();
-        IdleMouse idleMouse = new IdleMouse();
+        KeepScreenOn keepScreenOn = guard.keepScreenOn();
         Map<String, Object> env = new LinkedHashMap<>();
         env.put("wsl", Wsl.isWsl());
         env.put("windowsHost", windowsHost == null ? "" : windowsHost);
@@ -169,16 +193,24 @@ public final class HttpTool {
             }
         });
 
-        // Pull shared collection from Ponto DB on startup when credentials exist.
+        // The remote server is optional: never block startup on it. The server
+        // binds first, then a background thread pulls the shared collection and
+        // the tool keeps working with the local cache when it is unreachable.
         HttpModels.RemoteConfig remoteCfg = remote.loadConfig();
         if (remote.configured(remoteCfg)) {
-            try {
-                Map<String, Object> pulled = remote.pull(remoteCfg);
-                collection.save(pulled);
-                System.out.println("Collection baixada de " + remoteCfg.url());
-            } catch (Exception e) {
-                System.err.println("Aviso: não foi possível baixar a collection remota: " + e.getMessage());
-            }
+            Thread pull = new Thread(() -> {
+                try {
+                    Map<String, Object> pulled = remote.pull(remoteCfg);
+                    collection.save(pulled);
+                    System.out.println("Collection baixada de " + remoteCfg.url());
+                } catch (Exception e) {
+                    System.err.println("Aviso: sync remota indisponível ("
+                            + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage())
+                            + ") — seguindo com o cache local.");
+                }
+            }, "remote-sync-init");
+            pull.setDaemon(true);
+            pull.start();
         }
 
         app.exception(IllegalArgumentException.class, (e, ctx) ->
@@ -198,49 +230,12 @@ public final class HttpTool {
         System.out.println("ponto-http pronto em " + url);
         System.out.println("Cache local: " + collection.path());
         System.out.println("Fonte remota (DB): " + remoteCfg.url() + " · sync "
-                + (remote.configured(remoteCfg) ? "ligado" : "desligado (configure na UI)"));
+                + (remote.configured(remoteCfg) ? "em background (não bloqueia)" : "desligado (configure na UI)"));
         if (Wsl.isWsl()) {
             System.out.println("WSL detectado — use o browser do Windows em " + url);
             if (windowsHost != null) {
                 System.out.println("Host Windows (para APIs em localhost no Windows): " + windowsHost);
             }
-        }
-        Runtime.getRuntime().addShutdownHook(new Thread(() -> {
-            if (keepScreenOn.isActive()) {
-                keepScreenOn.stop();
-                System.out.println("Execução restabelecida. A tela poderá desligar normalmente.");
-            } else {
-                keepScreenOn.stop();
-            }
-            idleMouse.stop();
-        }, "keep-screen-on-shutdown"));
-
-        if (keepScreenEnabled && keepScreenOn.isSupported()) {
-            Thread t = new Thread(() -> {
-                if (keepScreenOn.start()) {
-                    System.out.println("Tela mantida ligada (Windows). Use --no-keep-screen-on para desativar.");
-                } else {
-                    String err = keepScreenOn.lastError();
-                    System.err.println("Aviso: não foi possível ativar o modo manter tela ligada"
-                            + (err != null && !err.isBlank() ? " (" + err + ")" : "") + ".");
-                }
-            }, "keep-screen-on-init");
-            t.setDaemon(true);
-            t.start();
-        }
-
-        if (teamsIdleEnabled && idleMouse.isSupported()) {
-            Thread t = new Thread(() -> {
-                if (idleMouse.start()) {
-                    System.out.println("Mouse idle: Teams mantido disponível a cada 2 min de inatividade.");
-                } else {
-                    String err = idleMouse.lastError();
-                    System.err.println("Aviso: não foi possível ativar o mouse idle"
-                            + (err != null && !err.isBlank() ? " (" + err + ")" : "") + ".");
-                }
-            }, "teams-idle-init");
-            t.setDaemon(true);
-            t.start();
         }
 
         System.out.println("Ctrl+C para sair.");

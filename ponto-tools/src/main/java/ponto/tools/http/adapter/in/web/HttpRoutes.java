@@ -92,12 +92,19 @@ public final class HttpRoutes {
     private void putKeepScreenOn(Context ctx) {
         Map<String, Object> cur = scope.manageKeepScreenOn().status();
         if (!Boolean.TRUE.equals(cur.get("supported"))) {
-            ctx.status(400).json(Map.of("error", "Recurso disponível apenas no Windows/WSL2."));
+            ctx.status(400).json(Map.of("error", "Recurso indisponível neste computador (PowerShell ausente)."));
             return;
         }
         Map<?, ?> body = ctx.bodyAsClass(Map.class);
         boolean enabled = body != null && Boolean.TRUE.equals(body.get("enabled"));
-        ctx.json(scope.manageKeepScreenOn().setEnabled(enabled));
+        // Activation can take seconds (helper compile/startup): never block the request.
+        Thread t = new Thread(() -> scope.manageKeepScreenOn().setEnabled(enabled), "keep-screen-on-toggle");
+        t.setDaemon(true);
+        t.start();
+        Map<String, Object> out = new LinkedHashMap<>(cur);
+        out.put("enabled", enabled);
+        out.put("active", enabled ? Boolean.TRUE.equals(cur.get("active")) || Boolean.TRUE.equals(cur.get("starting")) : false);
+        ctx.json(out);
     }
 
     private void getCollection(Context ctx) {
@@ -110,18 +117,11 @@ public final class HttpRoutes {
         try {
             Map<String, Object> body = ctx.bodyAsClass(Map.class);
             if (body == null) { ctx.status(400).json(Map.of("error", "Corpo inválido.")); return; }
+            // Local save is the source of truth: answer immediately and push to the
+            // remote in the background so an unreachable server never blocks the UI.
             Map<String, Object> saved = scope.saveCollection().execute(body);
-            HttpModels.RemoteConfig cfg = scope.manageRemoteSync().getConfig();
-            if (scope.manageRemoteSync().isConfigured(cfg)) {
-                try {
-                    Map<String, Object> pushed = scope.manageRemoteSync().push(saved);
-                    if (pushed.get("revision") != null) saved.put("remoteRevision", pushed.get("revision"));
-                    saved.put("synced", true);
-                } catch (Exception e) {
-                    saved.put("synced", false);
-                    saved.put("syncError", e.getMessage());
-                }
-            }
+            scope.manageRemoteSync().schedulePush(saved);
+            saved.put("synced", "scheduled");
             ctx.json(saved);
         } catch (IllegalArgumentException e) {
             ctx.status(400).json(Map.of("error", e.getMessage()));
@@ -141,6 +141,12 @@ public final class HttpRoutes {
         out.put("enabled", cfg.enabled());
         out.put("configured", scope.manageRemoteSync().isConfigured(cfg));
         out.put("configPath", scope.manageRemoteSync().configPath());
+        HttpModels.SyncState sync = scope.manageRemoteSync().syncState();
+        out.put("lastSyncOk", sync.ok());
+        out.put("lastSyncAt", sync.at() == null ? "" : sync.at());
+        out.put("lastSyncError", sync.error() == null ? "" : sync.error());
+        out.put("syncRunning", sync.running());
+        out.put("retryInSeconds", sync.retryInSeconds());
         ctx.json(out);
     }
 

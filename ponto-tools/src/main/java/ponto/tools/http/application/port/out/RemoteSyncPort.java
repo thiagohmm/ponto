@@ -12,4 +12,7 @@ public interface RemoteSyncPort {
     Map<String, Object> pull(HttpModels.RemoteConfig cfg) throws Exception;
     Map<String, Object> push(HttpModels.RemoteConfig cfg, Map<String, Object> collection) throws Exception;
     List<Map<String, Object>> companies(HttpModels.RemoteConfig cfg) throws Exception;
+
+    /** Estado da última tentativa de sincronização (nunca bloqueia). */
+    HttpModels.SyncState syncState();
 }

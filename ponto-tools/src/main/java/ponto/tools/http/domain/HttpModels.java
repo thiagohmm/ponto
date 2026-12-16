@@ -111,6 +111,15 @@ public final class HttpModels {
     public record RemoteConfig(String url, String user, String password, int companyId, boolean enabled) { }
 
     /**
+     * Estado da última tentativa de sincronização com o servidor remoto. A UI
+     * usa isso para mostrar "sincronizado / fora do ar, tentando de novo em Ns"
+     * sem nunca esperar a rede.
+     */
+    public record SyncState(boolean ok, String at, String error, boolean running, int retryInSeconds) {
+        public static final SyncState IDLE = new SyncState(false, null, null, false, 0);
+    }
+
+    /**
      * Response extraction (Fase 2): after a response, save a value into an
      * environment variable. kind: json | header | cookie | status | body | token.
      * path is a JSON path (json/token), a header name (header) or a cookie name (cookie).

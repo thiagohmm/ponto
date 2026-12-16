@@ -100,6 +100,7 @@
   let suppressSave = false;
   let saveTimer = null;
   let syncTimer = null;
+  let syncStatusTimer = null;
   let remoteRevision = 0;
   let bootstrapped = false;
 
@@ -422,46 +423,19 @@
   }
 
   async function bootstrapCollection() {
-    // Prefer Ponto DB when sync is configured (download from pitunnel / server).
-    try {
-      const remoteMeta = await apiFetch("/api/remote").then((r) => r.json());
-      if (remoteMeta.configured) {
-        const res = await apiFetch("/api/remote/pull", { method: "POST" });
-        const data = await res.json();
-        if (res.ok && Array.isArray(data.items)) {
-          remoteRevision = data.revision || 0;
-          state = normalizeState(data);
-          bootstrapped = true;
-          try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch { /* ignore */ }
-          const item = active();
-          if (item) fillForm(item);
-          renderCollection();
-          syncTimer = setInterval(() => {
-            if (document.hidden) return;
-            pullRemote();
-          }, 2000);
-          return;
-        }
-      }
-    } catch { /* fall through to local */ }
-
+    // Local cache first — the UI paints immediately, with or without the remote server.
     let loaded = await pullRemote({ force: true });
     if (!loaded) {
       const legacy = localLegacyState();
       if (legacy) {
         state = legacy;
-        bootstrapped = true;
-        await pushRemote();
-        const item = active();
-        if (item) fillForm(item);
-        renderCollection();
       } else {
         state = emptyState();
-        bootstrapped = true;
-        await pushRemote();
-        fillForm(state.items[0]);
-        renderCollection();
       }
+      bootstrapped = true;
+      const item0 = active();
+      if (item0) fillForm(item0);
+      renderCollection();
     } else {
       bootstrapped = true;
     }
@@ -469,6 +443,51 @@
       if (document.hidden) return;
       pullRemote();
     }, 2000);
+    syncStatusTimer = setInterval(() => {
+      if (document.hidden) return;
+      refreshSyncStatus();
+    }, 10000);
+
+    // Remote pull happens after the first paint and may fail: offline is a normal state.
+    try {
+      const remoteMeta = await apiFetch("/api/remote").then((r) => r.json());
+      if (remoteMeta.configured) {
+        const res = await apiFetch("/api/remote/pull", { method: "POST" });
+        const data = await res.json();
+        if (res.ok && Array.isArray(data.items)) {
+          remoteRevision = data.revision || 0;
+          const prevId = state.activeId;
+          state = normalizeState(data);
+          if (prevId && state.items.some((i) => i.id === prevId)) state.activeId = prevId;
+          bootstrapped = true;
+          try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch { /* ignore */ }
+          const item = active();
+          if (item) fillForm(item);
+          renderCollection();
+        }
+      }
+    } catch { /* offline: keeps the local cache */ }
+    refreshSyncStatus();
+  }
+
+  async function refreshSyncStatus() {
+    const el = $("sync-status");
+    if (!el) return;
+    try {
+      const d = await apiFetch("/api/remote").then((r) => r.json());
+      if (!d.configured) {
+        el.textContent = "Sync desligada — usando o cache local.";
+        return;
+      }
+      if (d.lastSyncOk) {
+        el.textContent = d.lastSyncAt
+          ? "Sincronizado às " + new Date(d.lastSyncAt).toLocaleTimeString() + "."
+          : "Sincronizado.";
+        return;
+      }
+      el.textContent = "Servidor remoto indisponível — usando o cache local"
+        + (d.retryInSeconds ? " (nova tentativa em " + d.retryInSeconds + "s)" : "") + ".";
+    } catch { /* ignore */ }
   }
 
   async function loadSyncForm() {
@@ -483,6 +502,7 @@
       ? "Sync configurado — curls no banco do Ponto."
       : "Informe usuário e senha do Ponto para baixar/enviar a collection.";
     $("sync-error").classList.add("hidden");
+    refreshSyncStatus();
   }
 
   async function saveSyncConfig() {
@@ -1339,7 +1359,14 @@
         body: JSON.stringify({ enabled: desired }),
       });
       const data = await res.json();
-      keepScreenEl.checked = !!data.active;
+      if (!res.ok) {
+        keepScreenEl.checked = !desired;
+      } else {
+        // Activation is asynchronous: keep the toggle on and poll until it settles.
+        keepScreenEl.checked = desired;
+        if (desired && data.starting) setTimeout(refreshKeepScreenOn, 1500);
+        else if (!desired) keepScreenEl.checked = false;
+      }
     } catch {
       keepScreenEl.checked = !desired;
     } finally {

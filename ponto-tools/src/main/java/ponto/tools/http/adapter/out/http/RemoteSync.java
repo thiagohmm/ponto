@@ -17,14 +17,23 @@ import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicReference;
+import java.time.Instant;
 
 /**
  * Syncs the local collection with the Ponto server DB
  * ({@code GET/PUT /api/http-client/collection}).
+ *
+ * <p>Short timeouts and a recorded sync state ({@link #syncState()}) keep the
+ * tool fully usable when the server is unreachable: failures are reported as
+ * state instead of blocking callers.
  */
 public final class RemoteSync implements RemoteSyncPort {
 
     public static final String DEFAULT_URL = "https://ponto-thiagohmm1.us1.pitunnel.net";
+
+    static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(3);
+    static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(10);
 
     public record Config(String url, String user, String password, int companyId, boolean enabled) {
         public Config normalized() {
@@ -41,10 +50,13 @@ public final class RemoteSync implements RemoteSyncPort {
     private final tools.jackson.databind.json.JsonMapper json = new tools.jackson.databind.json.JsonMapper();
     private final CookieManager cookies = new CookieManager(null, CookiePolicy.ACCEPT_ALL);
     private final HttpClient http = HttpClient.newBuilder()
-            .connectTimeout(Duration.ofSeconds(10))
+            .connectTimeout(CONNECT_TIMEOUT)
             .cookieHandler(cookies)
             .followRedirects(HttpClient.Redirect.NORMAL)
             .build();
+
+    private final AtomicReference<HttpModels.SyncState> state =
+            new AtomicReference<>(HttpModels.SyncState.IDLE);
 
     public RemoteSync(Path dataDir) {
         this.configFile = dataDir.resolve("remote.json");
@@ -110,49 +122,63 @@ public final class RemoteSync implements RemoteSyncPort {
 
     public Map<String, Object> pullInternal(Config cfg) throws Exception {
         Config n = cfg.normalized();
-        login(n);
-        HttpRequest req = HttpRequest.newBuilder(URI.create(n.url() + "/api/http-client/collection?companyId=" + n.companyId()))
-                .timeout(Duration.ofSeconds(30))
-                .header("Accept", "application/json")
-                .GET()
-                .build();
-        HttpResponse<String> res = http.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
-        if (res.statusCode() == 401) {
+        state.set(new HttpModels.SyncState(false, state.get().at(), null, true, 0));
+        try {
             login(n);
-            res = http.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            HttpRequest req = HttpRequest.newBuilder(URI.create(n.url() + "/api/http-client/collection?companyId=" + n.companyId()))
+                    .timeout(REQUEST_TIMEOUT)
+                    .header("Accept", "application/json")
+                    .GET()
+                    .build();
+            HttpResponse<String> res = http.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            if (res.statusCode() == 401) {
+                login(n);
+                res = http.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            }
+            if (res.statusCode() >= 400) {
+                throw new IllegalStateException("pull HTTP " + res.statusCode() + ": " + truncate(res.body()));
+            }
+            @SuppressWarnings("unchecked")
+            Map<String, Object> data = json.readValue(res.body(), Map.class);
+            markOk();
+            return data == null ? Map.of() : data;
+        } catch (Exception e) {
+            markFailed(e);
+            throw e;
         }
-        if (res.statusCode() >= 400) {
-            throw new IllegalStateException("pull HTTP " + res.statusCode() + ": " + truncate(res.body()));
-        }
-        @SuppressWarnings("unchecked")
-        Map<String, Object> data = json.readValue(res.body(), Map.class);
-        return data == null ? Map.of() : data;
     }
 
     public Map<String, Object> pushInternal(Config cfg, Map<String, Object> collection) throws Exception {
         Config n = cfg.normalized();
-        login(n);
-        Map<String, Object> body = new LinkedHashMap<>(collection);
-        body.remove("revision");
-        body.remove("upd");
-        String payload = json.writeValueAsString(body);
-        HttpRequest req = HttpRequest.newBuilder(URI.create(n.url() + "/api/http-client/collection?companyId=" + n.companyId()))
-                .timeout(Duration.ofSeconds(30))
-                .header("Content-Type", "application/json")
-                .header("Accept", "application/json")
-                .PUT(HttpRequest.BodyPublishers.ofString(payload))
-                .build();
-        HttpResponse<String> res = http.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
-        if (res.statusCode() == 401) {
+        state.set(new HttpModels.SyncState(false, state.get().at(), null, true, 0));
+        try {
             login(n);
-            res = http.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            Map<String, Object> body = new LinkedHashMap<>(collection);
+            body.remove("revision");
+            body.remove("upd");
+            String payload = json.writeValueAsString(body);
+            HttpRequest req = HttpRequest.newBuilder(URI.create(n.url() + "/api/http-client/collection?companyId=" + n.companyId()))
+                    .timeout(REQUEST_TIMEOUT)
+                    .header("Content-Type", "application/json")
+                    .header("Accept", "application/json")
+                    .PUT(HttpRequest.BodyPublishers.ofString(payload))
+                    .build();
+            HttpResponse<String> res = http.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            if (res.statusCode() == 401) {
+                login(n);
+                res = http.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            }
+            if (res.statusCode() >= 400) {
+                throw new IllegalStateException("push HTTP " + res.statusCode() + ": " + truncate(res.body()));
+            }
+            @SuppressWarnings("unchecked")
+            Map<String, Object> data = json.readValue(res.body(), Map.class);
+            markOk();
+            return data == null ? Map.of() : data;
+        } catch (Exception e) {
+            markFailed(e);
+            throw e;
         }
-        if (res.statusCode() >= 400) {
-            throw new IllegalStateException("push HTTP " + res.statusCode() + ": " + truncate(res.body()));
-        }
-        @SuppressWarnings("unchecked")
-        Map<String, Object> data = json.readValue(res.body(), Map.class);
-        return data == null ? Map.of() : data;
     }
 
     @SuppressWarnings("unchecked")
@@ -160,7 +186,7 @@ public final class RemoteSync implements RemoteSyncPort {
         Config n = cfg.normalized();
         login(n);
         HttpRequest req = HttpRequest.newBuilder(URI.create(n.url() + "/api/companies"))
-                .timeout(Duration.ofSeconds(20))
+                .timeout(REQUEST_TIMEOUT)
                 .header("Accept", "application/json")
                 .GET()
                 .build();
@@ -177,7 +203,7 @@ public final class RemoteSync implements RemoteSyncPort {
     private void login(Config cfg) throws Exception {
         Map<String, String> body = Map.of("user", cfg.user(), "password", cfg.password());
         HttpRequest req = HttpRequest.newBuilder(URI.create(cfg.url() + "/api/login"))
-                .timeout(Duration.ofSeconds(20))
+                .timeout(REQUEST_TIMEOUT)
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body)))
                 .build();
@@ -185,6 +211,17 @@ public final class RemoteSync implements RemoteSyncPort {
         if (res.statusCode() >= 400) {
             throw new IllegalStateException("login HTTP " + res.statusCode() + ": " + truncate(res.body()));
         }
+    }
+
+    @Override public HttpModels.SyncState syncState() { return state.get(); }
+
+    private void markOk() {
+        state.set(new HttpModels.SyncState(true, Instant.now().toString(), null, false, 0));
+    }
+
+    private void markFailed(Exception e) {
+        String msg = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+        state.set(new HttpModels.SyncState(false, Instant.now().toString(), truncate(msg), false, 0));
     }
 
     private Config envConfig() {

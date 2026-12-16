@@ -18,7 +18,7 @@ class IdleMouseTest {
 
     @Test
     void unsupportedEnvironmentDoesNothing() {
-        IdleMouse i = new IdleMouse(null, cmd -> {
+        IdleMouse i = new IdleMouse((String) null, cmd -> {
             fail("launcher should not be called when unsupported");
             return null;
         }, 2);
@@ -97,7 +97,7 @@ class IdleMouseTest {
 
         assertFalse(i.start());
         assertFalse(i.isActive());
-        assertEquals("not found", i.lastError());
+        assertTrue(i.lastError().contains("not found"), i.lastError());
     }
 
     @Test
@@ -116,6 +116,40 @@ class IdleMouseTest {
         assertTrue(script.contains("kernel32.dll"));
         assertTrue(script.contains("SetCursorPos"));
         assertTrue(script.contains("Console.In.ReadLine"));
+    }
+
+    @Test
+    void scriptIsCSharp5CompatibleAndReportsAddTypeErrors() {
+        List<String> cmd = IdleMouse.buildCommand("powershell.exe");
+        String script = new String(Base64.getDecoder().decode(cmd.get(cmd.size() - 1)), StandardCharsets.UTF_16LE);
+        // Windows PowerShell 5.1 compiles with C# 5: a parameterless catch is a compile error.
+        assertTrue(script.contains("catch (Exception) { }"), script);
+        assertFalse(script.contains("catch { }"), script);
+        assertTrue(script.contains("Add-Type -TypeDefinition"));
+        assertTrue(script.contains("-ErrorAction Stop"));
+        assertTrue(script.contains("ERR Add-Type: "));
+    }
+
+    @Test
+    void resolvesPowerShellCandidatesWithPwshFallback() {
+        assertEquals(List.of("powershell.exe", "pwsh.exe"), IdleMouse.resolvePowerShells("Windows 11", false));
+        assertTrue(IdleMouse.resolvePowerShells("Linux", false).isEmpty());
+        assertTrue(IdleMouse.resolvePowerShells("Mac OS X", false).isEmpty());
+    }
+
+    @Test
+    void triesEveryCandidateAndKeepsTheLastError() {
+        List<String> tried = new java.util.ArrayList<>();
+        IdleMouse i = new IdleMouse(List.of("powershell.exe", "pwsh.exe"), cmd -> {
+            tried.add(cmd.get(0));
+            throw new java.io.IOException("absent");
+        }, 1);
+
+        assertFalse(i.start());
+        assertEquals(List.of("powershell.exe", "pwsh.exe"), tried);
+        assertNotNull(i.lastError());
+        assertTrue(i.lastError().contains("powershell.exe: absent"), i.lastError());
+        assertTrue(i.lastError().contains("pwsh.exe: absent"), i.lastError());
     }
 
     private static final class FakeProcess extends Process {

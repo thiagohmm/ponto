@@ -20,8 +20,10 @@ import java.util.concurrent.TimeoutException;
  * using Win32 {@code SetThreadExecutionState(ES_CONTINUOUS | ES_DISPLAY_REQUIRED | ES_SYSTEM_REQUIRED)}
  * and restoring {@code SetThreadExecutionState(ES_CONTINUOUS)} on stop/exit.
  *
- * <p>Works on both native Windows and WSL2 by spawning a hidden {@code powershell.exe}
- * helper process via {@code -EncodedCommand} (avoiding CLI quote stripping on Windows).
+ * <p>Works on both native Windows and WSL2 by spawning a hidden PowerShell
+ * helper process via {@code -EncodedCommand} (avoiding CLI quote stripping on
+ * Windows). Windows PowerShell 5.1 is tried first and {@code pwsh.exe} (PowerShell 7+)
+ * is used as fallback when the first candidate cannot compile/run the snippet.
  * A single native thread asserts and periodically refreshes the execution state while
  * waiting on stdin EOF (0% CPU). Closing stdin (normal stop, Ctrl+C shutdown hook, or
  * abrupt JVM exit) unblocks the helper immediately so it restores normal sleep behavior
@@ -35,7 +37,8 @@ public final class KeepScreenOn implements SystemAwakePort {
      * so quotes inside {@code [DllImport("kernel32.dll")]} are never stripped.
      */
     static final String POWERSHELL_SCRIPT =
-            "Add-Type -TypeDefinition '\n"
+            "try {\n"
+            + "  Add-Type -TypeDefinition '\n"
             + "using System;\n"
             + "using System.Runtime.InteropServices;\n"
             + "using System.Threading;\n"
@@ -56,7 +59,7 @@ public final class KeepScreenOn implements SystemAwakePort {
             + "        Console.Out.Flush();\n"
             + "        using (var stop = new ManualResetEventSlim(false)) {\n"
             + "            var reader = new Thread(() => {\n"
-            + "                try { Console.In.ReadLine(); } catch { }\n"
+            + "                try { Console.In.ReadLine(); } catch (Exception) { }\n"
             + "                stop.Set();\n"
             + "            });\n"
             + "            reader.IsBackground = true;\n"
@@ -69,21 +72,26 @@ public final class KeepScreenOn implements SystemAwakePort {
             + "        return 0;\n"
             + "    }\n"
             + "}\n"
-            + "'\n"
+            + "' -ErrorAction Stop\n"
+            + "} catch {\n"
+            + "  Write-Output ('ERR Add-Type: ' + $_.Exception.Message)\n"
+            + "  exit 1\n"
+            + "}\n"
             + "exit [KeepScreenOnNative]::Run()\n";
 
-    private static final long START_TIMEOUT_SECONDS = 20;
-    private static final long STOP_TIMEOUT_SECONDS = 3;
+    private static final long START_TIMEOUT_SECONDS = 30;
+    private static final long STOP_TIMEOUT_SECONDS = 2;
     private static final int MAX_ERROR_LENGTH = 400;
 
     @FunctionalInterface
-    interface ProcessLauncher {
+    public interface ProcessLauncher {
         Process start(List<String> command) throws IOException;
     }
 
     private record ReadyResult(boolean ok, String error) { }
 
     private final Object lock = new Object();
+    private final List<String> candidates;
     private final String powershellPath;
     private final ProcessLauncher launcher;
     private final long startTimeoutSeconds;
@@ -94,13 +102,21 @@ public final class KeepScreenOn implements SystemAwakePort {
     private String lastError;
 
     public KeepScreenOn() {
-        this(resolvePowerShell(System.getProperty("os.name", ""), Wsl.isWsl()),
+        this(resolvePowerShells(System.getProperty("os.name", ""), Wsl.isWsl()),
                 cmd -> new ProcessBuilder(cmd).redirectErrorStream(true).start(),
                 START_TIMEOUT_SECONDS);
     }
 
-    KeepScreenOn(String powershellPath, ProcessLauncher launcher, long startTimeoutSeconds) {
-        this.powershellPath = powershellPath;
+    /** Single-candidate constructor (tests and explicit configuration). */
+    public KeepScreenOn(String powershellPath, ProcessLauncher launcher, long startTimeoutSeconds) {
+        this(powershellPath == null || powershellPath.isBlank()
+                        ? List.of() : List.of(powershellPath.trim()),
+                launcher, startTimeoutSeconds);
+    }
+
+    public KeepScreenOn(List<String> candidates, ProcessLauncher launcher, long startTimeoutSeconds) {
+        this.candidates = List.copyOf(candidates);
+        this.powershellPath = this.candidates.isEmpty() ? null : this.candidates.get(0);
         this.launcher = launcher;
         this.startTimeoutSeconds = startTimeoutSeconds;
     }
@@ -117,6 +133,18 @@ public final class KeepScreenOn implements SystemAwakePort {
             if (Files.isRegularFile(psLower)) return psLower.toString();
         }
         return null;
+    }
+
+    /**
+     * PowerShell executables to try, in order: Windows PowerShell 5.1 first
+     * (present on every Windows install), then PowerShell 7+ ({@code pwsh.exe}).
+     */
+    static List<String> resolvePowerShells(String osName, boolean isWsl) {
+        if (osName != null && osName.toLowerCase(Locale.ROOT).contains("win")) {
+            return List.of("powershell.exe", "pwsh.exe");
+        }
+        String wsl = resolvePowerShell(osName, isWsl);
+        return wsl == null ? List.of() : List.of(wsl);
     }
 
     static String encodePowerShell(String script) {
@@ -149,7 +177,6 @@ public final class KeepScreenOn implements SystemAwakePort {
      * Activates keep-screen-on (idempotent). Returns {@code true} if active.
      */
     public boolean start() {
-        Process p;
         synchronized (lock) {
             if (!isSupported()) return false;
             if (active && process != null && process.isAlive()) return true;
@@ -159,36 +186,57 @@ public final class KeepScreenOn implements SystemAwakePort {
                 active = false;
             }
             this.lastError = null;
-            try {
-                p = launcher.start(buildCommand(powershellPath));
-            } catch (IOException e) {
-                this.lastError = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
-                return false;
-            }
-            this.process = p;
             this.starting = true;
         }
 
-        ReadyResult res = waitForReady(p, startTimeoutSeconds);
+        StringBuilder errors = new StringBuilder();
+        for (String ps : candidates) {
+            Process p;
+            synchronized (lock) {
+                if (!starting) return false;
+                try {
+                    p = launcher.start(buildCommand(ps));
+                } catch (IOException e) {
+                    append(errors, ps, e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
+                    continue;
+                }
+                this.process = p;
+            }
+
+            ReadyResult res = waitForReady(p, startTimeoutSeconds);
+
+            synchronized (lock) {
+                if (!starting) {
+                    // stop() was called concurrently while starting
+                    terminate(p);
+                    if (this.process == p) this.process = null;
+                    return false;
+                }
+                this.starting = false;
+                if (res.ok && p.isAlive()) {
+                    this.active = true;
+                    this.lastError = null;
+                    return true;
+                }
+                terminate(p);
+                if (this.process == p) this.process = null;
+                this.active = false;
+                append(errors, ps, res.error != null ? res.error : "processo auxiliar encerrou inesperadamente");
+            }
+        }
 
         synchronized (lock) {
             this.starting = false;
-            if (this.process != p) {
-                // stop() was called concurrently while starting
-                terminate(p);
-                return false;
-            }
-            if (res.ok && p.isAlive()) {
-                this.active = true;
-                this.lastError = null;
-                return true;
-            }
-            this.process = null;
-            this.active = false;
-            this.lastError = res.error != null ? res.error : "processo auxiliar encerrou inesperadamente";
+            this.lastError = errors.length() == 0
+                    ? "nenhum helper PowerShell pôde ser iniciado"
+                    : truncate(errors.toString());
         }
-        terminate(p);
         return false;
+    }
+
+    private static void append(StringBuilder out, String ps, String error) {
+        if (out.length() > 0) out.append(" | ");
+        out.append(ps).append(": ").append(error);
     }
 
     /**
@@ -228,8 +276,10 @@ public final class KeepScreenOn implements SystemAwakePort {
                 while ((line = reader.readLine()) != null) {
                     String trimmed = line.trim();
                     if ("OK".equals(trimmed)) return new ReadyResult(true, null);
-                    if ("ERR".equals(trimmed)) {
-                        return new ReadyResult(false, "SetThreadExecutionState retornou 0");
+                    if (trimmed.startsWith("ERR")) {
+                        String detail = trimmed.substring(3).trim();
+                        return new ReadyResult(false, detail.isEmpty()
+                                ? "SetThreadExecutionState retornou 0" : detail);
                     }
                     if (!trimmed.isEmpty() && diag.length() < MAX_ERROR_LENGTH) {
                         if (diag.length() > 0) diag.append(" | ");
