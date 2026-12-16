@@ -12,4 +12,5 @@ public interface SqlToolScope {
     EditTableRowUseCase editTableRow();
     ExportQueryResultUseCase exportQueryResult();
     ManageSqlRemoteSyncUseCase manageRemoteSync();
+    SqlCompletionQuery sqlCompletion();
 }

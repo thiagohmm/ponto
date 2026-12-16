@@ -1,9 +1,19 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { apiExecute, apiExplain } from "../api";
 import type { ExplainResponse, QueryResult } from "../api";
 import { theme, Badge, ErrorBanner } from "../ui";
 import { DataViewer } from "../components/DataViewer";
 import { extractStatementAtCursor, formatSql } from "../utils/sqlFormat";
+import { SqlAutocomplete, clearCompletionCache, fetchCompletion } from "../components/SqlAutocomplete";
+import type { PopupPosition } from "../components/SqlAutocomplete";
+import { detectContext, mergeSuggestions, tableHint } from "../utils/sqlCompletion";
+import type { Suggestion } from "../utils/sqlCompletion";
+import { getCaretCoordinates } from "../utils/caretCoordinates";
+
+/** Delay (ms) before suggestions appear while typing. */
+const AC_DEBOUNCE_MS = 150;
+/** Minimum typed characters before the automatic trigger fires. */
+const AC_MIN_CHARS = 1;
 
 export interface SqlEditorTabProps {
   connId: string;
@@ -59,11 +69,122 @@ export function SqlEditorTab(props: SqlEditorTabProps) {
   const taRef = useRef<HTMLTextAreaElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
 
+  // —— Autocomplete ——
+  const [acItems, setAcItems] = useState<Suggestion[]>([]);
+  const [acIndex, setAcIndex] = useState(0);
+  const [acPos, setAcPos] = useState<PopupPosition | null>(null);
+  const [acRange, setAcRange] = useState<{ from: number; to: number } | null>(null);
+  const acTimer = useRef<number | null>(null);
+  const acOpen = acPos !== null && acItems.length > 0;
+  const gutterRef = useRef<HTMLDivElement>(null);
+
+  /** Mantém a numeração de linhas alinhada com o scroll do textarea. */
+  const syncGutterScroll = () => {
+    const ta = taRef.current;
+    const g = gutterRef.current;
+    if (ta && g) g.scrollTop = ta.scrollTop;
+  };
+
   useEffect(() => {
     setSql(initialSql);
   }, [initialSql]);
 
+  const lineCount = sql.split("\n").length;
+
+  // Re-sincroniza a numeração após mudanças de conteúdo/altura do editor.
+  useEffect(() => {
+    const ta = taRef.current;
+    const g = gutterRef.current;
+    if (ta && g) g.scrollTop = ta.scrollTop;
+  }, [sql, lineCount, editorHeightPct]);
+
+  // —— Autocomplete ————————————————————————————————————————————————————————————
+  const acReq = useRef(0);
+
+  const closeAutocomplete = useCallback(() => {
+    if (acTimer.current !== null) { window.clearTimeout(acTimer.current); acTimer.current = null; }
+    acReq.current++;
+    setAcPos(null);
+    setAcItems([]);
+    setAcIndex(0);
+    setAcRange(null);
+  }, []);
+
+  /** Recomputes the suggestions for the caret. `explicit` = Ctrl+Space (works with no prefix). */
+  const refreshAutocomplete = useCallback(async (explicit: boolean) => {
+    const ta = taRef.current;
+    if (!ta) return;
+    const cursor = ta.selectionStart ?? sql.length;
+    const ctx = detectContext(sql, cursor);
+    if (!explicit && ctx.prefix.length < AC_MIN_CHARS) { closeAutocomplete(); return; }
+
+    const myReq = ++acReq.current;
+
+    // `schema.` / `table.` beats the generic "last FROM/JOIN/UPDATE" hint.
+    let schema: string | null = null;
+    let table: string | null = null;
+    if (ctx.qualifier) {
+      const parts = ctx.qualifier.split(".");
+      if (parts.length > 1) { schema = parts[0]; table = parts[parts.length - 1]; }
+      else table = parts[0];
+    }
+    if (!table) {
+      const hint = tableHint(sql, cursor);
+      table = hint?.table ?? null;
+      schema = hint?.schema ?? null;
+    }
+
+    let items: Suggestion[];
+    try {
+      const meta = await fetchCompletion({ connectionId: connId, prefix: ctx.prefix, table, schema });
+      items = mergeSuggestions(ctx, meta.tables, meta.columns, dbType);
+    } catch {
+      // Connection offline or metadata unavailable: keywords still help.
+      items = mergeSuggestions(ctx, [], [], dbType);
+    }
+    if (myReq !== acReq.current) return;
+    if (items.length === 0) { closeAutocomplete(); return; }
+
+    const caret = getCaretCoordinates(ta, cursor);
+    if (!caret) return;
+    const popupHeight = Math.min(260, items.length * 27 + 26);
+    const roomBelow = window.innerHeight - (caret.top + caret.lineHeight);
+    const above = roomBelow < popupHeight && caret.top > popupHeight;
+    setAcItems(items);
+    setAcIndex(0);
+    setAcRange({ from: ctx.replaceFrom, to: ctx.replaceTo });
+    setAcPos({ top: above ? caret.top : caret.top + caret.lineHeight, left: caret.left, above });
+  }, [connId, dbType, sql, closeAutocomplete]);
+
+  /** Debounced trigger while typing. */
+  const scheduleAutocomplete = useCallback(() => {
+    if (acTimer.current !== null) window.clearTimeout(acTimer.current);
+    acTimer.current = window.setTimeout(() => { void refreshAutocomplete(false); }, AC_DEBOUNCE_MS);
+  }, [refreshAutocomplete]);
+
+  /** Replaces the word under the caret with the chosen suggestion. */
+  const acceptSuggestion = useCallback((item: Suggestion) => {
+    const ta = taRef.current;
+    if (!ta || !acRange) { closeAutocomplete(); return; }
+    const next = sql.slice(0, acRange.from) + item.label + sql.slice(acRange.to);
+    const caret = acRange.from + item.label.length;
+    setSql(next);
+    closeAutocomplete();
+    requestAnimationFrame(() => {
+      const el = taRef.current;
+      if (!el) return;
+      el.focus();
+      el.setSelectionRange(caret, caret);
+    });
+  }, [sql, acRange, closeAutocomplete]);
+
+  /** Descarta o timer pendente quando a aba é fechada. */
+  useEffect(() => () => {
+    if (acTimer.current !== null) window.clearTimeout(acTimer.current);
+  }, []);
+
   const executeSql = async (mode: "statement" | "script") => {
+    closeAutocomplete();
     if (!connId) { setExecErr("Selecione uma conexão."); return; }
     let toRun = sql;
     const ta = taRef.current;
@@ -139,14 +260,13 @@ export function SqlEditorTab(props: SqlEditorTabProps) {
     window.addEventListener("mouseup", onUp);
   };
 
-  const lineCount = sql.split("\n").length;
-
   return (
-    <div ref={containerRef} style={{ display: "flex", flexDirection: "column", height: "100%", minHeight: 0, background: "#fff" }}>
+    <div ref={containerRef} className="ds-pane" style={{ height: "100%", background: "#fff" }}>
       {/* SQL Editor Toolbar (CloudBeaver SQL Editor style) */}
       <div style={{
         display: "flex", alignItems: "center", gap: 6, padding: "6px 10px",
         borderBottom: `1px solid ${theme.border}`, background: "#ffffff", flexWrap: "wrap",
+        flexShrink: 0,
       }}>
         <button
           onClick={() => executeSql("statement")}
@@ -179,13 +299,24 @@ export function SqlEditorTab(props: SqlEditorTabProps) {
         >
           ✦ Formatar
         </button>
+        <button
+          onClick={() => {
+            clearCompletionCache();
+            if (acTimer.current !== null) window.clearTimeout(acTimer.current);
+            void refreshAutocomplete(true);
+          }}
+          style={toolBtn}
+          title="Recarrega tabelas/colunas do cache e reabre as sugestões (Ctrl+Space)"
+        >
+          ⟳ Objetos
+        </button>
 
         <select
           defaultValue=""
           onChange={e => {
             if (!e.target.value) return;
             const snip = SNIPPETS[Number(e.target.value)];
-            if (snip) setSql(prev => (prev.trim() ? `${prev.trim()}\n\n${snip.sql}` : snip.sql));
+            if (snip) { setSql(prev => (prev.trim() ? `${prev.trim()}\n\n${snip.sql}` : snip.sql)); closeAutocomplete(); }
             e.target.value = "";
           }}
           style={selectTool}
@@ -214,42 +345,79 @@ export function SqlEditorTab(props: SqlEditorTabProps) {
       </div>
 
       {/* Editor + Optional History Drawer */}
-      <div style={{ height: `${editorHeightPct}%`, minHeight: 110, display: "flex", overflow: "hidden", background: "#1d1d1f" }}>
-        {/* Line numbers gutter */}
-        <div style={{
-          width: 42, padding: "12px 6px", textAlign: "right", color: "#6e6e73",
-          fontFamily: "ui-monospace, Menlo, Consolas, monospace", fontSize: 13, lineHeight: 1.55,
-          background: "#161617", borderRight: "1px solid #2c2c2e", userSelect: "none", overflow: "hidden",
-        }}>
+      <div className="ds-pane" style={{ height: `${editorHeightPct}%`, minHeight: 110, flexDirection: "row", background: "#1d1d1f" }}>
+        {/* Line numbers gutter (rolagem sincronizada com o textarea) */}
+        <div
+          ref={gutterRef}
+          style={{
+            width: 42, padding: "12px 6px", textAlign: "right", color: "#6e6e73",
+            fontFamily: "ui-monospace, Menlo, Consolas, monospace", fontSize: 13, lineHeight: 1.55,
+            background: "#161617", borderRight: "1px solid #2c2c2e", userSelect: "none",
+            overflow: "hidden", flexShrink: 0, boxSizing: "border-box",
+          }}
+        >
           {Array.from({ length: lineCount }, (_, i) => <div key={i}>{i + 1}</div>)}
         </div>
 
         <textarea
           ref={taRef}
           value={sql}
-          onChange={e => setSql(e.target.value)}
+          onChange={e => { setSql(e.target.value); scheduleAutocomplete(); }}
           spellCheck={false}
+          onScroll={() => { syncGutterScroll(); closeAutocomplete(); }}
+          onBlur={() => closeAutocomplete()}
           onKeyDown={e => {
+            // Popup aberto: navegação e aceitação primeiro.
+            if (acOpen) {
+              if (e.key === "ArrowDown") { e.preventDefault(); setAcIndex(i => (i + 1) % acItems.length); return; }
+              if (e.key === "ArrowUp") { e.preventDefault(); setAcIndex(i => (i - 1 + acItems.length) % acItems.length); return; }
+              if (e.key === "Tab" || e.key === "Enter") {
+                const item = acItems[acIndex];
+                if (item) { e.preventDefault(); acceptSuggestion(item); return; }
+              }
+              if (e.key === "Escape") { e.preventDefault(); closeAutocomplete(); return; }
+            }
+            // Ctrl+Space (Ctrl+Alt+Space porque IBus/fcitx pode consumir o atalho simples).
+            if (e.code === "Space" && e.ctrlKey && !e.metaKey && !e.shiftKey) {
+              e.preventDefault();
+              if (acTimer.current !== null) window.clearTimeout(acTimer.current);
+              void refreshAutocomplete(true);
+              return;
+            }
             if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
               e.preventDefault();
               executeSql(e.shiftKey ? "script" : "statement");
             }
           }}
-          placeholder="-- Digite SQL aqui. Ctrl/Cmd+Enter executa instrução/seleção · Ctrl/Cmd+Shift+Enter executa script completo."
+          placeholder="-- Digite SQL aqui. Ctrl/Cmd+Enter executa instrução/seleção · Ctrl/Cmd+Shift+Enter executa script completo · Ctrl+Space sugere palavras-chave, tabelas e colunas."
           style={{
-            flex: 1, resize: "none", border: "none", outline: "none",
+            flex: 1, minWidth: 0, minHeight: 0, resize: "none", border: "none", outline: "none",
             background: theme.codeBg, color: theme.codeText,
             fontFamily: "ui-monospace, Menlo, Consolas, monospace", fontSize: 13, lineHeight: 1.55,
             padding: "12px 14px", boxSizing: "border-box",
+            overflow: "auto", whiteSpace: "pre", overflowWrap: "normal", wordBreak: "normal",
           }}
         />
 
+        {acOpen && acPos && (
+          <SqlAutocomplete
+            items={acItems}
+            index={acIndex}
+            position={acPos}
+            onHover={setAcIndex}
+            onPick={acceptSuggestion}
+          />
+        )}
+
         {showHistory && (
-          <div style={{
-            width: 300, background: "#fff", borderLeft: `1px solid ${theme.border}`,
-            display: "flex", flexDirection: "column", fontSize: 12,
-          }}>
-            <div style={{ display: "flex", alignItems: "center", padding: "6px 10px", borderBottom: `1px solid ${theme.border}`, background: "#f5f5f7", fontWeight: 700 }}>
+          <div
+            className="ds-pane"
+            style={{
+              width: 300, background: "#fff", borderLeft: `1px solid ${theme.border}`,
+              fontSize: 12,
+            }}
+          >
+            <div style={{ display: "flex", alignItems: "center", padding: "6px 10px", borderBottom: `1px solid ${theme.border}`, background: "#f5f5f7", fontWeight: 700, flexShrink: 0 }}>
               <span style={{ flex: 1 }}>Histórico</span>
               {history.length > 0 && (
                 <button
@@ -260,13 +428,13 @@ export function SqlEditorTab(props: SqlEditorTabProps) {
                 </button>
               )}
             </div>
-            <div style={{ flex: 1, overflow: "auto", padding: 6 }}>
+            <div className="ds-scroll" style={{ padding: 6 }}>
               {history.length === 0 ? (
                 <div style={{ color: theme.muted, padding: 10, fontSize: 11 }}>Nenhuma consulta executada ainda.</div>
               ) : history.map(h => (
                 <div
                   key={h.id}
-                  onClick={() => setSql(h.sql)}
+                  onClick={() => { setSql(h.sql); closeAutocomplete(); }}
                   style={{
                     padding: "6px 8px", border: `1px solid ${theme.border}`, borderRadius: 6,
                     marginBottom: 6, cursor: "pointer", background: "#f5f5f7",
@@ -302,6 +470,7 @@ export function SqlEditorTab(props: SqlEditorTabProps) {
       <div style={{
         display: "flex", alignItems: "center", gap: 4, padding: "0 10px",
         borderBottom: `1px solid ${theme.border}`, background: "#f5f5f7", fontSize: 12,
+        flexShrink: 0,
       }}>
         {results.map((r, i) => (
           <button
@@ -352,7 +521,7 @@ export function SqlEditorTab(props: SqlEditorTabProps) {
       </div>
 
       {/* Results Pane */}
-      <div style={{ flex: 1, minHeight: 0, overflow: "hidden" }}>
+      <div className="ds-pane">
         {results.length === 0 && !explainRes && !running ? (
           <div style={{ color: theme.muted, padding: 20, fontSize: 13 }}>
             Execute uma consulta (<b>Ctrl/Cmd+Enter</b>) para visualizar resultados com Grade, Registro, JSON, Gráfico, Painel de Valor, Agrupamento e Exportação.
@@ -365,7 +534,7 @@ export function SqlEditorTab(props: SqlEditorTabProps) {
             dbType={dbType}
           />
         ) : activeResultTab === "log" ? (
-          <div style={{ padding: 12, overflow: "auto", height: "100%", boxSizing: "border-box" }}>
+          <div className="ds-scroll" style={{ padding: 12, boxSizing: "border-box" }}>
             {results.map((r, i) => (
               <div key={i} style={{ padding: "8px 10px", border: `1px solid ${theme.border}`, borderRadius: 6, marginBottom: 8, fontSize: 12 }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>

@@ -5,6 +5,7 @@ import java.sql.DatabaseMetaData;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -99,6 +100,56 @@ public final class SchemaBrowser {
             }
         }
         return out;
+    }
+
+    /**
+     * Autocomplete support: tables/views whose name contains {@code prefix}, across every
+     * schema the connection can see. The pattern filter runs inside the driver so huge
+     * catalogs are not fully walked; callers still re-filter in Java for exact matching.
+     */
+    public List<TreeNode> searchObjects(Connection conn, String prefix, int limit) throws SQLException {
+        DatabaseMetaData md = conn.getMetaData();
+        String pattern = "%" + (prefix == null ? "" : prefix.trim()) + "%";
+        String[] types = new String[]{"TABLE", "VIEW", "MATERIALIZED VIEW"};
+        List<TreeNode> out = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        try (ResultSet rs = md.getTables(null, null, pattern, types)) {
+            collectTables(rs, out, seen, limit);
+        }
+        if (out.isEmpty()) {
+            // MySQL maps schemas to catalogs; retry against the current catalog.
+            String catalog = safeCatalog(conn);
+            if (catalog != null && !catalog.isBlank()) {
+                try (ResultSet rs = md.getTables(catalog, null, pattern, types)) {
+                    collectTables(rs, out, seen, limit);
+                }
+            }
+        }
+        return out;
+    }
+
+    private static void collectTables(ResultSet rs, List<TreeNode> out, Set<String> seen, int limit)
+            throws SQLException {
+        while (rs.next() && out.size() < limit) {
+            String name = rs.getString("TABLE_NAME");
+            if (name == null || name.isBlank()) continue;
+            String type = rs.getString("TABLE_TYPE");
+            String s = rs.getString("TABLE_SCHEM");
+            TreeNode t = new TreeNode();
+            t.kind = type != null && type.toUpperCase().contains("VIEW") ? "view" : "table";
+            t.name = name;
+            t.schema = (s == null || s.isBlank()) ? "" : s;
+            t.type = type;
+            if (seen.add(t.schema + "." + t.name)) out.add(t);
+        }
+    }
+
+    private static String safeCatalog(Connection conn) {
+        try {
+            return conn.getCatalog();
+        } catch (SQLException ignored) {
+            return null;
+        }
     }
 
     public List<TreeNode> columns(Connection conn, String schema, String table) throws SQLException {

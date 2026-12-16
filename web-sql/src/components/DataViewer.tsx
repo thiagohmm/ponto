@@ -507,11 +507,12 @@ export function DataViewer(props: DataViewerProps) {
   const currentRecord = displayRows[Math.min(recordIdx, Math.max(0, displayRows.length - 1))];
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", height: "100%", minHeight: 0, background: "#fff", position: "relative" }}>
+    <div className="ds-pane" style={{ height: "100%", background: "#fff", position: "relative" }}>
       {/* Top Filter & Sort Bar (CloudBeaver Data Editor Header) */}
       <div style={{
         display: "flex", alignItems: "center", gap: 6, padding: "6px 10px",
         borderBottom: `1px solid ${theme.border}`, background: "#f5f5f7", flexWrap: "wrap",
+        flexShrink: 0,
       }}>
         <div style={{ display: "flex", alignItems: "center", flex: 1, minWidth: 240, gap: 4 }}>
           <span style={{ fontSize: 11, fontWeight: 700, color: theme.muted, fontFamily: "monospace" }}>
@@ -718,7 +719,7 @@ export function DataViewer(props: DataViewerProps) {
         </div>
 
         {/* Center View */}
-        <div style={{ flex: 1, minWidth: 0, overflow: "auto", position: "relative" }}>
+        <div className="ds-scroll" style={{ position: "relative" }}>
           {loading ? (
             <Loading msg="Carregando dados…" />
           ) : presentation === "grid" ? (
@@ -1025,8 +1026,8 @@ export function DataViewer(props: DataViewerProps) {
             )
           ) : presentation === "json" ? (
             /* JSON Document Presentation */
-            <div style={{ padding: 12, height: "100%", boxSizing: "border-box", display: "flex", flexDirection: "column", gap: 8 }}>
-              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <div style={{ padding: 12, minHeight: 0, boxSizing: "border-box", display: "flex", flexDirection: "column", gap: 8, flex: 1 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
                 <span style={{ fontSize: 12, color: theme.muted }}>{displayRows.length} registro(s) em JSON</span>
                 <button
                   onClick={() => {
@@ -1048,7 +1049,7 @@ export function DataViewer(props: DataViewerProps) {
             </div>
           ) : (
             /* Chart Presentation (Bar / Line / Pie SVG) */
-            <div style={{ padding: 16, display: "flex", flexDirection: "column", gap: 12 }}>
+            <div style={{ padding: 16, display: "flex", flexDirection: "column", gap: 12, minHeight: 0 }}>
               <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", fontSize: 12 }}>
                 <label style={{ display: "flex", alignItems: "center", gap: 4 }}>
                   Tipo:
@@ -1109,15 +1110,18 @@ export function DataViewer(props: DataViewerProps) {
         )}
 
         {rightPanel === "refs" && (
-          <div style={{
-            width: 310, minWidth: 250, background: "#fff", borderLeft: `1px solid ${theme.border}`,
-            display: "flex", flexDirection: "column", fontSize: 12,
-          }}>
-            <div style={{ display: "flex", alignItems: "center", padding: "8px 10px", borderBottom: `1px solid ${theme.border}`, background: "#f5f5f7", fontWeight: 700 }}>
+          <div
+            className="ds-pane"
+            style={{
+              width: 310, minWidth: 250, background: "#fff", borderLeft: `1px solid ${theme.border}`,
+              fontSize: 12,
+            }}
+          >
+            <div style={{ display: "flex", alignItems: "center", padding: "8px 10px", borderBottom: `1px solid ${theme.border}`, background: "#f5f5f7", fontWeight: 700, flexShrink: 0 }}>
               <span style={{ flex: 1 }}>Referências (Foreign Keys)</span>
               <button onClick={() => setRightPanel(null)} style={{ border: "none", background: "none", cursor: "pointer", color: theme.muted }}>✕</button>
             </div>
-            <div style={{ flex: 1, overflow: "auto", padding: 10, display: "flex", flexDirection: "column", gap: 12 }}>
+            <div className="ds-scroll" style={{ padding: 10, display: "flex", flexDirection: "column", gap: 12 }}>
               <div>
                 <div style={{ fontSize: 11, fontWeight: 700, color: theme.muted, marginBottom: 6 }}>TABELAS REFERENCIADAS (SAÍDA)</div>
                 {importedKeys.length === 0 ? (
@@ -1169,15 +1173,18 @@ export function DataViewer(props: DataViewerProps) {
         )}
 
         {rightPanel === "stats" && (
-          <div style={{
-            width: 340, minWidth: 270, background: "#fff", borderLeft: `1px solid ${theme.border}`,
-            display: "flex", flexDirection: "column", fontSize: 12,
-          }}>
-            <div style={{ display: "flex", alignItems: "center", padding: "8px 10px", borderBottom: `1px solid ${theme.border}`, background: "#f5f5f7", fontWeight: 700 }}>
+          <div
+            className="ds-pane"
+            style={{
+              width: 340, minWidth: 270, background: "#fff", borderLeft: `1px solid ${theme.border}`,
+              fontSize: 12,
+            }}
+          >
+            <div style={{ display: "flex", alignItems: "center", padding: "8px 10px", borderBottom: `1px solid ${theme.border}`, background: "#f5f5f7", fontWeight: 700, flexShrink: 0 }}>
               <span style={{ flex: 1 }}>Estatísticas & SQL</span>
               <button onClick={() => setRightPanel(null)} style={{ border: "none", background: "none", cursor: "pointer", color: theme.muted }}>✕</button>
             </div>
-            <div style={{ flex: 1, overflow: "auto", padding: 10, display: "flex", flexDirection: "column", gap: 10 }}>
+            <div className="ds-scroll" style={{ padding: 10, display: "flex", flexDirection: "column", gap: 10 }}>
               {executedSql && (
                 <div>
                   <div style={{ fontSize: 11, fontWeight: 700, color: theme.muted, marginBottom: 4 }}>SQL EXECUTADO</div>
@@ -1217,6 +1224,7 @@ export function DataViewer(props: DataViewerProps) {
       <div style={{
         display: "flex", alignItems: "center", gap: 6, padding: "6px 10px",
         borderTop: `1px solid ${theme.border}`, background: "#f5f5f7", flexWrap: "wrap", fontSize: 12,
+        flexShrink: 0,
       }}>
         {/* Row Manipulation Actions */}
         {editable && !readOnlyReason && (

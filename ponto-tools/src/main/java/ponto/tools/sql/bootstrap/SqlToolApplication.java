@@ -16,6 +16,7 @@ public final class SqlToolApplication implements SqlToolScope {
     private final EditTableRowUseCase editTableRow;
     private final ExportQueryResultUseCase exportQueryResult;
     private final SqlRemoteSyncInteractor manageRemoteSync;
+    private final SqlCompletionInteractor sqlCompletion;
 
     public SqlToolApplication(SqlStore store) {
         this(store, new SqlRemoteSync(store.path().getParent()));
@@ -29,6 +30,7 @@ public final class SqlToolApplication implements SqlToolScope {
         this.editTableRow = new EditTableRowInteractor(db);
         this.exportQueryResult = new ExportQueryResultInteractor(new ExportServiceAdapter());
         this.manageRemoteSync = new SqlRemoteSyncInteractor(remoteSync);
+        this.sqlCompletion = new SqlCompletionInteractor(db);
     }
 
     @Override public ListConnectionsQuery listConnections() { return connections; }
@@ -41,4 +43,5 @@ public final class SqlToolApplication implements SqlToolScope {
     @Override public EditTableRowUseCase editTableRow() { return editTableRow; }
     @Override public ExportQueryResultUseCase exportQueryResult() { return exportQueryResult; }
     @Override public ManageSqlRemoteSyncUseCase manageRemoteSync() { return manageRemoteSync; }
+    @Override public SqlCompletionQuery sqlCompletion() { return sqlCompletion; }
 }

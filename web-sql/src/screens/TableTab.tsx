@@ -117,12 +117,12 @@ export function TableTab(props: TableTabProps) {
       : undefined;
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", height: "100%", minHeight: 0, background: "#fff" }}>
+    <div className="ds-pane" style={{ height: "100%", background: "#fff" }}>
       {/* Entity Header & Sub-tabs (CloudBeaver Properties / Data / DDL) */}
       <div style={{
         display: "flex", alignItems: "center", gap: 10, padding: "0 16px",
         borderBottom: `1px solid ${theme.border}`,
-        background: "#ffffff",
+        background: "#ffffff", flexShrink: 0,
       }}>
         <div style={{ fontWeight: 700, fontSize: 13, padding: "8px 0", display: "flex", alignItems: "center", gap: 6 }}>
           <span>{isView ? "👁" : "▤"}</span>
@@ -156,7 +156,7 @@ export function TableTab(props: TableTabProps) {
 
       {/* Sub-tab content */}
       {subTab === "data" && (
-        <div style={{ flex: 1, minHeight: 0 }}>
+        <div className="ds-pane">
           <DataViewer
             columns={data?.columns ?? details?.columns.map(c => c.name) ?? []}
             columnMeta={details?.columns ?? data?.columnMeta}
@@ -191,7 +191,7 @@ export function TableTab(props: TableTabProps) {
       )}
 
       {subTab === "columns" && (
-        <div style={{ flex: 1, overflow: "auto", padding: 14 }}>
+        <div className="ds-scroll" style={{ padding: 14 }}>
           {loadingDetails && !details ? <Loading msg="Carregando colunas…" /> : !details ? (
             <ErrorBanner msg="Não foi possível carregar os metadados da tabela." />
           ) : (
@@ -229,7 +229,7 @@ export function TableTab(props: TableTabProps) {
       )}
 
       {subTab === "keys" && (
-        <div style={{ flex: 1, overflow: "auto", padding: 14, display: "flex", flexDirection: "column", gap: 18 }}>
+        <div className="ds-scroll" style={{ padding: 14, display: "flex", flexDirection: "column", gap: 18 }}>
           {loadingDetails && !details ? <Loading msg="Carregando chaves e índices…" /> : !details ? (
             <ErrorBanner msg="Metadados indisponíveis." />
           ) : (

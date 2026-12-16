@@ -74,13 +74,14 @@ export function GroupingPanel(props: GroupingPanelProps) {
   };
 
   return (
-    <div style={{
+    <div className="ds-pane" style={{
       width: 340, minWidth: 280, maxWidth: 460, background: "#fff",
-      borderLeft: `1px solid ${theme.border}`, display: "flex", flexDirection: "column", fontSize: 12,
+      borderLeft: `1px solid ${theme.border}`, fontSize: 12,
     }}>
       <div style={{
         display: "flex", alignItems: "center", gap: 8, padding: "8px 10px",
         borderBottom: `1px solid ${theme.border}`, background: "#f5f5f7", fontWeight: 700,
+        flexShrink: 0,
       }}>
         <span style={{ flex: 1 }}>Agrupamento (GROUP BY)</span>
         <span style={{ fontSize: 10, color: theme.muted, fontWeight: 500 }}>
@@ -89,7 +90,7 @@ export function GroupingPanel(props: GroupingPanelProps) {
         <button onClick={onClose} style={{ border: "none", background: "none", cursor: "pointer", color: theme.muted }}>✕</button>
       </div>
 
-      <div style={{ padding: 10, borderBottom: `1px solid ${theme.border}`, display: "flex", flexDirection: "column", gap: 8 }}>
+      <div style={{ padding: 10, borderBottom: `1px solid ${theme.border}`, display: "flex", flexDirection: "column", gap: 8, flexShrink: 0 }}>
         <div>
           <div style={{ fontSize: 11, fontWeight: 600, color: theme.muted, marginBottom: 4 }}>Agrupar por colunas</div>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 4, maxHeight: 90, overflow: "auto" }}>
@@ -159,7 +160,7 @@ export function GroupingPanel(props: GroupingPanelProps) {
         <ErrorBanner msg={err} />
       </div>
 
-      <div style={{ flex: 1, overflow: "auto", padding: 8 }}>
+      <div className="ds-scroll" style={{ padding: 8 }}>
         {!result ? (
           <div style={{ color: theme.muted, fontSize: 11, padding: 8 }}>
             Escolha uma ou mais colunas e clique em <b>Executar Agrupamento</b> para ver contagens e agregações.

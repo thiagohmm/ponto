@@ -273,6 +273,33 @@ export const apiTableDetails = (connectionId: string, schema: string, table: str
   api<TableDetails>("GET",
     `/api/schema/${connectionId}/${encodeURIComponent(schema)}/${encodeURIComponent(table)}/details`);
 
+// —— Editor autocomplete ——
+
+export interface CompletionItem {
+  name: string;
+  schema?: string;
+  type?: string;
+  kind?: string;
+}
+
+export interface CompletionResponse {
+  tables: CompletionItem[];
+  columns: CompletionItem[];
+  prefix?: string;
+}
+
+export const apiCompletion = (params: {
+  connectionId: string;
+  prefix: string;
+  schema?: string | null;
+  table?: string | null;
+  limit?: number;
+}) =>
+  api<CompletionResponse>("POST", "/api/completion", { ...params, limit: params.limit ?? 60 });
+
+export const apiCompletionInvalidate = (connectionId: string) =>
+  api<{ ok: boolean }>("POST", "/api/completion/invalidate", { connectionId });
+
 export const apiTableData = (params: {
   connectionId: string;
   schema: string;

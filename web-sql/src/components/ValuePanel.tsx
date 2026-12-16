@@ -244,11 +244,13 @@ export function ValuePanel(props: ValuePanelProps) {
 const panelShell: React.CSSProperties = {
   width: 320, minWidth: 260, maxWidth: 420, background: "#fff",
   borderLeft: `1px solid ${theme.border}`, display: "flex", flexDirection: "column",
+  minHeight: 0, overflow: "hidden",
 };
 
 const panelHeader: React.CSSProperties = {
   display: "flex", alignItems: "center", gap: 8, padding: "8px 10px",
   borderBottom: `1px solid ${theme.border}`, background: "#f5f5f7", fontWeight: 700, fontSize: 12,
+  flexShrink: 0,
 };
 
 const iconBtn: React.CSSProperties = {

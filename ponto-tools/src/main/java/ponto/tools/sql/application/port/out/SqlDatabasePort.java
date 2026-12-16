@@ -16,6 +16,8 @@ public interface SqlDatabasePort {
     List<Map<String, Object>> listSchemas(String connectionId) throws Exception;
     List<Map<String, Object>> listTables(String connectionId, String schema) throws Exception;
     List<Map<String, Object>> listColumns(String connectionId, String schema, String table) throws Exception;
+    /** Autocomplete: tables/views matching {@code prefix} (driver-side pattern filter). */
+    List<Map<String, Object>> searchObjects(String connectionId, String prefix, int limit) throws Exception;
     List<String> primaryKeys(String connectionId, String schema, String table) throws Exception;
     Map<String, Object> tableDetails(String connectionId, String schema, String table) throws Exception;
     Map<String, Object> tableData(String connectionId, String schema, String table, int limit, int offset,

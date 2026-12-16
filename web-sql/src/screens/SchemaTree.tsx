@@ -146,15 +146,14 @@ export function SchemaTree(props: SchemaTreeProps) {
   }
 
   return (
-    <div style={{
-      width: "100%", minWidth: 0, background: "#ffffff",
-      display: "flex", flexDirection: "column", flex: 1,
+    <div className="ds-pane" style={{
+      width: "100%", minWidth: 0, flex: 1, background: "#ffffff",
       fontSize: 12, userSelect: "none", position: "relative",
     }}>
       <div style={{
         display: "flex", alignItems: "center", gap: 6, padding: "10px 12px",
         borderBottom: `1px solid ${theme.border}`,
-        background: "#ffffff",
+        background: "#ffffff", flexShrink: 0,
       }}>
         <span style={{ fontSize: 12, fontWeight: 800, color: "#1d1d1f", letterSpacing: 0.4, flex: 1 }}>
           🗄 Navegador
@@ -175,7 +174,7 @@ export function SchemaTree(props: SchemaTreeProps) {
         </button>
       </div>
 
-      <div style={{ padding: "10px 10px 8px", borderBottom: `1px solid ${theme.border}` }}>
+      <div style={{ padding: "10px 10px 8px", borderBottom: `1px solid ${theme.border}`, flexShrink: 0 }}>
         <input
           value={filter}
           onChange={e => setFilter(e.target.value)}
@@ -190,7 +189,7 @@ export function SchemaTree(props: SchemaTreeProps) {
         />
       </div>
 
-      <div style={{ flex: 1, overflow: "auto", padding: "6px 0" }}>
+      <div className="ds-scroll" style={{ padding: "6px 0" }}>
         {err && <div style={{ color: theme.danger, fontSize: 11, padding: "4px 10px" }}>{err}</div>}
         {loadingSchemas && <Loading msg="Carregando schemas…" />}
         {!loadingSchemas && visibleSchemas.length === 0 && !err && (

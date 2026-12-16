@@ -358,7 +358,7 @@ export function Editor(props: EditorProps) {
 
       {/* Main Split: Persistent SchemaTree + Multi-Tab Panel */}
       <div style={{ flex: 1, display: "flex", minHeight: 0, overflow: "hidden" }}>
-        <div style={{ width: sidebarWidth, minWidth: 180, maxWidth: 560, flexShrink: 0, display: "flex", flexDirection: "column", borderRight: `1px solid ${theme.border}`, background: "#fff" }}>
+        <div style={{ width: sidebarWidth, minWidth: 180, maxWidth: 560, flexShrink: 0, display: "flex", flexDirection: "column", minHeight: 0, overflow: "hidden", borderRight: `1px solid ${theme.border}`, background: "#fff" }}>
           <SchemaTree
             connId={connId}
             dbType={conn?.type}
@@ -430,13 +430,13 @@ export function Editor(props: EditorProps) {
           </div>
 
           {/* Tab Contents (kept mounted so state/results/staging survive tab switches) */}
-          <div style={{ flex: 1, minHeight: 0, position: "relative" }}>
+          <div style={{ flex: 1, minHeight: 0, minWidth: 0, position: "relative", overflow: "hidden" }}>
             {tabs.map(t => (
               <div
                 key={t.id}
+                className="ds-pane"
                 style={{
                   display: t.id === activeTabId ? "flex" : "none",
-                  flexDirection: "column",
                   height: "100%",
                   width: "100%",
                 }}

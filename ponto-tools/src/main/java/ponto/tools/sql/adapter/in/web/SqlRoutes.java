@@ -207,6 +207,30 @@ public final class SqlRoutes {
             catch (Exception e) { ctx.status(400).json(Map.of("error", e.getMessage())); }
         });
 
+        // Editor autocomplete: tables/views + columns of a table, ranked by what was typed.
+        app.post("/api/completion", ctx -> {
+            try {
+                Map<String, Object> body = ctx.bodyAsClass(Map.class);
+                String connId = str(body.get("connectionId"), "");
+                String prefix = str(body.get("prefix"), "");
+                String schema = body.get("schema") == null ? null : str(body.get("schema"), "");
+                String table = body.get("table") == null ? null : str(body.get("table"), "");
+                int limit = (int) num(body.get("limit"), 60);
+                ctx.json(scope.sqlCompletion().complete(connId, prefix,
+                        (schema == null || schema.isBlank()) ? null : schema,
+                        (table == null || table.isBlank()) ? null : table, limit));
+            } catch (Exception e) { ctx.status(400).json(Map.of("error", e.getMessage())); }
+        });
+
+        // Drops the completion metadata cache for a connection (after DDL or reconnect).
+        app.post("/api/completion/invalidate", ctx -> {
+            try {
+                Map<String, Object> body = ctx.bodyAsClass(Map.class);
+                scope.sqlCompletion().invalidate(str(body.get("connectionId"), ""));
+                ctx.json(Map.of("ok", true));
+            } catch (Exception e) { ctx.status(400).json(Map.of("error", e.getMessage())); }
+        });
+
         app.post("/api/table-data", ctx -> {
             try {
                 Map<String, Object> body = ctx.bodyAsClass(Map.class);

@@ -109,6 +109,12 @@ public final class SqlDatabaseAdapter implements SqlDatabasePort {
     }
 
     @Override
+    public List<Map<String, Object>> searchObjects(String connId, String prefix, int limit) throws Exception {
+        return connections.withConnection(connId,
+                conn -> browser.searchObjects(conn, prefix, limit).stream().map(SchemaBrowser.TreeNode::toMap).toList());
+    }
+
+    @Override
     public List<String> primaryKeys(String connId, String schema, String table) throws Exception {
         return connections.withConnection(connId, conn -> browser.primaryKeys(conn, schema, table));
     }
