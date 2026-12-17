@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { normalize, noteHaystack, noteMatches, noteMatchesNormalized, queryTerms } from "../src/pages/noteSearch";
+import { highlightMatches, normalize, noteHaystack, noteMatches, noteMatchesNormalized, queryTerms } from "../src/pages/noteSearch";
 import type { Note } from "../src/types";
 
 const note = (over: Partial<Note> = {}): Note => ({
@@ -39,4 +39,34 @@ it("matches pre-normalized haystacks using queryTerms", () => {
   expect(noteMatchesNormalized(queryTerms("reuniao acao"), norm)).toBe(true);
   expect(noteMatchesNormalized(queryTerms("reuniao ausente"), norm)).toBe(false);
   expect(noteMatchesNormalized(queryTerms("  "), norm)).toBe(true);
+});
+
+it("highlights case-insensitive matches keeping the original text", () => {
+  expect(highlightMatches("Gmud aplicada", "gmud")).toEqual([
+    { text: "Gmud", match: true }, { text: " aplicada", match: false },
+  ]);
+  expect(highlightMatches("gmud aplicada", "GMUD")).toEqual([
+    { text: "gmud", match: true }, { text: " aplicada", match: false },
+  ]);
+});
+
+it("highlights accent-insensitive matches mapping back to the original text", () => {
+  expect(highlightMatches("Reunião de equipe", "reuniao")).toEqual([
+    { text: "Reunião", match: true }, { text: " de equipe", match: false },
+  ]);
+});
+
+it("highlights several terms in any order and merges overlaps", () => {
+  expect(highlightMatches("Banco de dados - GMUD", "gmud banco")).toEqual([
+    { text: "Banco", match: true }, { text: " de dados - ", match: false }, { text: "GMUD", match: true },
+  ]);
+  expect(highlightMatches("aabaa", "ab ba")).toEqual([
+    { text: "a", match: false }, { text: "aba", match: true }, { text: "a", match: false },
+  ]);
+});
+
+it("returns a plain segment when the query does not match or is empty", () => {
+  expect(highlightMatches("texto qualquer", "gmud")).toEqual([{ text: "texto qualquer", match: false }]);
+  expect(highlightMatches("texto qualquer", "")).toEqual([{ text: "texto qualquer", match: false }]);
+  expect(highlightMatches("", "gmud")).toEqual([]);
 });

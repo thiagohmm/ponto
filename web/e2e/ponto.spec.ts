@@ -195,3 +195,48 @@ test("the global search (Ctrl/Cmd+K) opens from any page, finds a note, and navi
   await row.click();
   await expect(page).toHaveURL("/notas/" + note.id);
 });
+
+test("justification search finds every day, highlights the term, and Ctrl+K navigates to the record", async ({ page, request }) => {
+  await apiLogin(request);
+  const catalog = await (await request.get("/api/companies")).json();
+  const suffix = "?companyId=" + catalog.activeId;
+  // Unique token so repeated runs never see stale matches.
+  const token = "zqe2e" + Date.now().toString(36);
+  const jan = await (await request.post("/api/entries" + suffix, {
+    data: { dia: "2026-01-15", tin: "09:00", tout: "12:00", just: token + " alpha" },
+  })).json();
+  const fev = await (await request.post("/api/entries" + suffix, {
+    data: { dia: "2026-02-20", tin: "08:00", tout: "17:00", just: token.toUpperCase() + " beta reunião" },
+  })).json();
+  try {
+    await uiLogin(page);
+    await page.goto("/registros");
+
+    // Typing in the justification box searches every day (no month range).
+    await page.getByPlaceholder("Ex.: atestado").fill(token);
+    await expect(page.getByText(/em todos os dias/)).toBeVisible({ timeout: 10_000 });
+    // Both months show up, each under its own day header.
+    await expect(page.getByText("15/01/2026")).toBeVisible();
+    await expect(page.getByText("20/02/2026")).toBeVisible();
+    // The matched term is highlighted, case-insensitively.
+    await expect(page.locator("mark.search-hl").first()).toContainText(new RegExp(token, "i"));
+
+    // The same records are reachable from the global search (Ctrl/Cmd+K).
+    // Click a non-editable spot first: the trigger ignores keydown while typing.
+    await page.getByRole("heading", { name: "Registros" }).click();
+    const trigger = process.platform === "darwin" ? "Meta+k" : "Control+k";
+    await page.keyboard.press(trigger);
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await page.getByRole("textbox", { name: /buscar notas/i }).fill(token);
+    const row = page.locator(".search-dialog button").filter({ hasText: token }).first();
+    await expect(row).toBeVisible({ timeout: 5000 });
+    await row.click();
+
+    // Landing on /registros?dia=…&entry=… filters the day and focuses the row.
+    await expect(page).toHaveURL(new RegExp("/registros[?]dia=2026-02-20&entry=" + fev.id));
+    await expect(page.locator("#registro-" + fev.id)).toHaveClass(/entry-focus/);
+  } finally {
+    await request.delete("/api/entries/" + jan.id + suffix);
+    await request.delete("/api/entries/" + fev.id + suffix);
+  }
+});

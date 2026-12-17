@@ -89,7 +89,7 @@ export function SearchOverlay() {
           type="text"
           inputMode="text"
           autoFocus
-          placeholder="Buscar notas, chamados, cartões, documentos, conexões…"
+          placeholder="Buscar notas, registros, chamados, cartões, documentos, conexões…"
           value={state.query}
           onChange={(e) => setQuery(e.target.value)}
           onClick={(e) => e.stopPropagation()}
@@ -111,7 +111,7 @@ export function SearchOverlay() {
             const showLabel = i === 0 || flattened[i - 1].group.kind !== group.kind;
             const focused = index === active;
             return (
-              <li key={String(hit.id)}>
+              <li key={`${hit.kind}:${hit.id}`}>
                 {showLabel && <div className="search-group-label">{group.label}</div>}
                 <button
                   ref={index === active ? activeRef : undefined}

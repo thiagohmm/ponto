@@ -107,17 +107,19 @@ describe("global-search helpers", () => {
         { kind: "card", id: 2, title: "C2", subtitle: "", route: "kanban?card=2" },
         { kind: "document", id: 4, title: "D", subtitle: "", route: "/documentos?doc=4" },
         { kind: "note", id: 3, title: "N", subtitle: "", route: "/notas/3" },
+        { kind: "entry", id: 9, title: "05/01/2026 (seg) · GMUD", subtitle: "09:00-10:00 · 1:00", route: "/registros?dia=2026-01-05&entry=9" },
       ]);
-      expect(groups.map((g) => g.kind)).toEqual(["note", "card", "document", "snippet"]);
+      expect(groups.map((g) => g.kind)).toEqual(["note", "card", "document", "entry", "snippet"]);
       expect(groups[1].hits).toHaveLength(2);
     });
   });
 
   describe("labels + navigation set", () => {
-    it("labels every kind and restricts navigation to note/ticket/card/document", () => {
+    it("labels every kind and restricts navigation to navigable domains", () => {
       expect(KIND_LABEL.note).toBe("Nota");
       expect(KIND_LABEL.document).toBe("Documento");
-      for (const k of ["note", "ticket", "card", "document"]) expect(NAVIGABLE_KINDS.has(k as never)).toBe(true);
+      expect(KIND_LABEL.entry).toBe("Registro");
+      for (const k of ["note", "ticket", "card", "document", "entry"]) expect(NAVIGABLE_KINDS.has(k as never)).toBe(true);
       for (const k of ["connection", "http", "snippet"]) expect(NAVIGABLE_KINDS.has(k as never)).toBe(false);
     });
   });

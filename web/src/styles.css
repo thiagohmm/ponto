@@ -19,6 +19,7 @@
   --shadow: 0 12px 40px rgba(0, 0, 0, 0.1);
   --overlay: rgba(0, 0, 0, 0.35);
   --accent: #007aff;
+  --accent-soft: #e0f2ff;
   --sub: #f2f2f7;
   --tabs: #f2f2f7;
   --input: #e5e5ea;
@@ -52,6 +53,7 @@
   --shadow: 0 12px 40px rgba(0, 0, 0, 0.55);
   --overlay: rgba(0, 0, 0, 0.6);
   --accent: #0a84ff;
+  --accent-soft: rgba(10, 132, 255, 0.18);
   --sub: #3a3a3c;
   --tabs: #232325;
   --input: #3a3a3c;
@@ -902,6 +904,8 @@ td {
 
 tr.open td { background: var(--warn-bg); }
 tr.note td { color: var(--muted); }
+/* Row opened from a global-search deep link (/registros?dia=…&entry=…). */
+tr.entry-focus td { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
 
 .actions { display: flex; gap: 6px; flex-wrap: wrap; }
 
@@ -3164,6 +3168,34 @@ td { padding: 14px 12px; }
 :root[data-tema="escuro"] .search-badge-connection { background: #2a1640; color: #c39bff; }
 :root[data-tema="escuro"] .search-badge-http { background: #3a1410; color: #ff8f86; }
 :root[data-tema="escuro"] .search-badge-snippet { background: #3a3a3c; color: #f2f2f7; }
+:root[data-tema="escuro"] .search-badge-entry { background: #12331f; color: #8fe3ae; }
+.search-badge-entry { background: #ddf3e4; color: #146c43; }
+
+/* Matched search terms inside a /registros justification cell. */
+mark.search-hl {
+  background: #ffe9a8;
+  color: inherit;
+  border-radius: 3px;
+  padding: 0 1px;
+}
+:root[data-tema="escuro"] mark.search-hl { background: #6b5310; color: #ffe9a8; }
+
+/* Scope banner under the /registros filter bar (searching all days vs. period). */
+.search-scope-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 8px 0;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--ink);
+  font-size: 13px;
+}
+:root[data-tema="escuro"] tr.entry-focus td { background: #1d3a2a; box-shadow: inset 3px 0 0 var(--accent); }
 
 .search-title {
   font-size: 14px;

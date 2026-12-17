@@ -1,5 +1,5 @@
-import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Link, useLocation } from "react-router-dom";
 import { Bars } from "../ui/Bars";
 import { api } from "../api";
 import { JUST_CATEGORIES, loadJustCategories, matchesJustCategory, type JustCategoryCode } from "../justTaxonomy";
@@ -7,6 +7,7 @@ import { useConfirm } from "../ui/Confirm";
 import { isEscuro, toggleTema } from "../theme";
 import type { BankDay, Entry } from "../types";
 import { ApiError } from "../types";
+import { highlightMatches } from "./noteSearch";
 import { useRegistrosData } from "./useRegistrosData";
 import { useQuickPunch } from "./useQuickPunch";
 
@@ -107,14 +108,42 @@ function kindLabel(d: BankDay): string {
   return base + (d.falta ? " · falta" : "") + (d.normal ? " · normal" : "");
 }
 
+/** Justification cell with the searched terms highlighted (safe, no inner HTML). */
+function JustCell({ text, query }: { text: string; query: string }) {
+  if (!text) return null;
+  if (!query.trim()) return <>{text}</>;
+  return (
+    <>
+      {highlightMatches(text, query).map((s, i) =>
+        s.match ? <mark key={i} className="search-hl">{s.text}</mark> : <Fragment key={i}>{s.text}</Fragment>,
+      )}
+    </>
+  );
+}
+
+/** The `?entry=` deep-link id, when it is a positive integer. */
+function entryIdOf(search: string): number | null {
+  const v = new URLSearchParams(search).get("entry");
+  const n = Number(v);
+  return v && Number.isInteger(n) && n > 0 ? n : null;
+}
+
 export function RegistrosPage() {
   const confirm = useConfirm();
   const data = useRegistrosData();
   const {
     loading, home, rows, total, filterDur, filterHours, filterOpen, filterOt,
     faltas, normais, bank, todayDay,
-    clock, setClock, q, setQ, dia, setDia, de, setDe, ate, setAte, err, setErr, load,
+    clock, setClock, q, setQ, typeQ, dia, setDia, de, setDe, ate, setAte, err, setErr, load,
+    setRestrictPeriod, applied,
   } = data;
+  const loc = useLocation();
+  // Deep link from the global search (Ctrl+K): highlight and scroll to the row.
+  const [focusId, setFocusId] = useState<number | null>(() => entryIdOf(loc.search));
+  useEffect(() => {
+    setFocusId(entryIdOf(loc.search));
+  }, [loc.search]);
+  const focusRow = useRef<HTMLTableRowElement | null>(null);
   const { punchMode, punch, busy: punchBusy, punchMsg, msg, setMsg } = useQuickPunch({
     home, todayDay, rows, setClock, setErr, reload: () => load(),
   });
@@ -136,6 +165,13 @@ export function RegistrosPage() {
   const groups = useMemo(() => groupByDay(visible), [visible]);
   const pageMins = useMemo(() => visible.reduce((s, e) => s + minsOf(e), 0), [visible]);
   const selDay = bank?.days.find((d) => d.diaIso === sel) ?? null;
+
+  // Scroll the deep-linked row into view once the rows it belongs to arrive.
+  useEffect(() => {
+    if (focusId == null) return;
+    // jsdom (unit tests) does not implement scrollIntoView.
+    focusRow.current?.scrollIntoView?.({ block: "center" });
+  }, [focusId, groups]);
 
   const formatHours = useCallback((v: number) => Math.round(v / 60) + "h", []);
 
@@ -167,7 +203,8 @@ export function RegistrosPage() {
     setDe(ym);
     setAte(ym);
     setSel("");
-    void load(q, "", ym, ym, "filter");
+    setRestrictPeriod(true);
+    void load(q, "", ym, ym, "filter", true);
   }
 
   async function del(id: number) {
@@ -265,7 +302,7 @@ export function RegistrosPage() {
 
       <div className="toolbar">
         <label>Buscar justificativa<input placeholder="Ex.: atestado" value={q}
-          onChange={(e) => setQ(e.target.value)}
+          onChange={(e) => typeQ(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter") void load(q, dia, de, ate, "filter"); }} /></label>
         <div className="just-cats" role="group" aria-label="Categorias de justificativa">
           {justCats.filter((c) => c.code !== "outro").map((c) => (
@@ -279,7 +316,8 @@ export function RegistrosPage() {
                 setJustCat(next);
                 if (next && q.trim()) {
                   setQ("");
-                  void load("", dia, de, ate, "filter");
+                  setRestrictPeriod(false);
+                  void load("", dia, de, ate, "filter", false);
                 }
               }}
             >{c.label}</button>
@@ -295,7 +333,8 @@ export function RegistrosPage() {
             if (!v) return;
             const a = ate && v > ate ? v : ate;
             setDe(v); setAte(a); setDia(""); setSel("");
-            void load(q, "", v, a, "filter");
+            setRestrictPeriod(true);
+            void load(q, "", v, a, "filter", true);
           }} /></label>
         <label>Até o mês<input type="month" className="mes" title="até mês — com o outro selecionado, vale o período inteiro"
           value={ate} min={de || undefined} disabled={Boolean(dia)}
@@ -304,19 +343,50 @@ export function RegistrosPage() {
             if (!v) return;
             const d2 = de && v < de ? v : de;
             setAte(v); setDe(d2); setDia(""); setSel("");
-            void load(q, "", d2, v, "filter");
+            setRestrictPeriod(true);
+            void load(q, "", d2, v, "filter", true);
           }} /></label>
         <button className="btn tema" title="tema claro/escuro" aria-label="alternar tema"
           onClick={() => { toggleTema(); setEscuro(isEscuro()); }}>
           {escuro ? <Ico path={SUN} /> : <Ico path={MOON} />}
         </button>
         <button className="btn" disabled={loading} onClick={() => void load(q, dia, de, ate, "filter")}>Aplicar filtros</button>
-        <button className="btn" onClick={() => { const m = mesPickerAtual(); setQ(""); setJustCat(""); setDia(""); setDe(m); setAte(m); setSel(""); void load("", "", m, m, "filter"); }}>Limpar filtros</button>
+        <button className="btn" onClick={() => { const m = mesPickerAtual(); setQ(""); setJustCat(""); setDia(""); setDe(m); setAte(m); setSel(""); setRestrictPeriod(false); setFocusId(null); void load("", "", m, m, "filter", false); }}>Limpar filtros</button>
         <Link className="btn primary push" to="/novo">+ Novo registro</Link>
         <Link className="btn" to="/exportar">PDF / XLS / CSV</Link>
       </div>
 
       {dia && <p className="warn">Data específica ativa: {dia}. O intervalo de meses está desativado.</p>}
+      {applied.allDays && (
+        <div className="search-scope-bar" role="status">
+          <span>
+            Buscando “{applied.q}” em todos os dias · {total} registro(s) em {groups.length} dia(s)
+          </span>
+          <button
+            className="btn"
+            disabled={loading}
+            title="restringe a busca ao período Do mês/Até o mês"
+            onClick={() => { setRestrictPeriod(true); void load(q, dia, de, ate, "filter", true); }}
+          >
+            Restringir ao período
+          </button>
+        </div>
+      )}
+      {Boolean(applied.q) && !applied.dia && !applied.allDays && (
+        <div className="search-scope-bar" role="status">
+          <span>
+            Busca “{applied.q}” restrita ao período · {total} registro(s)
+          </span>
+          <button
+            className="btn"
+            disabled={loading}
+            title="ignora o período e busca em todos os dias"
+            onClick={() => { setRestrictPeriod(false); void load(q, "", de, ate, "filter", false); }}
+          >
+            Buscar em todos os dias
+          </button>
+        </div>
+      )}
       {loading && <p role="status" className="muted">Carregando registros…</p>}
       <h2 className="section-title">Resultado do filtro</h2>
       <div className="filter-sum" title="total do filtro · horas extras do período · banco do mês">
@@ -400,13 +470,16 @@ export function RegistrosPage() {
                   </td>
                 </tr>
                 {g.entries.map((e) => (
-                  <tr key={e.id} className={e.open ? "open" : e.note ? "note" : ""}>
+                  <tr key={e.id}
+                    id={"registro-" + e.id}
+                    ref={e.id === focusId ? focusRow : undefined}
+                    className={(e.open ? "open" : e.note ? "note" : "") + (e.id === focusId ? " entry-focus" : "")}>
                     <td>{e.id}</td>
                     <td>{e.tin || "—"}</td>
                     <td>{e.tout || "—"}</td>
                     <td>{e.dur}</td>
                     <td>{e.hours || "—"}</td>
-                    <td>{e.just}</td>
+                    <td><JustCell text={e.just} query={applied.q} /></td>
                     <td>
                       <details className="record-actions"><summary>Ações</summary><div className="actions">
                         <Link className="btn" to={"/edit/" + e.id}>editar</Link>

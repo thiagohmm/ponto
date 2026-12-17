@@ -99,6 +99,27 @@ describe("SearchOverlay", () => {
     await waitFor(() => expect(nav).toHaveBeenCalledWith("/chamados?ticket=7"));
   });
 
+  it("navigates to a timesheet entry route on an entry selection", async () => {
+    const nav = vi.fn();
+    navOf().mockReturnValue(nav);
+    spyApi();
+    serverMatches["gmud"] = [{
+      kind: "entry", id: 9, title: "05/01/2026 (seg) · GMUD na linha", subtitle: "09:00-10:00 · 1:00",
+      route: "/registros?dia=2026-01-05&entry=9",
+    }];
+    const { container } = render(<MemoryRouter><SearchOverlay/></MemoryRouter>);
+    open();
+    await waitFor(() => expect(dialog(container)).not.toBeNull());
+    await typeInto("gmud");
+    await waitFor(() => expect(screen.getByText("05/01/2026 (seg) · GMUD na linha")).toBeTruthy());
+    // "Registro" appears both as the group label and on the row badge.
+    expect(screen.getAllByText("Registro").length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText("09:00-10:00 · 1:00")).toBeTruthy();
+
+    fireEvent.click(screen.getByText("05/01/2026 (seg) · GMUD na linha"));
+    await waitFor(() => expect(nav).toHaveBeenCalledWith("/registros?dia=2026-01-05&entry=9"));
+  });
+
   it("does not navigate for a connection — shows a local-client hint instead", async () => {
     const nav = vi.fn();
     navOf().mockReturnValue(nav);

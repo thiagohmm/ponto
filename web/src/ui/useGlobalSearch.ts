@@ -10,7 +10,7 @@ import type {
 } from "../types";
 
 /** Domains the overlay can navigate to — selecting them routes; others show a hint. */
-export const NAVIGABLE_KINDS = new Set<SearchHitKind>(["note", "ticket", "card", "document"]);
+export const NAVIGABLE_KINDS = new Set<SearchHitKind>(["note", "ticket", "card", "document", "entry"]);
 
 /** Human labels per kind, used by the overlay result rows. */
 export const KIND_LABEL: Record<SearchHitKind, string> = {
@@ -18,6 +18,7 @@ export const KIND_LABEL: Record<SearchHitKind, string> = {
   ticket: "Chamado",
   card: "Cartão",
   document: "Documento",
+  entry: "Registro",
   connection: "Conexão",
   http: "HTTP",
   snippet: "Snippet",
@@ -95,7 +96,7 @@ function previewSql(sql: string): string {
 
 type Group = { kind: SearchHitKind; label: string; hits: SearchHit[] };
 
-/** Server hits (note/ticket/card/document) first, then connections, HTTP, snippets — each group non-empty only. */
+/** Server hits (note/ticket/card/document/entry) first, then connections, HTTP, snippets — each group non-empty only. */
 export function groupSearch(hits: SearchHit[]): Group[] {
   const byKind = new Map<SearchHitKind, SearchHit[]>();
   for (const h of hits) {
@@ -103,7 +104,7 @@ export function groupSearch(hits: SearchHit[]): Group[] {
     list.push(h);
     byKind.set(h.kind, list);
   }
-  const order: SearchHitKind[] = ["note", "ticket", "card", "document", "connection", "http", "snippet"];
+  const order: SearchHitKind[] = ["note", "ticket", "card", "document", "entry", "connection", "http", "snippet"];
   return order
     .filter((k) => byKind.get(k)?.length)
     .map((k) => ({ kind: k, label: KIND_LABEL[k], hits: byKind.get(k)! }));
