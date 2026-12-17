@@ -2,7 +2,7 @@ package ponto.application.usecase.vault;
 
 import ponto.application.port.in.vault.GetVaultItemQuery;
 import ponto.application.port.out.VaultRepository;
-import ponto.domain.model.VaultItem;
+import ponto.domain.model.vault.VaultItem;
 
 public final class GetVaultItemInteractor implements GetVaultItemQuery {
     private final VaultRepository repo;

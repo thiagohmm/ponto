@@ -4,8 +4,8 @@ import ponto.application.port.in.notes.SearchNotesQuery;
 import ponto.application.port.out.EmbeddingPort;
 import ponto.application.port.out.NotesRepository;
 import ponto.domain.exception.NotFound;
-import ponto.domain.model.Note;
-import ponto.domain.model.NoteSearchHit;
+import ponto.domain.model.notes.Note;
+import ponto.domain.model.notes.NoteSearchHit;
 
 import java.util.*;
 

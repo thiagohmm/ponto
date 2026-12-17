@@ -1,6 +1,6 @@
 package ponto.application.port.in.timesheet;
 
-import ponto.domain.model.Holidays;
+import ponto.domain.model.timesheet.Holidays;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;

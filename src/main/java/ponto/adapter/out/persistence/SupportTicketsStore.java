@@ -5,10 +5,10 @@ import ponto.domain.exception.Bad;
 import ponto.domain.exception.Conflict;
 import ponto.domain.exception.NotFound;
 import ponto.domain.exception.Problema;
-import ponto.domain.model.Str;
-import ponto.domain.model.SupportTicket;
-import ponto.domain.model.SupportTicketStatus;
-import ponto.domain.model.Time;
+import ponto.domain.model.common.Str;
+import ponto.domain.model.tickets.SupportTicket;
+import ponto.domain.model.tickets.SupportTicketStatus;
+import ponto.domain.model.common.Time;
 
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;

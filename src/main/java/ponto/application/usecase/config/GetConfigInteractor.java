@@ -2,7 +2,12 @@ package ponto.application.usecase.config;
 
 import ponto.application.port.in.config.GetConfigQuery;
 import ponto.application.port.out.*;
-import ponto.domain.model.*;
+import ponto.domain.model.common.Str;
+import ponto.domain.model.company.Company;
+import ponto.domain.model.company.ConfigView;
+import ponto.domain.model.timesheet.Holidays;
+import ponto.domain.model.timesheet.TimesheetRules;
+import ponto.domain.model.timesheet.TimesheetStats;
 
 import java.nio.file.Path;
 import java.util.function.Consumer;

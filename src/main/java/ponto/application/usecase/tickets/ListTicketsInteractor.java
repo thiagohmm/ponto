@@ -3,9 +3,9 @@ package ponto.application.usecase.tickets;
 import ponto.application.port.in.tickets.ListTicketsQuery;
 import ponto.application.port.out.ReadCachePort;
 import ponto.application.port.out.SupportTicketRepository;
-import ponto.domain.model.CacheDomain;
-import ponto.domain.model.SupportTicket;
-import ponto.domain.model.SupportTicketStatus;
+import ponto.domain.model.common.CacheDomain;
+import ponto.domain.model.tickets.SupportTicket;
+import ponto.domain.model.tickets.SupportTicketStatus;
 
 import java.util.List;
 import java.util.function.IntSupplier;

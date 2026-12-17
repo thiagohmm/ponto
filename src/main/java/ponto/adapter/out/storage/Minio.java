@@ -2,7 +2,7 @@ package ponto.adapter.out.storage;
 
 import ponto.domain.exception.Problema;
 
-import ponto.domain.model.*;
+
 import ponto.application.port.out.ObjectStorePort;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;

@@ -1,8 +1,8 @@
 package ponto.adapter.in.cli;
 
-import ponto.domain.model.Parse;
-import ponto.domain.model.Period;
-import ponto.domain.model.Str;
+import ponto.domain.model.common.Parse;
+import ponto.domain.model.timesheet.Period;
+import ponto.domain.model.common.Str;
 import ponto.domain.exception.Bad;
 import ponto.domain.exception.Eof;
 import ponto.domain.exception.Problema;

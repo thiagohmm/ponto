@@ -4,8 +4,8 @@ import io.javalin.Javalin;
 import io.javalin.http.Context;
 import ponto.application.port.in.CompanyScope;
 import ponto.application.port.in.SearchProvider;
-import ponto.domain.model.SearchHit;
-import ponto.domain.model.Snippets;
+import ponto.domain.model.search.SearchHit;
+import ponto.domain.model.common.Snippets;
 
 import java.util.List;
 import java.util.Map;

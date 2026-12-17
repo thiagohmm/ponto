@@ -1,6 +1,6 @@
 package ponto.application.port.in.kanban;
 
-import ponto.domain.model.KanbanColumn;
+import ponto.domain.model.kanban.KanbanColumn;
 
 public interface ManageKanbanColumnUseCase {
     KanbanColumn create(String name);

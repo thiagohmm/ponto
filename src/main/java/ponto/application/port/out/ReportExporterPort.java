@@ -1,6 +1,6 @@
 package ponto.application.port.out;
 
-import ponto.domain.model.Report;
+import ponto.domain.model.timesheet.Report;
 
 import java.nio.file.Path;
 

@@ -3,8 +3,8 @@ package ponto.application.usecase.timesheet;
 import ponto.application.port.in.timesheet.InspectEntryUseCase;
 import ponto.application.port.out.TimesheetRepository;
 import ponto.application.port.out.TransactionPort;
-import ponto.domain.model.Entry;
-import ponto.domain.model.EntryWarn;
+import ponto.domain.model.timesheet.Entry;
+import ponto.domain.model.timesheet.EntryWarn;
 
 public final class InspectEntryInteractor implements InspectEntryUseCase {
     private final TransactionPort tx;

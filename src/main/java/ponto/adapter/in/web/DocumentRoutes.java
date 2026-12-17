@@ -1,10 +1,13 @@
 package ponto.adapter.in.web;
 
+import static ponto.adapter.in.web.TextUtil.nz;
+
 import ponto.application.port.in.CompanyScope;
 
 import ponto.domain.exception.Bad;
 import ponto.domain.exception.Problema;
-import ponto.domain.model.*;
+import ponto.domain.model.documents.DocFile;
+import ponto.domain.model.documents.DocTag;
 import io.javalin.Javalin;
 import io.javalin.http.Context;
 import io.javalin.http.HttpStatus;
@@ -150,7 +153,6 @@ final class DocumentRoutes {
         ctx.json(Map.of("ok", true, "id", id));
     }
 
-    private static String nz(String s) { return s == null ? "" : s; }
     record DocReq(String name, List<Integer> tagIds) { }
     record TagReq(String name, String color) { }
 }

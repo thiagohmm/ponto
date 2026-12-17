@@ -1,8 +1,8 @@
 package ponto.application.port.out;
 
-import ponto.domain.model.DaySummary;
-import ponto.domain.model.JustSuggestion;
-import ponto.domain.model.TagRef;
+import ponto.domain.model.diario.DaySummary;
+import ponto.domain.model.timesheet.JustSuggestion;
+import ponto.domain.model.notes.TagRef;
 
 import java.util.List;
 import java.util.Map;

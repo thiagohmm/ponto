@@ -1,10 +1,12 @@
 package ponto.adapter.in.web;
 
+import static ponto.adapter.in.web.TextUtil.nz;
+
 import io.javalin.Javalin;
 import io.javalin.http.Context;
 import ponto.application.port.in.CompanyScope;
-import ponto.domain.model.JustSuggestion;
-import ponto.domain.model.TagRef;
+import ponto.domain.model.timesheet.JustSuggestion;
+import ponto.domain.model.notes.TagRef;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -51,7 +53,6 @@ final class AssistRoutes {
         ctx.json(out);
     }
 
-    private static String nz(String s) { return s == null ? "" : s; }
 
     record TagIn(Integer id, String name) { }
     record NoteTagsReq(String title, String body, List<TagIn> tags) { }

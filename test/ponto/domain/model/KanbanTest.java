@@ -3,7 +3,9 @@ package ponto.domain.model;
 import ponto.bootstrap.PontoApplication;
 import ponto.application.port.in.timesheet.RegisterEntryUseCase;
 import ponto.application.port.in.timesheet.UpdateEntryUseCase;
-import ponto.domain.model.*;
+import ponto.domain.model.common.Time;
+import ponto.domain.model.kanban.KanbanCard;
+import ponto.domain.model.kanban.KanbanColumn;
 
 import ponto.adapter.out.persistence.KanbanStore;
 

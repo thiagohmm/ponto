@@ -4,16 +4,20 @@ import org.junit.jupiter.api.Test;
 import ponto.application.port.in.documents.ListDocumentsQuery;
 import ponto.application.port.in.kanban.GetKanbanBoardQuery;
 import ponto.application.port.in.tickets.ListTicketsQuery;
-import ponto.domain.model.DocFile;
-import ponto.domain.model.DocTag;
-import ponto.domain.model.KanbanCard;
-import ponto.domain.model.KanbanColumn;
-import ponto.domain.model.Note;
-import ponto.domain.model.SearchHit;
-import ponto.domain.model.SupportTicket;
-import ponto.domain.model.SupportTicketStatus;
+import ponto.application.port.in.timesheet.ListEntriesQuery;
+import ponto.domain.model.documents.DocFile;
+import ponto.domain.model.documents.DocTag;
+import ponto.domain.model.timesheet.Entry;
+import ponto.domain.model.kanban.KanbanCard;
+import ponto.domain.model.kanban.KanbanColumn;
+import ponto.domain.model.notes.Note;
+import ponto.domain.model.search.SearchHit;
+import ponto.domain.model.tickets.SupportTicket;
+import ponto.domain.model.tickets.SupportTicketStatus;
 
+import java.lang.reflect.Proxy;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -41,6 +45,25 @@ class GlobalSearchInteractorTest {
         return new DocFile(id, "Politica CRM.pdf", "doc/" + id + ".pdf", 1234, "application/pdf", "2026-01-07");
     }
 
+    private static Entry entry(int id) {
+        return new Entry(id, LocalDate.parse("2026-01-05"), LocalTime.parse("09:00"), LocalTime.parse("10:00"),
+                "Reunião com CRM", "2026-01-05");
+    }
+
+    /** Minimal {@link ListEntriesQuery}: only `search` is consulted by the interactor. */
+    private static ListEntriesQuery entries(List<Entry> found) {
+        return (ListEntriesQuery) Proxy.newProxyInstance(
+                ListEntriesQuery.class.getClassLoader(),
+                new Class<?>[] { ListEntriesQuery.class },
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "search" -> found;
+                    case "toString" -> "entriesStub";
+                    case "hashCode" -> System.identityHashCode(proxy);
+                    case "equals" -> proxy == args[0];
+                    default -> throw new UnsupportedOperationException(method.getName());
+                });
+    }
+
     private static ListDocumentsQuery documents(List<DocFile> docs) {
         return new ListDocumentsQuery() {
             @Override public List<DocFile> list(String q, Integer tagId) { return docs; }
@@ -54,6 +77,11 @@ class GlobalSearchInteractorTest {
     private record Harness(GlobalSearchInteractor interactor, AtomicInteger columnLoads) { }
 
     private static Harness harness(List<Note> notes, List<SupportTicket> tickets, List<KanbanCard> cards, List<DocFile> docs) {
+        return harness(notes, tickets, cards, docs, List.of());
+    }
+
+    private static Harness harness(List<Note> notes, List<SupportTicket> tickets, List<KanbanCard> cards,
+                                   List<DocFile> docs, List<Entry> entriesFound) {
         List<KanbanColumn> columns = List.of(new KanbanColumn(7, "A fazer", 0, ""));
         AtomicInteger columnLoads = new AtomicInteger();
         return new Harness(new GlobalSearchInteractor(
@@ -69,16 +97,16 @@ class GlobalSearchInteractorTest {
                     @Override public KanbanCard cardById(int id) { return null; }
                     @Override public List<String> activityOn(LocalDate dia) { return List.of(); }
                 },
-                documents(docs)), columnLoads);
+                documents(docs), entries(entriesFound)), columnLoads);
     }
 
     @Test
-    void aggregatesTheFourDomainsWithTheirClientRoutes() {
+    void aggregatesTheFiveDomainsWithTheirClientRoutes() {
         Harness h = harness(List.of(note(1)), List.of(ticket(2)),
-                List.of(card(3, 7, "Revisar contrato CRM")), List.of(doc(4)));
+                List.of(card(3, 7, "Revisar contrato CRM")), List.of(doc(4)), List.of(entry(5)));
         List<SearchHit> hits = h.interactor().search("CRM");
 
-        assertEquals(4, hits.size());
+        assertEquals(5, hits.size());
         assertEquals("note", hits.get(0).kind());
         assertEquals("/notas/1", hits.get(0).route());
         assertEquals("ticket", hits.get(1).kind());
@@ -87,6 +115,35 @@ class GlobalSearchInteractorTest {
         assertEquals("/kanban?card=3", hits.get(2).route());
         assertEquals("document", hits.get(3).kind());
         assertEquals("/documentos?doc=4", hits.get(3).route());
+        assertEquals("entry", hits.get(4).kind());
+        assertEquals("/registros?dia=2026-01-05&entry=5", hits.get(4).route());
+    }
+
+    @Test
+    void entryHitLeadsWithTheDayAndCarriesTheJustificationExcerpt() {
+        Harness h = harness(List.of(), List.of(), List.of(), List.of(), List.of(entry(5)));
+        SearchHit hit = h.interactor().search("CRM").get(0);
+        assertEquals("05/01/2026 (seg) · Reunião com CRM", hit.title());
+        assertEquals("09:00-10:00 · 1:00", hit.subtitle());
+    }
+
+    @Test
+    void entryHitForAnEmptyLineSaysSo() {
+        Entry empty = new Entry(6, LocalDate.parse("2026-01-06"), null, null, "Férias CRM", "2026-01-06");
+        Harness h = harness(List.of(), List.of(), List.of(), List.of(), List.of(empty));
+        SearchHit hit = h.interactor().search("CRM").get(0);
+        assertEquals("06/01/2026 (ter) · Férias CRM", hit.title());
+        assertEquals("sem horário", hit.subtitle());
+    }
+
+    @Test
+    void entryHitsAreCappedAtTwentyFive() {
+        List<Entry> many = new java.util.ArrayList<>();
+        for (int i = 1; i <= 40; i++)
+            many.add(new Entry(i, LocalDate.parse("2026-01-05"), LocalTime.parse("09:00"), LocalTime.parse("10:00"),
+                    "CRM " + i, "2026-01-05"));
+        Harness h = harness(List.of(), List.of(), List.of(), List.of(), many);
+        assertEquals(25, h.interactor().search("CRM").stream().filter(hit -> hit.kind().equals("entry")).count());
     }
 
     @Test
@@ -158,7 +215,7 @@ class GlobalSearchInteractorTest {
 
     @Test
     void blankQueryShortCircuitsWithoutTouchingTheDomains() {
-        Harness h = harness(List.of(note(1)), List.of(ticket(2)), List.of(card(3, 7, "x")), List.of(doc(4)));
+        Harness h = harness(List.of(note(1)), List.of(ticket(2)), List.of(card(3, 7, "x")), List.of(doc(4)), List.of(entry(5)));
         assertTrue(h.interactor().search("  ").isEmpty());
         assertTrue(h.interactor().search(null).isEmpty());
         assertEquals(0, h.columnLoads().get(), "no column load on a blank query");

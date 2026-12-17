@@ -5,8 +5,8 @@ import ponto.application.port.out.ReadCachePort;
 import ponto.application.port.out.TimesheetRepository;
 import ponto.application.port.out.TransactionPort;
 import ponto.domain.exception.Bad;
-import ponto.domain.model.CacheDomain;
-import ponto.domain.model.Entry;
+import ponto.domain.model.common.CacheDomain;
+import ponto.domain.model.timesheet.Entry;
 
 import java.util.List;
 import java.util.function.IntSupplier;

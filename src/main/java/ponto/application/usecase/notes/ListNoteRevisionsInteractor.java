@@ -2,7 +2,7 @@ package ponto.application.usecase.notes;
 
 import ponto.application.port.in.notes.ListNoteRevisionsQuery;
 import ponto.application.port.out.NotesRepository;
-import ponto.domain.model.NoteRevision;
+import ponto.domain.model.notes.NoteRevision;
 import java.util.List;
 
 public final class ListNoteRevisionsInteractor implements ListNoteRevisionsQuery {

@@ -2,8 +2,8 @@ package ponto.application.usecase.documents;
 
 import ponto.application.port.in.documents.ManageDocTagsUseCase;
 import ponto.application.port.out.DocumentRepository;
-import ponto.domain.model.DocFile;
-import ponto.domain.model.DocTag;
+import ponto.domain.model.documents.DocFile;
+import ponto.domain.model.documents.DocTag;
 import java.util.List;
 import java.util.function.IntSupplier;
 

@@ -51,6 +51,7 @@ web/src/
 |---|---|---|
 | `/login` | `LoginPage` (`Auth.tsx`) | Login (cookie `ponto_session`) |
 | `/` | `pages/Home.tsx` | Dashboard unificado: KPIs (horas, saldo, pendências, bloqueios, previsão de fechamento, hoje), gráficos (saldo acumulado, horas/semana, tarefas por coluna, bloqueios por tipo), tarefas pendentes, bloqueios ativos e atividades recentes (`pages/Dashboard.tsx` + `pages/useDashboard.ts`); depois a lista de registros com filtros e gráficos de dia/banco |
+| `/registros` | `pages/Registros.tsx` + `pages/useRegistrosData.ts` | Tabela principal de registros: batida rápida, filtros (texto, dia, período, duração, faltas/normais), busca de justificativa em **todos os dias** e deep-link do Ctrl+K (`?dia=&entry=&q=`) |
 | `/novo` e `/edit/:id` | `pages/Form.tsx` | Formulário com máscara `NN:NN` e "Salvar e lançar outra" |
 | `/soma` | `pages/Sum.tsx` | Totais por dia, banco de horas, gráfico de 12 meses |
 | `/diario` | `pages/Diario.tsx` | Tudo do dia: ponto + notas + kanban + resumo IA |
@@ -65,25 +66,41 @@ As `Routes` são remontadas com `key={companyId}` — trocar a empresa remonta a
 
 ## Pesquisa global (Ctrl/Cmd+K)
 
-Uma única overlay (`ui/SearchOverlay.tsx`) atravessa os sete mundos de dados de uma vez. Ela é colocada sempre presente no `Shell` (fora das rotas) e aberta por `Cmd`/`Ctrl`+K em qualquer página; fechada por `Esc` (ou clicando fora). A busca é **híbrida**: os dados secretos/locais são resolvidos no browser, o resto vem do backend.
+Uma única overlay (`ui/SearchOverlay.tsx`) atravessa os oito mundos de dados de uma vez. Ela é colocada sempre presente no `Shell` (fora das rotas) e aberta por `Cmd`/`Ctrl`+K em qualquer página; fechada por `Esc` (ou clicando fora). A busca é **híbrida**: os dados secretos/locais são resolvidos no browser, o resto vem do backend.
 
 | Fonte | chamada `api.ts` | Onde vive | Ao selecionar |
 |---|---|---|---|
-| Notas, chamados, cartões, documentos | `api.search(q)` → `{hits: SearchHit[]}` | backend `/api/search` (agrega notas + chamados + kanban + documentos) | navega: `/notas/:id`, `/chamados?ticket=<id>`, `/kanban?card=<id>`, `/documentos?doc=<id>` (abre a preview do arquivo) |
+| Notas, chamados, cartões, documentos, registros | `api.search(q)` → `{hits: SearchHit[]}` | backend `/api/search` (agrega notas + chamados + kanban + documentos + registros de ponto) | navega: `/notas/:id`, `/chamados?ticket=<id>`, `/kanban?card=<id>`, `/documentos?doc=<id>` (abre a preview do arquivo), `/registros?dia=<iso>&entry=<id>` (filtra o dia e destaca a linha) |
 | Conexões SQL | `api.getConnectionsBlob()` → blob | `/api/sql-client/connections` | “disponível no cliente local” — busca no plaintext do blob, sem senha nem descriptografia |
 | Requisições HTTP | `api.httpClientCollection()` | `/api/http-client/collection` | **um hit por requisição** (`items[]`: nome/método/URL casam localmente) → “disponível no cliente local” |
 | Snippets | `api.snippets()` → `{snippets}` | backend estático `/api/snippets` | preview do SQL + “disponível no cliente local” |
 
 Fluxo (`ui/useGlobalSearch.ts`):
 1. Digita → `debounce` ~150ms → `api.search(q)` (**server hits**) **e** em paralelo `api.getConnectionsBlob()`, `api.snippets()`, `api.httpClientCollection()` (recursos locais); a primeira query também pré-carrega essas fontes.
-2. O overlay agrupa por domínio (`groupSearch`, badge por `kind`; ordem: nota, chamado, cartão, **documento**, conexão, HTTP, snippet) e filtra client-side as conexões, HTTP (por requisição) e snippets via `noteMatches` (`connectionHaystack` / `snippetHaystack` / `buildHttpHits`).
-3. Ao abrir: `useNavigate` navega **só** para `note`/`ticket`/`card`/`document` (`NAVIGABLE_KINDS`); os domínios locais mostram “disponível no cliente local” sem navegação.
+2. O overlay agrupa por domínio (`groupSearch`, badge por `kind`; ordem: nota, chamado, cartão, **documento**, **registro**, conexão, HTTP, snippet) e filtra client-side as conexões, HTTP (por requisição) e snippets via `noteMatches` (`connectionHaystack` / `snippetHaystack` / `buildHttpHits`).
+3. Ao abrir: `useNavigate` navega **só** para `note`/`ticket`/`card`/`document`/`entry` (`NAVIGABLE_KINDS`); os domínios locais mostram “disponível no cliente local” sem navegação.
 
 Notas:
 - **Conexões no plaintext**: `api.getConnectionsBlob()` já devolve o JSON das conexões (sem a senha); o overlay busca pelos campos delas localmente — não há descriptografia no wire.
 - `useGlobalSearch.ts` exporta `connectionHaystack`, `snippetHaystack`, `buildConnectionHits`, `buildSnippetHits`, `buildHttpHits`, `groupSearch`, `NAVIGABLE_KINDS` e `KIND_LABEL`.
 - Os endpoints `/api/search` e `/api/snippets` também estão listados em [backend.md](backend.md) — atualize os dois lados juntos.
 - A lista de snippets é duplicada em `web-sql`; o teste Java `SnippetsDriftTest` compara as duas e falha se divergirem.
+
+## Busca de justificativas (`/registros`)
+
+A caixa "Buscar justificativa" pesquisa **todos os dias** quando há texto (sem intervalo de mês): chama
+`api.entries({ q, n: 500 })` e mostra o banner “Buscando “q” em todos os dias · N registro(s) em M dia(s)”.
+As regras de matching são as do backend: case/acento-insensitive e multitermo (todos os termos, qualquer
+ordem). Os termos encontrados ganham destaque na coluna JUSTIFICATIVA via `highlightMatches`
+(`pages/noteSearch.ts` → `<mark className="search-hl">`, sem `dangerouslySetInnerHTML`).
+
+- **Debounce** ~250 ms ao digitar; `Enter` e `Aplicar filtros` disparam na hora.
+- **"Restringir ao período"** (banner ou ao mexer nos meses `Do mês`/`Até o mês`) troca para
+  `api.entriesRange(from, to, …)`; "Buscar em todos os dias" volta ao modo global (`restrictPeriod` default `false`).
+- **Deep-link** `/registros?dia=<iso>&entry=<id>&q=<termo>` (vindo do Ctrl+K): filtra o dia, destaca a linha
+  (`entry-focus` + `scrollIntoView`) e a URL é re-lida mesmo com a página já montada (`useLocation`).
+- Testes: `web/test/Registros.test.tsx` (Vitest) e `test/ponto/application/usecase/EntrySearchTest.java`
+  (PostgreSQL real via `TestDb`).
 
 ## Fluxo de dados
 
@@ -153,9 +170,9 @@ Os dois clientes locais sincronizam com o banco Ponto (https://ponto-thiagohmm1.
 - **Vitest + Testing Library** (`web/test/`): hooks e componentes puros (máscara, árvore de notas, busca) and the
   whole `vault/` layer. jsdom's `crypto` is replaced by Node's `webcrypto` in `vitest.config.ts`, because the vault
   needs real AES-GCM — a mock would prove nothing. `test/vault-node.mjs` (the repo's third implementation) is read
-  straight from `process.cwd()/..` so the browser code is checked against the same bytes the Java tests check.
+  straight from `process.cwd()/..` so the browser code is checked against the same bytes the Java tests check. `test/Registros.test.tsx` cobre a busca em todos os dias de `/registros` (banner, toggle de restrição ao período, destaque `<mark>` e deep-link `?dia=&entry=&q=`).
 - **Playwright** (`web/e2e/`, `playwright.config.ts`): fluxo ponta a ponta no Chromium; requer `npx playwright install chromium`.
-- **JUnit** (`test/`, raiz do maven): `GlobalSearchInteractorTest` cobre a agregação de `/api/search` (domínios, rotas, fallbacks, excerpt, filtro de cartão por termo e colunas carregadas uma vez) e `SnippetsDriftTest` garante que `Snippets.CATALOG` não divergiu do `SNIPPETS` de `web-sql`.
+- **JUnit** (`test/`, raiz do maven): `GlobalSearchInteractorTest` cobre a agregação de `/api/search` (domínios, rotas, fallbacks, excerpt, filtro de cartão por termo e colunas carregadas uma vez), `EntrySearchTest` cobre a busca na justificativa em PostgreSQL real (case/acento-insensitive, multitermo em qualquer ordem, escape de `%`/`_`/`\` e isolamento por empresa) e `SnippetsDriftTest` garante que `Snippets.CATALOG` não divergiu do `SNIPPETS` de `web-sql`.
 - ⚠️ **Build do e2e**: o teste roda contra o JAR gordo, que embute `web/dist`. Rode `npm --prefix web run build` **antes** de `mvn package`, senão o bundle servido não tem o código novo e o teste falha por um motivo enganoso.
 - Rodam no CI junto com o backend (`.github/workflows/`).
 - **Mudou um fluxo visível?** Atualize o teste E2E correspondente no mesmo PR.

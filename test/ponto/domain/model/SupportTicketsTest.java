@@ -1,5 +1,12 @@
 package ponto.domain.model;
 
+import ponto.domain.model.kanban.KanbanCard;
+import ponto.domain.model.kanban.KanbanColumn;
+import ponto.domain.model.notes.Note;
+import ponto.domain.model.tickets.SupportTicket;
+import ponto.domain.model.tickets.SupportTicketRules;
+import ponto.domain.model.tickets.SupportTicketStatus;
+
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import ponto.TestDb;

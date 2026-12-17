@@ -1,7 +1,7 @@
 package ponto.application.port.out;
 
-import ponto.domain.model.DocFile;
-import ponto.domain.model.DocTag;
+import ponto.domain.model.documents.DocFile;
+import ponto.domain.model.documents.DocTag;
 
 import java.util.Collection;
 import java.util.List;

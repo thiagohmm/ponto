@@ -3,10 +3,10 @@ package ponto.application.usecase.config;
 import ponto.application.port.in.config.GetConfigQuery;
 import ponto.application.port.in.config.UpdateConfigUseCase;
 import ponto.application.port.out.*;
-import ponto.domain.model.CacheDomain;
-import ponto.domain.model.Company;
-import ponto.domain.model.ConfigView;
-import ponto.domain.model.TimesheetRules;
+import ponto.domain.model.common.CacheDomain;
+import ponto.domain.model.company.Company;
+import ponto.domain.model.company.ConfigView;
+import ponto.domain.model.timesheet.TimesheetRules;
 
 import java.util.function.Consumer;
 

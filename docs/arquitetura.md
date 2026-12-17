@@ -12,22 +12,22 @@ Um controle de jornada ("cartão de ponto") brasileiro — dia, entrada, saída,
 
 ```
 terminal (menu CLI)  ──┐
-                       ├──> Service (fachada) ──> PostgreSQL
+                       ├──> PontoApplication ──> PostgreSQL
 navegador (React SPA) ─┘
 ```
 
-- O código de negócio (calcular saldo, avisar sobre par sobreposto, feriados) mora **uma vez só**, na fachada `ponto.app.Service`.
-- O menu do terminal (`controller/App.java`) e a API HTTP (`controller/Web.java`) são apenas "apresentação": formatação, perguntas ao usuário, JSON.
-- Por isso qualquer regra nova aparece nos dois lugares de graça — e por isso a regra de ouro: **lógica de negócio nunca vai para controller**.
+- O código de negócio (calcular saldo, avisar sobre par sobreposto, feriados) mora **uma vez só**, na fachada `ponto.bootstrap.PontoApplication` (Composition Root).
+- O menu do terminal (`adapter/in/cli/App.java`) e a API HTTP (`adapter/in/web/Web.java`) são apenas "apresentação": formatação, perguntas ao usuário, JSON.
+- Por isso qualquer regra nova aparece nos dois lugares de graça — e por isso a regra de ouro: **lógica de negócio nunca vai para um adaptador de entrada**.
 
 ## Decisões de arquitetura (e o porquê)
 
 | Decisão | Por quê |
 |---|---|
-| **Monólito em um JAR** | Aplicação pessoal: um comando (`./ponto` ou `./ponto --serve`) roda tudo. Sem rede externa — o calendário de feriados é código (`model/Holidays.java`). |
+| **Monólito em um JAR** | Aplicação pessoal: um comando (`./ponto` ou `./ponto --serve`) roda tudo. Sem rede externa — o calendário de feriados é código (`domain/model/timesheet/Holidays.java`). |
 | **Arquitetura Hexagonal (Ports & Adapters + CQRS)** | `domain` e `application` (`port.in`, `port.out`, `usecase`) são 100% livres de SQL, Javalin, MinIO e Ollama. `bootstrap.PontoApplication` atua como Composition Root sem container de DI, e `HexagonalArchitectureTest` valida as fronteiras automaticamente no CI. |
 | **Uma conexão JDBC, um `lock`** | Todos os escopos de empresa compartilham a mesma conexão e um objeto de trava. Simples e correto para uma pessoa usuária. |
-| **`companyId` explícito na web** | Cada aba do navegador lembra a própria empresa (`sessionStorage`) sem mexer na preferência do terminal. O backend cria um escopo `Service.forCompany(id)` por requisição. |
+| **`companyId` explícito na web** | Cada aba do navegador lembra a própria empresa (`sessionStorage`) sem mexer na preferência do terminal. O backend cria um escopo `PontoApplication.forCompany(id)` por requisição. |
 | **Empresas como partições** | Empresa é uma partição dos dados do mesmo usuário, **não** um tenant com autorização independente. O schema garante isso com `company_id` + FKs compostas. |
 | **PWA + offline shell** | `web/public/sw.js` cacheia a casca para instalar como app; dados continuam vindo da API quando há rede. |
 | **Anexos fora do banco** | Notas e cartões kanban têm arquivos; os metadados ficam em `note_file`/`kanban_card_file` e os bytes vão para MinIO/S3 através de uma fila (`object_job`) com retries. |
@@ -41,17 +41,20 @@ src/main/java/ponto/
 ├── Main.java               # ponto de entrada: --serve, --db, menu, --help
 ├── HealthCheck.java / Ver  # metadados e healthcheck
 ├── domain/                 # núcleo puro (sem frameworks):
-│   ├── model/              #   records + regras (Entry, BankRules, TimesheetRules, Holidays, VaultCrypto…)
+│   ├── model/              #   records + regras, um subpacote por subdomínio:
+│   │                       #   common (Str, Dur, Time, Parse, Cols, CacheDomain, Snippets),
+│   │                       #   timesheet (Entry, BankRules, TimesheetRules, Holidays, Report…),
+│   │                       #   notes / kanban / documents / vault / tickets / company / diario / search
 │   └── exception/          #   Bad, NotFound, Conflict, NeedConfirm, VaultSealed, StorageFailure, Problema, Eof
 ├── application/            # casos de uso e contratos (sem frameworks):
-│   ├── port/in/            #   CompanyScope + Commands/Queries CQRS por subdomínio
+│   ├── port/in/            #   CompanyScope + Commands/Queries CQRS, um subpacote por subdomínio
 │   ├── port/out/           #   repositórios, ObjectStorePort, AiAssistPort, EmbeddingPort, Export, Tx, Cache
 │   └── usecase/            #   Interactors CQRS implementando port.in via port.out
 ├── adapter/                # adaptadores de entrada e saída:
 │   ├── in/web/             #   Web (Javalin), Auth, TrustedProxy, Json/Json3, *Routes
 │   ├── in/cli/             #   App (menu CLI), In, Out
 │   └── out/                #   persistence (PostgreSQL), storage (MinIO), ai (Ollama), export (PDF/XLS/CSV/VaultFile), cache
-└── bootstrap/              # Composition Root: PontoApplication (wiring de adapters e use cases)
+└── bootstrap/              # Composition Root: PontoApplication + uma classe de wiring por contexto (TimesheetWiring, …)
 ```
 
 `ponto-tools` segue a mesma estrutura hexagonal em `ponto.tools.{shared,http,sql}` (unificando `SecretStorePort`, Keychain e `SecurityGuard`/`JsonMap`/`TokenUtil` em `ponto.tools.shared`).
@@ -90,9 +93,9 @@ Detalhes em [frontend.md](frontend.md).
 
 | Quero mudar… | Arquivo(s) | Cuidado com |
 |---|---|---|
-| Uma regra de saldo/banco de horas | `model/BankRules.java`, `app/TimesheetApp.java` | Testes em `test/` |
-| Um endpoint HTTP | `controller/Web.java` ou `controller/*Routes.java` | Atualizar `web/src/api.ts` + `types.ts` |
+| Uma regra de saldo/banco de horas | `domain/model/timesheet/BankRules.java`, `application/usecase/timesheet/*` | Testes em `test/` |
+| Um endpoint HTTP | `adapter/in/web/Web.java` ou `adapter/in/web/*Routes.java` | Atualizar `web/src/api.ts` + `types.ts` |
 | Uma página do web | `web/src/pages/*.tsx` | Tipos e textos de acessibilidade |
-| Schema do banco | `infra/Migrations.java` | Versão + migração in-place + deploy com snapshot |
-| Feriados | `model/Holidays.java` | Não precisa internet — teste no ano seguinte |
+| Schema do banco | `adapter/out/persistence/Migrations.java` | Versão + migração in-place + deploy com snapshot |
+| Feriados | `domain/model/timesheet/Holidays.java` | Não precisa internet — teste no ano seguinte |
 | Deploy | `deploy/` | Ler `deploy/README.md` antes |

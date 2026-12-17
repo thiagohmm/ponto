@@ -1,7 +1,7 @@
 package ponto.application.port.out;
 
-import ponto.domain.model.KanbanCardFile;
-import ponto.domain.model.NoteFile;
+import ponto.domain.model.kanban.KanbanCardFile;
+import ponto.domain.model.notes.NoteFile;
 
 import java.util.Collection;
 import java.util.List;

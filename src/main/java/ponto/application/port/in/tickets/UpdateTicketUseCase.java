@@ -1,6 +1,6 @@
 package ponto.application.port.in.tickets;
 
-import ponto.domain.model.SupportTicket;
+import ponto.domain.model.tickets.SupportTicket;
 
 public interface UpdateTicketUseCase {
     SupportTicket execute(int id, String code, String title, String url, String status,

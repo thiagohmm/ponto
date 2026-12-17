@@ -1,7 +1,7 @@
 package ponto.adapter.out.export;
 
 import ponto.application.port.out.VaultBackupPort;
-import ponto.domain.model.VaultPayload;
+import ponto.domain.model.vault.VaultPayload;
 
 import javax.crypto.SecretKey;
 import java.util.List;

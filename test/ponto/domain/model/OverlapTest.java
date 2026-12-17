@@ -7,7 +7,7 @@ import ponto.TestDb;
 import ponto.bootstrap.PontoApplication;
 import ponto.application.port.in.timesheet.RegisterEntryUseCase;
 import ponto.application.port.in.timesheet.UpdateEntryUseCase;
-import ponto.domain.model.*;
+
 import ponto.domain.exception.NeedConfirm;
 import java.nio.file.Path;
 import java.time.LocalDate;

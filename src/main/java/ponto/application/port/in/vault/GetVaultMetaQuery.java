@@ -1,6 +1,6 @@
 package ponto.application.port.in.vault;
 
-import ponto.domain.model.VaultMeta;
+import ponto.domain.model.vault.VaultMeta;
 
 public interface GetVaultMetaQuery {
     VaultMeta execute();

@@ -3,7 +3,7 @@ package ponto.application.usecase.vault;
 import ponto.application.port.in.vault.CreateVaultItemUseCase;
 import ponto.application.port.out.VaultRepository;
 import ponto.domain.exception.VaultSealed;
-import ponto.domain.model.VaultItem;
+import ponto.domain.model.vault.VaultItem;
 
 public final class CreateVaultItemInteractor implements CreateVaultItemUseCase {
     private final VaultRepository repo;

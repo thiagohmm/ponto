@@ -6,7 +6,11 @@ import ponto.domain.exception.Bad;
 import ponto.domain.exception.Conflict;
 import ponto.domain.exception.NotFound;
 import ponto.domain.exception.Problema;
-import ponto.domain.model.*;
+import ponto.domain.model.vault.VaultCrypto;
+import ponto.domain.model.vault.VaultDraft;
+import ponto.domain.model.vault.VaultItem;
+import ponto.domain.model.vault.VaultMeta;
+import ponto.domain.model.vault.VaultRewrap;
 
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;

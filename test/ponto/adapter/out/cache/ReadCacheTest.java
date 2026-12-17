@@ -6,7 +6,7 @@ import ponto.TestDb;
 import ponto.adapter.out.persistence.Db;
 import ponto.application.port.in.timesheet.RegisterEntryUseCase;
 import ponto.bootstrap.PontoApplication;
-import ponto.domain.model.Time;
+import ponto.domain.model.common.Time;
 
 import java.nio.file.Path;
 import java.time.Clock;

@@ -3,7 +3,7 @@ package ponto.application.usecase.files;
 import ponto.application.port.in.files.DeleteAttachmentUseCase;
 import ponto.application.port.out.AttachmentRepository;
 import ponto.application.port.out.ReadCachePort;
-import ponto.domain.model.CacheDomain;
+import ponto.domain.model.common.CacheDomain;
 import java.util.function.IntSupplier;
 
 public final class DeleteAttachmentInteractor implements DeleteAttachmentUseCase {

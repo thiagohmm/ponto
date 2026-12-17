@@ -3,9 +3,9 @@ package ponto.application.usecase.files;
 import ponto.application.port.in.files.UploadAttachmentUseCase;
 import ponto.application.port.out.AttachmentRepository;
 import ponto.application.port.out.ReadCachePort;
-import ponto.domain.model.CacheDomain;
-import ponto.domain.model.KanbanCardFile;
-import ponto.domain.model.NoteFile;
+import ponto.domain.model.common.CacheDomain;
+import ponto.domain.model.kanban.KanbanCardFile;
+import ponto.domain.model.notes.NoteFile;
 import java.util.function.IntSupplier;
 
 public final class UploadAttachmentInteractor implements UploadAttachmentUseCase {

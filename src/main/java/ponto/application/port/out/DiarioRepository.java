@@ -1,7 +1,7 @@
 package ponto.application.port.out;
 
-import ponto.domain.model.DayDigest;
-import ponto.domain.model.Entry;
+import ponto.domain.model.diario.DayDigest;
+import ponto.domain.model.timesheet.Entry;
 
 import java.time.LocalDate;
 import java.util.List;

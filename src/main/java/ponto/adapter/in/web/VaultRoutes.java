@@ -1,13 +1,15 @@
 package ponto.adapter.in.web;
 
+import static ponto.adapter.in.web.TextUtil.nz;
+
 import ponto.domain.exception.Bad;
 import ponto.domain.exception.VaultSealed;
 import ponto.application.port.in.CompanyScope;
-import ponto.domain.model.VaultCrypto;
-import ponto.domain.model.VaultDraft;
-import ponto.domain.model.VaultItem;
-import ponto.domain.model.VaultMeta;
-import ponto.domain.model.VaultRewrap;
+import ponto.domain.model.vault.VaultCrypto;
+import ponto.domain.model.vault.VaultDraft;
+import ponto.domain.model.vault.VaultItem;
+import ponto.domain.model.vault.VaultMeta;
+import ponto.domain.model.vault.VaultRewrap;
 import io.javalin.Javalin;
 import io.javalin.http.Context;
 import io.javalin.http.HttpStatus;
@@ -174,7 +176,6 @@ final class VaultRoutes {
         return v;
     }
 
-    private static String nz(String s) { return s == null ? "" : s; }
 
     public record MetaReq(String kdf, String salt, Integer iterations, String check) { }
     public record ItemReq(Integer companyId, String blob, Integer revision) { }

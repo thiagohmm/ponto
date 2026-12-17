@@ -1,7 +1,7 @@
 package ponto.application.port.in.tickets;
 
-import ponto.domain.model.SupportTicket;
-import ponto.domain.model.SupportTicketStatus;
+import ponto.domain.model.tickets.SupportTicket;
+import ponto.domain.model.tickets.SupportTicketStatus;
 
 import java.util.List;
 

@@ -18,7 +18,7 @@ do PiTunnel). A autenticação fica na aplicação, não no `--http-auth` do tú
 
 A aplicação envia CSP (`script-src 'self'`), HSTS (`max-age=31536000;
 includeSubDomains`), `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy` e
-`Permissions-Policy` em todas as respostas (`controller/Web.java`); o `smoke.py`
+`Permissions-Policy` em todas as respostas (`adapter/in/web/Web.java`); o `smoke.py`
 confere esses headers no deploy. O Jetty não revela versão
 (`setSendServerVersion(false)`) e o Caddy remove o próprio header `Server`
 (`header -Server`). O edge força só HTTP/1.1 e HTTP/2 (`servers { protocols h1 h2 }`)

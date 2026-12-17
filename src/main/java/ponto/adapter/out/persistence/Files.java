@@ -7,7 +7,10 @@ import ponto.domain.exception.NotFound;
 import ponto.domain.exception.Problema;
 import ponto.domain.exception.StorageFailure;
 
-import ponto.domain.model.*;
+import ponto.domain.model.documents.DocFile;
+import ponto.domain.model.documents.DocTag;
+import ponto.domain.model.kanban.KanbanCardFile;
+import ponto.domain.model.notes.NoteFile;
 import ponto.application.port.out.DocumentRepository;
 import ponto.application.port.out.ObjectStorePort;
 import java.nio.file.Path;

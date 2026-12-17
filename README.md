@@ -35,10 +35,10 @@ Como está organizado (uma olhada de 30 segundos):
 
 | Camada | Onde | Papel |
 |---|---|---|
-| Apresentação | `controller/` (menu CLI, rotas HTTP, login) | Formatar perguntas/respostas — **sem regra de negócio** |
-| Negócio | `app/Service` + apps (`TimesheetApp`, `NotesApp`, `KanbanApp`…) | Fachada única usada pelo CLI **e** pela web |
-| Dados | `infra/` (JDBC, migrações, stores, MinIO) | Único lugar com SQL |
-| Regras puras | `model/` (`Entry`, `BankRules`, `Holidays`…) | Testável sem banco |
+| Apresentação | `adapter/in/` (menu CLI, rotas HTTP, login) | Formatar perguntas/respostas — **sem regra de negócio** |
+| Negócio | `application/usecase/` + `bootstrap/PontoApplication` (composition root) | Fachada única usada pelo CLI **e** pela web |
+| Dados | `adapter/out/` (JDBC, migrações, stores, MinIO) | Único lugar com SQL |
+| Regras puras | `domain/model/` (`Entry`, `BankRules`, `Holidays`…) | Testável sem banco |
 | SPA | `web/` (React 19 + Vite + TS) | 1 aba = 1 arquivo, todo HTTP em `api.ts` |
 
 ## Documentação
@@ -60,7 +60,7 @@ A referência completa (para desenvolvedores, com diagramas PlantUML) está em [
 * **Java 25** — the sources are compiled with `--release 25`.
 * Maven, only to build; the produced jar runs on its own.
 * The PostgreSQL JDBC driver, PDFBox, POI and Jackson are already inside the jar,
-  as is the React build. The Brazilian calendar is code (`model/Holidays.java`),
+  as is the React build. The Brazilian calendar is code (`domain/model/timesheet/Holidays.java`),
   not a library. Nothing in the app reaches the network.
 
 ## Build and run
@@ -77,7 +77,7 @@ See [operation, backup and recovery](deploy/README.md) for the verified deploy a
 
 The terminal menu is unchanged. `--serve` starts Javalin on `$PONTO_PORT` (default 8090) and serves the React build from the jar. Both talk to the same PostgreSQL database (`$PONTO_DB` / `--db=`, a JDBC URL). Web requests select their company explicitly with `companyId`; each tab remembers its own choice without changing the terminal preference.
 
-The web app is a **PWA**: open it over HTTPS (or localhost) to install it and use the offline shell. Plain LAN HTTP serves the web interface; service workers require a secure context. See `web/public/sw.js`, registered in production only. Every response carries the security headers (CSP, HSTS, `nosniff`, frame-deny) set in `controller/Web.java`, and the Jetty and Caddy layers keep their `Server` identity hidden; the plain LAN address is meant for the home network only.
+The web app is a **PWA**: open it over HTTPS (or localhost) to install it and use the offline shell. Plain LAN HTTP serves the web interface; service workers require a secure context. See `web/public/sw.js`, registered in production only. Every response carries the security headers (CSP, HSTS, `nosniff`, frame-deny) set in `adapter/in/web/Web.java`, and the Jetty and Caddy layers keep their `Server` identity hidden; the plain LAN address is meant for the home network only.
 
 In the form the times are masked as `NN:NN` (digits only, `830` types
 `08:30`, an `agora` button fills the clock), and **Salvar e lançar outra**
@@ -158,7 +158,7 @@ consulta é feita em Java.
 
 Each note can hold files (drag them onto the note, or the *anexar* button).
 The row lives in PostgreSQL (`note_file`), the bytes in an S3-compatible object
-store — no SDK, a minimal SigV4 client in `ponto/model/Minio.java`:
+store — no SDK, a minimal SigV4 client in `ponto/adapter/out/storage/Minio.java`:
 
 * **MinIO** runs next to the app in `docker-compose.yml`: S3 API on the internal container network, browse/download web console bound to `127.0.0.1:9001`, data in
   `/home/thiagohmm/.local/share/ponto-minio`.
@@ -491,10 +491,10 @@ The vault has its own tests, run by `mvn test` and `npm test`:
 
 | Test | What it must not get wrong |
 |---|---|
-| `ponto.model.VaultCryptoTest` | the fixed vectors in `test/vault-fixtures.json` — the same key and the same bytes the browser produces |
-| `ponto.view.VaultFileTest` | a backup written by Java opens in the browser's reader and the other way round, via `test/vault-node.mjs` |
-| `ponto.infra.VaultStoreTest` | revisions, atomic rekey, wipe, and that upgrading a v6 database keeps the timesheet |
-| `ponto.controller.VaultApiTest` | 423 + `need` before a seal, 409 on a stale revision, and no plaintext in any body |
+| `ponto.domain.model.vault.VaultCryptoTest` | the fixed vectors in `test/vault-fixtures.json` — the same key and the same bytes the browser produces |
+| `ponto.adapter.out.export.VaultFileTest` | a backup written by Java opens in the browser's reader and the other way round, via `test/vault-node.mjs` |
+| `ponto.adapter.out.persistence.VaultStoreTest` | revisions, atomic rekey, wipe, and that upgrading a v6 database keeps the timesheet |
+| `ponto.adapter.in.web.VaultApiTest` | 423 + `need` before a seal, 409 on a stale revision, and no plaintext in any body |
 | `ponto.CofreCli` (`test/CofreCli.java`) | the real app: seal, two companies, backup both ways, rekey, wipe — then it greps every text column of every `vault*` table for the secrets it planted |
 | `web/test/vault*.test.ts` + `web/test/Cofre.test.tsx` | WebCrypto interop, sealing before the request, copy never revealing a hidden row, the page text holding no secret |
 | Playwright (`web/e2e/`) | the whole flow in Chromium: create, save, copy, lock, and the wrong master password refusing |
@@ -503,27 +503,25 @@ The vault has its own tests, run by `mvn test` and `npm test`:
 
 ```
 src/main/java/ponto/
-  Main        composition root: one Db, one Service, one UI per mode
-  Problema, Bad, NotFound, Conflict, Eof   the shared failure types
-  VaultSealed   "the cofre does not exist yet" -> HTTP 423 with need: "create"
-  Ver         NAME and VERSION
-  app/        Service (the fachada) + one app per capacity
-    Service     the whole vocabulary both UIs may call (one lock)
-    VaultApp    the vault's policy: seal before records, rekey all or none
-  model/      domain: rules and values, no printing
-    Entry, Report, Holidays, Parse, Period, BankRules, JustTaxonomy…
-    VaultCrypto      PBKDF2 + AES-GCM, the AADs, the envelope both sides write
-    VaultPayload   the plaintext JSON the client seals (never read by the server)
-    VaultGen       the terminal password generator (SecureRandom, rejection sampling)
-    Minio          the SigV4 client for the attachments' object store
-  infra/      the only place with SQL
-    Db, Migrations (VERSION = 7), the stores…, VaultStore
-  view/       how things are rendered
-    Out, In (text, secret), Csv, Pdf, Xls, Cols, Json, Json3
-    VaultFile   the sealed backup file, ponto-cofre/1
-  controller/ the two UIs; they talk to Service and render views, nothing else
-    App         the menu loop, one method per key (v = the cofre)
-    Web, Auth, VaultRoutes, NoteRoutes, KanbanRoutes, DiarioRoutes, AssistRoutes
+  Main        composition root: one Db, one PontoApplication, one UI per mode
+  HealthCheck / Ver   metadados e healthcheck
+  domain/     núcleo puro (sem frameworks)
+    exception   Bad, NotFound, Conflict, NeedConfirm, VaultSealed, StorageFailure, Problema, Eof
+    model/      records + regras, um subpacote por subdomínio
+      common/     Str, Dur, Time, Parse, Cols, CacheDomain, Snippets
+      timesheet/ Entry, Report, Holidays, Period, BankRules, JustCategory, TimesheetRules…
+      vault/      VaultCrypto (PBKDF2 + AES-GCM), VaultPayload, VaultGen…
+      notes/ kanban/ documents/ tickets/ company/ diario/ search/
+  application/  casos de uso e contratos (sem frameworks)
+    port/in/     CompanyScope + Commands/Queries CQRS por subdomínio
+    port/out/    repositórios, ObjectStorePort, AiAssistPort, EmbeddingPort, Export, Tx, Cache
+    usecase/     Interactors CQRS implementando port.in via port.out
+  adapter/      adaptadores de entrada e saída
+    in/web/      Web (Javalin), Auth, TrustedProxy, Json, *Routes
+    in/cli/      App (menu CLI), In, Out
+    out/         persistence (PostgreSQL), storage (MinIO), ai (Ollama), export (PDF/XLS/CSV/VaultFile), cache
+  bootstrap/     Composition Root
+    PontoApplication + uma classe de wiring por contexto (TimesheetWiring, NotesWiring, …)
 test/         JUnit, feed.txt + feed-cofre.txt, Verify.java, expected.txt, smoke.sh,
               vault-node.mjs (the browser mirror), vault-fixtures.json
 ponto-tools/  o JAR único com os dois clientes locais: pom.xml (shade), ponto/http/*.java e ponto/sql/*.java
@@ -533,10 +531,11 @@ ponto-tools/  o JAR único com os dois clientes locais: pom.xml (shade), ponto/h
 web-sql/      o frontend React do cliente SQL (React 19 + Vite + TypeScript)
 ```
 
-Dependency rule: `controller -> model`, `view -> model`, and `controller ->`
-`view` when rendering; **the model never imports the view** — the JSON builders
-and the table columns live in `view/` for that reason. The frontend (`web/`) is
-unchanged: it is the browser view of the web mode.
+Dependency rule: `adapter.in` → `application.port.in` + `domain`, `application` →
+`domain` + JDK, `adapter.out` → `application.port.out` + `domain`; **domain never imports
+anything above it** — the JSON builders live in `adapter.in.web/Json` and the table columns
+in `adapter.in.cli` for that reason. The frontend (`web/`) is unchanged: it is the browser
+view of the web mode.
 
 
 ## Quality checks

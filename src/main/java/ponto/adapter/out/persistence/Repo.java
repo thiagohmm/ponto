@@ -1,12 +1,15 @@
 package ponto.adapter.out.persistence;
 
 import ponto.application.port.out.TimesheetRepository;
-import ponto.domain.model.DayFlags;
-import ponto.domain.model.TimesheetStats;
+import ponto.domain.model.timesheet.DayFlags;
+import ponto.domain.model.timesheet.TimesheetStats;
 
 import ponto.domain.exception.Problema;
 
-import ponto.domain.model.*;
+import ponto.domain.model.common.Str;
+import ponto.domain.model.timesheet.DayFlags;
+import ponto.domain.model.timesheet.Entry;
+import ponto.domain.model.timesheet.TimesheetStats;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -187,14 +190,37 @@ public final class Repo implements TimesheetRepository {
 }
 
 
+    /**
+     * Every row whose justification contains all the query terms, in any order,
+     * case- and accent-insensitive (same folding as {@link NotesStore}): "gmud"
+     * matches "GMUD", "manutencao" matches "Manutenção". No valid term → no rows.
+     */
     public List<Entry> search(String q) {
     return db.transaction(() -> {
 
-        String like = "%" + q.trim().replace('%', ' ').replace('_', ' ') + "%";
-        return rows("SELECT " + COLS + " FROM ponto WHERE company_id = ? AND just ILIKE ?"
-                    + ORDER, cid(), like);
+        List<String> terms = new ArrayList<>();
+        for (String w : q.split("\\s+")) {
+            String term = NotesStore.fold(w);
+            if (term.isEmpty()) continue;
+            terms.add(term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_"));
+        }
+        if (terms.isEmpty()) return List.of();
+        StringBuilder sql = new StringBuilder("SELECT " + COLS + " FROM ponto WHERE company_id = ?");
+        List<Object> args = new ArrayList<>();
+        args.add(cid());
+        for (String term : terms) {
+            sql.append(" AND ").append(JUST_FOLD).append(" LIKE ? ESCAPE '\\'");
+            args.add("%" + term + "%");
+        }
+        sql.append(ORDER);
+        return rows(sql.toString(), args.toArray());
 });
 }
+
+    /** Folded justification: lower case with diacritics stripped, locale-independent. */
+    private static final String JUST_FOLD = "translate(lower(coalesce(just,'')),"
+            + " 'áàâãäéèêëíìîïóòôõöúùûüçñÁÀÂÃÄÉÈÊËÍÌÎÏÓÒÔÕÖÚÙÛÜÇÑ',"
+            + " 'aaaaaeeeeiiiiooooouuuucnAAAAAEEEEIIIIOOOOOUUUUCN')";
 
 
     public Entry byId(int id) {

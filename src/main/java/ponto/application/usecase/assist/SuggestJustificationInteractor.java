@@ -2,8 +2,8 @@ package ponto.application.usecase.assist;
 
 import ponto.application.port.in.assist.SuggestJustificationQuery;
 import ponto.application.port.out.AiAssistPort;
-import ponto.domain.model.JustCategory;
-import ponto.domain.model.JustSuggestion;
+import ponto.domain.model.timesheet.JustCategory;
+import ponto.domain.model.timesheet.JustSuggestion;
 import java.util.List;
 
 public final class SuggestJustificationInteractor implements SuggestJustificationQuery {

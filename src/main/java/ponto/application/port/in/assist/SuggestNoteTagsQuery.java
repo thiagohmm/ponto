@@ -1,6 +1,6 @@
 package ponto.application.port.in.assist;
 
-import ponto.domain.model.TagRef;
+import ponto.domain.model.notes.TagRef;
 import java.util.List;
 
 public interface SuggestNoteTagsQuery {

@@ -1,11 +1,13 @@
 package ponto.adapter.in.web;
 
+import static ponto.adapter.in.web.TextUtil.nz;
+
 import ponto.application.port.in.CompanyScope;
 
 import ponto.domain.exception.Bad;
 import ponto.domain.exception.Problema;
-import ponto.domain.model.*;
-import ponto.adapter.in.web.Json;
+import ponto.domain.model.notes.Note;
+import ponto.domain.model.notes.NoteFile;
 import io.javalin.Javalin;
 import io.javalin.http.Context;
 import io.javalin.http.HttpStatus;
@@ -306,7 +308,6 @@ final class NoteRoutes {
         json.put("state", svc.listAttachments().noteFileState(f.id()));
         return json;
     }
-    private static String nz(String s) { return s == null ? "" : s; }
     record NoteReq(String title, String body, Integer folderId, Integer tagId, List<Integer> tagIds, Integer revision) { }
     record TemplateReq(String name, String body) { }
     record RestoreReq(Integer revision) { }

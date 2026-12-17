@@ -2,7 +2,7 @@ package ponto.application.usecase.company;
 
 import ponto.application.port.in.company.ListCompaniesQuery;
 import ponto.application.port.out.CompanyRepository;
-import ponto.domain.model.Company;
+import ponto.domain.model.company.Company;
 import java.util.List;
 
 public final class ListCompaniesInteractor implements ListCompaniesQuery {

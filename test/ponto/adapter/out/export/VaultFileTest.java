@@ -9,9 +9,9 @@ import javax.crypto.SecretKey;
 
 import org.junit.jupiter.api.Test;
 
-import ponto.domain.model.VaultCrypto;
-import ponto.domain.model.VaultGen;
-import ponto.domain.model.VaultPayload;
+import ponto.domain.model.vault.VaultCrypto;
+import ponto.domain.model.vault.VaultGen;
+import ponto.domain.model.vault.VaultPayload;
 
 /**
  * The backup file, proved against the browser.

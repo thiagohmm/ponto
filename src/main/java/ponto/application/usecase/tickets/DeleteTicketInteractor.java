@@ -3,7 +3,7 @@ package ponto.application.usecase.tickets;
 import ponto.application.port.in.tickets.DeleteTicketUseCase;
 import ponto.application.port.out.ReadCachePort;
 import ponto.application.port.out.SupportTicketRepository;
-import ponto.domain.model.CacheDomain;
+import ponto.domain.model.common.CacheDomain;
 
 import java.util.function.IntSupplier;
 

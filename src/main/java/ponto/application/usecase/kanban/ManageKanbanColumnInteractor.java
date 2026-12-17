@@ -5,9 +5,9 @@ import ponto.application.port.out.AttachmentRepository;
 import ponto.application.port.out.KanbanRepository;
 import ponto.application.port.out.ReadCachePort;
 import ponto.application.port.out.TransactionPort;
-import ponto.domain.model.CacheDomain;
-import ponto.domain.model.KanbanCard;
-import ponto.domain.model.KanbanColumn;
+import ponto.domain.model.common.CacheDomain;
+import ponto.domain.model.kanban.KanbanCard;
+import ponto.domain.model.kanban.KanbanColumn;
 
 import java.util.function.IntSupplier;
 

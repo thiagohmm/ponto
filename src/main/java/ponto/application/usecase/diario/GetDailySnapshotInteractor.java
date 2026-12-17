@@ -3,9 +3,9 @@ package ponto.application.usecase.diario;
 import ponto.application.port.in.diario.GetDailySnapshotQuery;
 import ponto.application.port.out.DiarioRepository;
 import ponto.application.port.out.ReadCachePort;
-import ponto.domain.model.CacheDomain;
-import ponto.domain.model.Str;
-import ponto.domain.model.Time;
+import ponto.domain.model.common.CacheDomain;
+import ponto.domain.model.common.Str;
+import ponto.domain.model.common.Time;
 
 import java.time.LocalDate;
 import java.util.Map;

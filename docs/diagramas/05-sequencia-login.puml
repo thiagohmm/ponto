@@ -7,7 +7,7 @@ skinparam sequenceMessageAlign center
 actor "Usuário" as u
 participant "SPA React\n(Auth.tsx)" as spa
 participant "Web.java\n(app.before)" as before
-participant "Auth\n(controller)" as auth
+participant "Auth\n(adapter.in.web)" as auth
 database "PONTO_WEB_USER /\nPONTO_WEB_PASSWORD (env)" as env
 
 == Primeiro acesso ==
@@ -30,7 +30,7 @@ spa -> u : volta para a página pedida (?next=)
 == Requisições seguintes ==
 spa -> before : GET /api/home?companyId=N
 before -> auth : open() renova o TTL
-before -> before : resolve Service.forCompany
+before -> before : resolve PontoApplication.forCompany
 before -> spa : 200 { ... }
 
 == Sessão expira ou usuário sai ==

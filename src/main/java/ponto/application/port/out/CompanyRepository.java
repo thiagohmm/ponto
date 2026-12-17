@@ -1,6 +1,6 @@
 package ponto.application.port.out;
 
-import ponto.domain.model.Company;
+import ponto.domain.model.company.Company;
 import java.util.List;
 
 /** Outbound port for workplace/company persistence. */

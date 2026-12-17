@@ -1,7 +1,7 @@
 package ponto.application.port.in.diario;
 
 import ponto.application.port.out.AiAssistPort;
-import ponto.domain.model.DigestView;
+import ponto.domain.model.diario.DigestView;
 import java.time.LocalDate;
 
 public interface GenerateDailyDigestUseCase {

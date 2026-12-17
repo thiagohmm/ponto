@@ -8,16 +8,16 @@ actor "Usuário" as u
 participant "SPA React\n(pages/Form.tsx)" as spa
 participant "Web.java\n(app.before)" as before
 participant "Web.create" as create
-participant "Service" as svc
-participant "TimesheetApp" as ts
-participant "Repo\n(infra)" as repo
+participant "PontoApplication" as svc
+participant "TimesheetWiring" as ts
+participant "Repo\n(adapter.out.persistence)" as repo
 database "PostgreSQL" as db
 
 u -> spa : preenche dia, entrada, saída, justificativa
 spa -> before : POST /api/entries?companyId=N
 before -> before : cookie ponto_session válido?
 before -> before : companyId presente e válido?
-before -> svc : Service.forCompany(companyId)
+before -> svc : PontoApplication.forCompany(companyId)
 before -> create : ctx.attribute("service")
 
 create -> svc : parseDate/parseTime\n(dia 08/10/2026, tin 08:30, tout 17:30)

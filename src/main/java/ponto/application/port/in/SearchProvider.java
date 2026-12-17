@@ -1,6 +1,6 @@
 package ponto.application.port.in;
 
-import ponto.domain.model.SearchHit;
+import ponto.domain.model.search.SearchHit;
 
 import java.util.List;
 

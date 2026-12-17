@@ -5,7 +5,7 @@ import ponto.application.port.out.ObjectStorePort;
 import ponto.bootstrap.PontoApplication;
 import ponto.application.port.in.timesheet.RegisterEntryUseCase;
 import ponto.application.port.in.timesheet.UpdateEntryUseCase;
-import ponto.domain.model.*;
+
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;

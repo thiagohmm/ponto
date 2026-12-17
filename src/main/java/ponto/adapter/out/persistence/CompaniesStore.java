@@ -5,8 +5,9 @@ import ponto.application.port.out.CompanyRepository;
 import ponto.domain.exception.Bad;
 import ponto.domain.exception.Problema;
 
-import ponto.domain.model.*;
-import ponto.domain.model.TimesheetRules;
+import ponto.domain.model.company.Company;
+import ponto.domain.model.timesheet.TimesheetRules;
+import ponto.domain.model.timesheet.TimesheetRules;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;

@@ -4,7 +4,10 @@ import ponto.application.port.out.KanbanRepository;
 
 import ponto.domain.exception.Problema;
 
-import ponto.domain.model.*;
+import ponto.domain.model.kanban.KanbanBlock;
+import ponto.domain.model.kanban.KanbanBlockKind;
+import ponto.domain.model.kanban.KanbanCard;
+import ponto.domain.model.kanban.KanbanColumn;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;

@@ -2,7 +2,7 @@ package ponto.application.usecase.vault;
 
 import ponto.application.port.in.vault.UpdateVaultItemUseCase;
 import ponto.application.port.out.VaultRepository;
-import ponto.domain.model.VaultItem;
+import ponto.domain.model.vault.VaultItem;
 
 public final class UpdateVaultItemInteractor implements UpdateVaultItemUseCase {
     private final VaultRepository repo;

@@ -23,8 +23,8 @@ Os fontes `.puml` ficam em [`diagramas/`](diagramas/) e as versões renderizadas
 | Diagrama | Fonte | Mostra |
 |---|---|---|
 | Contexto | [01-contexto.puml](diagramas/01-contexto.puml) · [SVG](diagramas/img/contexto.svg) | Quem usa o Ponto e quais sistemas ele toca |
-| Contêineres | [02-containers.puml](diagramas/02-containers.puml) · [SVG](diagramas/img/containers.svg) | SPA, API Javalin, Service, Postgres, MinIO, Ollama |
-| Camadas do backend | [03-backend-camadas.puml](diagramas/03-backend-camadas.puml) · [SVG](diagramas/img/backend-camadas.svg) | Pacotes `controller → app → model/infra/view` |
+| Contêineres | [02-containers.puml](diagramas/02-containers.puml) · [SVG](diagramas/img/containers.svg) | SPA, API Javalin, PontoApplication, Postgres, MinIO, Ollama |
+| Camadas do backend | [03-backend-camadas.puml](diagramas/03-backend-camadas.puml) · [SVG](diagramas/img/backend-camadas.svg) | Pacotes `adapter/in/web → application/usecase → domain/model` |
 | Sequência: lançamento | [04-sequencia-lancamento.puml](diagramas/04-sequencia-lancamento.puml) · [SVG](diagramas/img/sequencia-lancamento.svg) | POST /api/entries de ponta a ponta (confirmações 409) |
 | Sequência: login | [05-sequencia-login.puml](diagramas/05-sequencia-login.puml) · [SVG](diagramas/img/sequencia-login.svg) | Cookie `ponto_session`, rate limit, sessão em memória |
 | Navegação do frontend | [06-frontend-navegacao.puml](diagramas/06-frontend-navegacao.puml) · [SVG](diagramas/img/frontend-navegacao.svg) | Rotas React, lazy loading, providers |

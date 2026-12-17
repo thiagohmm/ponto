@@ -3,8 +3,8 @@ package ponto.application.usecase.notes;
 import ponto.application.port.in.notes.ManageNoteTemplatesUseCase;
 import ponto.application.port.out.NotesRepository;
 import ponto.application.port.out.ReadCachePort;
-import ponto.domain.model.CacheDomain;
-import ponto.domain.model.NoteTemplate;
+import ponto.domain.model.common.CacheDomain;
+import ponto.domain.model.notes.NoteTemplate;
 
 import java.util.function.IntSupplier;
 

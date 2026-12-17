@@ -2,7 +2,7 @@ package ponto.application.usecase.documents;
 
 import ponto.application.port.in.documents.ManageDocumentsUseCase;
 import ponto.application.port.out.DocumentRepository;
-import ponto.domain.model.DocFile;
+import ponto.domain.model.documents.DocFile;
 import java.util.function.IntSupplier;
 
 public final class ManageDocumentsInteractor implements ManageDocumentsUseCase {

@@ -3,8 +3,8 @@ package ponto.application.usecase.kanban;
 import ponto.application.port.in.kanban.UpdateKanbanCardUseCase;
 import ponto.application.port.out.KanbanRepository;
 import ponto.application.port.out.ReadCachePort;
-import ponto.domain.model.CacheDomain;
-import ponto.domain.model.KanbanCard;
+import ponto.domain.model.common.CacheDomain;
+import ponto.domain.model.kanban.KanbanCard;
 import java.util.function.IntSupplier;
 
 public final class UpdateKanbanCardInteractor implements UpdateKanbanCardUseCase {

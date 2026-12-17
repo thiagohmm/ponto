@@ -4,29 +4,29 @@ import ponto.domain.exception.Bad;
 import ponto.domain.exception.Eof;
 import ponto.domain.exception.Problema;
 import ponto.Ver;
-import ponto.domain.model.Dur;
-import ponto.domain.model.Entry;
-import ponto.domain.model.Parse;
-import ponto.domain.model.Period;
-import ponto.domain.model.Report;
-import ponto.domain.model.VaultCrypto;
-import ponto.domain.model.VaultGen;
-import ponto.domain.model.VaultItem;
-import ponto.domain.model.VaultMeta;
-import ponto.domain.model.VaultPayload;
-import ponto.domain.model.VaultRewrap;
-import ponto.domain.model.VaultDraft;
+import ponto.domain.model.common.Dur;
+import ponto.domain.model.timesheet.Entry;
+import ponto.domain.model.common.Parse;
+import ponto.domain.model.timesheet.Period;
+import ponto.domain.model.timesheet.Report;
+import ponto.domain.model.vault.VaultCrypto;
+import ponto.domain.model.vault.VaultGen;
+import ponto.domain.model.vault.VaultItem;
+import ponto.domain.model.vault.VaultMeta;
+import ponto.domain.model.vault.VaultPayload;
+import ponto.domain.model.vault.VaultRewrap;
+import ponto.domain.model.vault.VaultDraft;
 import ponto.application.port.in.CompanyScope;
 import ponto.application.port.in.timesheet.RegisterEntryUseCase;
 import ponto.application.port.in.timesheet.UpdateEntryUseCase;
 import ponto.application.port.out.VaultBackupPort;
-import ponto.domain.model.BankSummary;
-import ponto.domain.model.Cols;
-import ponto.domain.model.ConfigView;
-import ponto.domain.model.EntryWarn;
-import ponto.domain.model.TimesheetRules;
-import ponto.domain.model.Str;
-import ponto.domain.model.Cols;
+import ponto.domain.model.timesheet.BankSummary;
+import ponto.domain.model.common.Cols;
+import ponto.domain.model.company.ConfigView;
+import ponto.domain.model.timesheet.EntryWarn;
+import ponto.domain.model.timesheet.TimesheetRules;
+import ponto.domain.model.common.Str;
+import ponto.domain.model.common.Cols;
 import ponto.adapter.in.cli.In;
 import ponto.adapter.in.cli.Out;
 
@@ -134,7 +134,7 @@ public final class App {
 
     private void novo() {
         out.title("NOVO");
-        LocalDate dia = in.date("dia", ponto.domain.model.Time.today());
+        LocalDate dia = in.date("dia", ponto.domain.model.common.Time.today());
         offDay(dia, true);
         List<Entry> same = svc.listEntries().on(dia);
 
@@ -151,7 +151,7 @@ public final class App {
             Entry o = open.getFirst();
             out.warn("aberto: #" + o.id() + "   entrada " + Str.t(o.tin()));
             if (in.yes("fechar #" + o.id() + "?", true)) {
-                Optional<LocalTime> t = in.time("saída", Str.t(ponto.domain.model.Time.now()));
+                Optional<LocalTime> t = in.time("saída", Str.t(ponto.domain.model.common.Time.now()));
                 if (t.isPresent()) {
                     Entry done = new Entry(o.id(), o.dia(), o.tin(), t.get(), o.just(), o.crea());
                     check(done, done.id());
@@ -180,7 +180,7 @@ public final class App {
 
     /** Default for "out": now, but only when starting a punch today. */
     private String punchNow(Optional<LocalTime> tin, LocalDate dia) {
-        return tin.isPresent() && dia.equals(ponto.domain.model.Time.today()) ? Str.t(ponto.domain.model.Time.now()) : "";
+        return tin.isPresent() && dia.equals(ponto.domain.model.common.Time.today()) ? Str.t(ponto.domain.model.common.Time.now()) : "";
     }
 
     /** Default for the next "in": the latest "out" of that day. */
@@ -316,7 +316,7 @@ public final class App {
 
     /** Today if it has lines, otherwise the last day that has any. */
     private LocalDate defaultDay() {
-        LocalDate today = ponto.domain.model.Time.today();
+        LocalDate today = ponto.domain.model.common.Time.today();
         return svc.listEntries().countOn(today) > 0 ? today : nzD(svc.listEntries().max(), today);
     }
 
@@ -457,7 +457,7 @@ public final class App {
             out.note(fl.size() + " falta(s)");
             return;
         }
-        LocalDate d = rest.isEmpty() ? ponto.domain.model.Time.today() : Parse.date(rest);
+        LocalDate d = rest.isEmpty() ? ponto.domain.model.common.Time.today() : Parse.date(rest);
         boolean on = !svc.getDayDetails().falta(d);
         String warn = on ? svc.getDayDetails().faltaWarn(d) : "";
         svc.setDayFlag().setFalta(d, on);

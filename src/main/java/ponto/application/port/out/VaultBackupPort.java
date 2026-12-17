@@ -1,6 +1,6 @@
 package ponto.application.port.out;
 
-import ponto.domain.model.VaultPayload;
+import ponto.domain.model.vault.VaultPayload;
 
 import javax.crypto.SecretKey;
 import java.time.Instant;

@@ -1,6 +1,6 @@
 # Backend (Java 25)
 
-> ⚠️ **REGRA**: mudou uma rota, um comportamento de `Service`, o schema ou uma variável de ambiente? Atualize este arquivo e os diagramas [03-backend-camadas](diagramas/03-backend-camadas.puml), [04](diagramas/04-sequencia-lancamento.puml), [05](diagramas/05-sequencia-login.puml) e [07](diagramas/07-er-modelo-dados.puml) **no mesmo PR**.
+> ⚠️ **REGRA**: mudou uma rota, um comportamento de `PontoApplication`, o schema ou uma variável de ambiente? Atualize este arquivo e os diagramas [03-backend-camadas](diagramas/03-backend-camadas.puml), [04](diagramas/04-sequencia-lancamento.puml), [05](diagramas/05-sequencia-login.puml) e [07](diagramas/07-er-modelo-dados.puml) **no mesmo PR**.
 
 ## Como rodar
 
@@ -20,20 +20,20 @@ Requisitos: Java 25, PostgreSQL rodando. Maven só serve para compilar.
 | Pacote | Papel | Regras |
 |---|---|---|
 | `ponto` (raiz) | `Main` (entrada), `HealthCheck`, `Ver` | Mantém o contrato de entrada do JAR (`ponto.Main`). |
-| `domain` | `model` (records + regras puras `BankRules`, `TimesheetRules`, `Holidays`, `Parse`, `Str`, `Dur`, `Time`, `VaultCrypto`, `Cols`) e `exception` (`Bad`, `NotFound`, `Conflict`, `NeedConfirm`, `VaultSealed`, `StorageFailure`, `Problema`, `Eof`) | Zero dependências de frameworks ou camadas externas. |
+| `domain` | `model` (records + regras puras, um subpacote por subdomínio: `common`, `timesheet`, `notes`, `kanban`, `documents`, `vault`, `tickets`, `company`, `diario`, `search`) e `exception` (`Bad`, `NotFound`, `Conflict`, `NeedConfirm`, `VaultSealed`, `StorageFailure`, `Problema`, `Eof`) | Zero dependências de frameworks ou camadas externas. |
 | `application` | `port.in` (`CompanyScope` + Commands/Queries CQRS), `port.out` (repositórios, storage, AI, export, transação, cache) e `usecase` (Interactors CQRS) | Depende **apenas** de `domain` e JDK. Testável em memória sem banco (`PureUseCaseUnitTest`). |
 | `adapter.in` | `web` (`Web`, `Auth`, `TrustedProxy`, `Json`, `Json3`, `*Routes`) e `cli` (`App`, `In`, `Out`) | Fala **apenas** com `application.port.in` e `domain` — nunca importa `adapter.out`. |
 | `adapter.out` | `persistence` (`Db`, `Migrations`, `Repo`, `*Store`, `Files`, `Diario`), `storage` (`Minio`), `ai` (`Assist`, `Embedder`), `export` (`Pdf`, `Xls`, `Csv`, `ReportExportAdapter`, `VaultFileAdapter`), `cache` (`ReadCache`) | Implementa `application.port.out`; único lugar com SQL, S3, Ollama e geração de arquivos. |
-| `bootstrap` | `PontoApplication` (Composition Root) | Único ponto que conhece `adapter.out` e `application.usecase` para montar o grafo de dependências por `companyId`. |
+| `bootstrap` | `PontoApplication` (Composition Root) + uma classe de wiring por contexto (`TimesheetWiring`, `CompanyWiring`, …) | Único ponto que conhece `adapter.out` e `application.usecase` para montar o grafo de dependências por `companyId`. |
 
 ## Ciclo de vida de uma requisição HTTP
 
 ![Sequência de lançamento](diagramas/img/sequencia-lancamento.svg)
 
-1. **`app.before`** (`controller/Web.java`) roda para toda requisição:
+1. **`app.before`** (`adapter/in/web/Web.java`) roda para toda requisição:
    - gera `X-Request-ID`, aplica headers de segurança (CSP, HSTS, nosniff, frame-deny…);
    - em `/api/*` (exceto `/api/health` e `POST /api/login`) exige cookie de sessão (`auth.require()` → 401);
-   - exige `companyId` na query (catalogo de empresas e taxonomy são exceção) e cria `Service.forCompany(id)` guardado como atributo da requisição.
+   - exige `companyId` na query (catalogo de empresas e taxonomy são exceção) e cria `PontoApplication.forCompany(id)` guardado como atributo da requisição.
 2. O handler do endpoint pega `service(ctx)` e delega.
 3. Erros de negócio viram JSON: `NeedConfirm` → **409 com `need`** (o frontend pergunta e reenvia com a flag de confirmação), `Conflict`/`NotFound` → 409/404, `Bad` → 400, `Problema` → 400 genérico (mensagem não vaza detalhe), exceção inesperada → 500 com `requestId`.
 4. `app.after` força `Cache-Control: no-store` em tudo menos `/assets` (que é imutável, com hash no nome).
@@ -45,7 +45,7 @@ Requisitos: Java 25, PostgreSQL rodando. Maven só serve para compilar.
 | `GET /api/health` | Saúde: banco, storage, versão, auth — usado pelo Docker |
 | `POST/GET/PUT/DELETE /api/login · /api/me · /api/logout` | Sessão |
 | `GET /api/home` | Resumo do painel (dia atual, saldo, abertura) |
-| `GET/POST /api/entries`, `GET/PUT/DELETE /api/entries/{id}` | Registros de ponto |
+| `GET/POST /api/entries`, `GET/PUT/DELETE /api/entries/{id}` | Registros de ponto; `GET ?q=` busca na justificativa (case/acento-insensitive, multitermo: todos os termos em qualquer ordem), `?from=`/`?to=` restringem ao período |
 | `DELETE /api/days/{dia}`, `PUT /api/days/{dia}/falta · /normal` | Dia inteiro (apagar, falta, "dia normal") |
 | `GET /api/day · /api/holiday · /api/bank · /api/sum` | Dia, feriado, banco de horas, resumo |
 | `GET /api/export/{kind}` | `pdf` / `xls` / `csv` (anexo) |
@@ -57,10 +57,10 @@ Requisitos: Java 25, PostgreSQL rodando. Maven só serve para compilar.
 | `GET/POST/PUT/DELETE /api/note-templates(…)` | Templates de nota por empresa (CRUD) |
 | `GET /api/notes/{id}/links` · `GET /api/notes/{id}/backlinks` | Links saindo da nota e links chegando nela |
 | `GET/POST /api/tickets` · `PUT/DELETE /api/tickets/{id}` · `PATCH /api/tickets/{id}/status` | Chamados de suporte por empresa (`SupportTicketRoutes`), com filtros (`q`, `status`, `system`) e vínculos opcionais para Nota e Card do Kanban |
-| `GET /api/search?q=` | Pesquisa global `Ctrl`/`Cmd`+K: unifica notas, chamados, cartões kanban (título/corpo) e documentos em uma só consulta; devolve `{hits: SearchHit[]}` onde cada hit é `{kind, id, title, subtitle, route}` (`SearchHit`, `domain/model`) |
-| `GET /api/snippets` | Lista estática de snippets SQL compartilhada entre a web e o cliente SQL; devolve `{snippets: [{label, sql}]}`. Origem: `ponto.domain.model.Snippets.CATALOG` |
+| `GET /api/search?q=` | Pesquisa global `Ctrl`/`Cmd`+K: unifica notas, chamados, cartões kanban (título/corpo), documentos e registros de ponto em uma só consulta; devolve `{hits: SearchHit[]}` onde cada hit é `{kind, id, title, subtitle, route}` (`SearchHit`, `domain/model/search`) |
+| `GET /api/snippets` | Lista estática de snippets SQL compartilhada entre a web e o cliente SQL; devolve `{snippets: [{label, sql}]}`. Origem: `ponto.domain.model.common.Snippets.CATALOG` |
 
-**Pesquisa global** (`SearchRoutes`, `SearchProvider`/`GlobalSearchInteractor`): `/api/search` agrega os quatro query existentes (nota, ticket, kanban, documento) e retorna os hits classificados por domínio. Cartões casam **todos os termos** da consulta no título **ou** corpo (case/acento-insensitive, como as notas); as colunas do kanban são carregadas uma vez por busca. A navegação ao selecionar é **só do frontend web** (`/notas/:id`, `/chamados?ticket=<id>`, `/kanban?card=<id>`, `/documentos?doc=<id>` — este abre a preview do arquivo); HTTP, conexões e snippets não têm rota na web → mostram "disponível no cliente local" (HTTP devolve **um hit por requisição** da collection, matching local no browser). Os **snippets** ficam em `Snippets.CATALOG` no backend e devem ser mantidos em sync com o `SNIPPETS` de `web-sql`: o teste `SnippetsDriftTest` (`test/ponto/domain/model/`) lê o literal TypeScript e compara as duas listas, então a divergência quebra a build.
+**Pesquisa global** (`SearchRoutes`, `SearchProvider`/`GlobalSearchInteractor`): `/api/search` agrega os cinco query existentes (nota, ticket, kanban, documento, registro de ponto) e retorna os hits classificados por domínio. Cartões casam **todos os termos** da consulta no título **ou** corpo (case/acento-insensitive, como as notas); as colunas do kanban são carregadas uma vez por busca. Registros de ponto casam **todos os termos** na justificativa com o mesmo fold SQL de `/api/entries?q=` (case/acento-insensitive, multitermo); o título do hit traz o dia do registro e a rota é `/registros?dia=<iso>&entry=<id>` (máx. 25 hits). A navegação ao selecionar é **só do frontend web** (`/notas/:id`, `/chamados?ticket=<id>`, `/kanban?card=<id>`, `/documentos?doc=<id>` — este abre a preview do arquivo; `/registros?dia=…&entry=…` filtra o dia e destaca a linha); HTTP, conexões e snippets não têm rota na web → mostram "disponível no cliente local" (HTTP devolve **um hit por requisição** da collection, matching local no browser). Os **snippets** ficam em `Snippets.CATALOG` no backend e devem ser mantidos em sync com o `SNIPPETS` de `web-sql`: o teste `SnippetsDriftTest` (`test/ponto/domain/model/`) lê o literal TypeScript e compara as duas listas, então a divergência quebra a build.
 
 **Ao criar ou mudar um endpoint: atualize também `web/src/api.ts` e `web/src/types.ts`** (os tipos TypeScript são espelhados à mão).
 
@@ -96,25 +96,25 @@ Requisitos: Java 25, PostgreSQL rodando. Maven só serve para compilar.
 
 | Regra | Onde |
 |---|---|
-| Datas `dd/mm/yyyy`, horas `NN:NN`, decimais `0.75` | `model/Parse`, `model/Str`, `model/Dur` |
-| Feriados Brasil + SP (estado e cidade) | `model/Holidays.java` (código, sem internet) |
-| Saldo do mês, plano diário, tolerância | `model/BankRules` + `app/TimesheetApp` |
-| Avisos de par sobreposto, virada de meia-noite | `app/TimesheetApp.inspect()` → `NeedConfirm` |
-| Relatórios e totais | `model/Report` + `view/Csv|Xls|Pdf` |
-| Dias de folga por empresa, jornada diária | `company.off`, `company.daily` (parse em `Service.offDates`/`parseDailyMins`) |
+| Datas `dd/mm/yyyy`, horas `NN:NN`, decimais `0.75` | `domain/model/common/Parse`, `Str`, `Dur` |
+| Feriados Brasil + SP (estado e cidade) | `domain/model/timesheet/Holidays.java` (código, sem internet) |
+| Saldo do mês, plano diário, tolerância | `domain/model/timesheet/BankRules` + `application/usecase/timesheet/*` |
+| Avisos de par sobreposto, virada de meia-noite | `application/usecase/timesheet/InspectEntryUseCase` → `NeedConfirm` |
+| Relatórios e totais | `domain/model/timesheet/Report` + `adapter/out/export/Csv|Xls|Pdf` |
+| Dias de folga por empresa, jornada diária | `company.off`, `company.daily` (parse em `TimesheetRules.offDates`/`parseDailyMins`) |
 
 ## Anexos (Files + Minio)
 
 - Metadados em `note_file`/`kanban_card_file` (`state`: `uploading → ready | failed`); bytes vão ao MinIO/S3.
-- Todo PUT/DELETE passa pela fila `object_job`; o worker de `FilesApp` processa com retries (`attempts`, `last_error`).
+- Todo PUT/DELETE passa pela fila `object_job`; o worker de `Files` (`application/usecase/files/*`) processa com retries (`attempts`, `last_error`).
 - Sem storage configurado, o resto do app funciona; `/api/health` reporta `storage: disabled|ok|unavailable` e `POST /api/storage/retry` força retry.
 - Limite de upload: `PONTO_UPLOAD_MIB` (padrão 20 MiB), refletido no `maxRequestSize` do Javalin.
 
 ## Diário + IA (opcional)
 
-- `DiarioRoutes` + `app/DiarioApp` geram o resumo do dia (`day_digest`) a partir do ponto, notas e kanban.
-- `infra/Assist` fala com Ollama em `127.0.0.1` para sugerir **tags de nota** e **categorias de justificativa**. Sem Ollama: botões não aparecem, nada quebra.
-- `infra/Embedder` calcula **embeddings de notas** (`/api/embed`) para a **busca semântica** e grava na tabela `note_embedding`.
+- `DiarioRoutes` + `application/usecase/diario/*` geram o resumo do dia (`day_digest`) a partir do ponto, notas e kanban.
+- `adapter/out/ai/Assist` fala com Ollama em `127.0.0.1` para sugerir **tags de nota** e **categorias de justificativa**. Sem Ollama: botões não aparecem, nada quebra.
+- `adapter/out/ai/Embedder` calcula **embeddings de notas** (`/api/embed`) para a **busca semântica** e grava na tabela `note_embedding`.
   Sem Ollama/modelo ou sem a extensão `vector` no Postgres: a busca cai para a textual, nada quebra.
   Variáveis: `PONTO_OLLAMA_URL` (mesmo Ollama do Assist), `PONTO_EMBED_MODEL` (padrão `nomic-embed-text`).
   Sem a extensão `vector` instalada, os vetores são guardados como texto e a busca semântica faz cosine distance
@@ -142,7 +142,7 @@ As notas têm quatro recursos novos, todos opcionais e sem dependência externa 
 
 ### Testes
 
-`test/ponto/model/KnowledgeBaseTest.java` cobre revisões (snapshot, restauração, limite de 50),
+`test/ponto/domain/model/KnowledgeBaseTest.java` cobre revisões (snapshot, restauração, limite de 50),
 templates, extração/pruning de links e degradação da busca semântica.
 
 ## Cofre de senha (zero-knowledge)
@@ -155,14 +155,14 @@ stores, counts, filters and deletes those blobs without ever being able to read 
 
 | Piece | File | Job |
 |---|---|---|
-| Parameters | `model/VaultCrypto.java` | KDF, salt/iv/tag sizes, iteration bounds, the AAD strings, `looksSealed()`, `encode()`/`decode()` |
+| Parameters | `domain/model/vault/VaultCrypto.java` | KDF, salt/iv/tag sizes, iteration bounds, the AAD strings, `looksSealed()`, `encode()`/`decode()` |
 | Envelope | `iv (12) ‖ ciphertext ‖ authTag (16)`, base64 | The same bytes WebCrypto writes — `test/vault-fixtures.json` and `test/vault-node.mjs` are the contract |
-| Records | `model/VaultPayload.java` | The plaintext JSON (`app`, `user`, `pass`, `desc`, `company`) the **client** seals. The backend only checks its shape, never its contents |
-| Policy | `app/VaultApp.java` | A vault must be sealed before records; rekey moves all of it or none of it |
-| Storage | `infra/VaultStore.java` | Opaque blobs, revisions, counters, orphan guards. No cipher, no plaintext model in the imports |
-| HTTP | `controller/VaultRoutes.java` | Meta, seal, items (single/bulk), rekey, wipe. 423 + `need: "create"` when the cofre does not exist yet |
-| Backup file | `view/VaultFile.java` | `ponto-cofre/1`: public header (`format`, `kdf`, `salt`, `iterations`, `count`) + one sealed blob holding the whole list |
-| Terminal | `controller/App.java` (`v`) | Unlock, list masked, show one, new/edit/delete, generator (`SecureRandom`), backup, import, rekey, wipe |
+| Records | `domain/model/vault/VaultPayload.java` | The plaintext JSON (`app`, `user`, `pass`, `desc`, `company`) the **client** seals. The backend only checks its shape, never its contents |
+| Policy | `application/usecase/vault/*` | A vault must be sealed before records; rekey moves all of it or none of it |
+| Storage | `adapter/out/persistence/VaultStore.java` | Opaque blobs, revisions, counters, orphan guards. No cipher, no plaintext model in the imports |
+| HTTP | `adapter/in/web/VaultRoutes.java` | Meta, seal, items (single/bulk), rekey, wipe. 423 + `need: "create"` when the cofre does not exist yet |
+| Backup file | `adapter/out/export/VaultFile.java` | `ponto-cofre/1`: public header (`format`, `kdf`, `salt`, `iterations`, `count`) + one sealed blob holding the whole list |
+| Terminal | `adapter/in/cli/App.java` (`v`) | Unlock, list masked, show one, new/edit/delete, generator (`SecureRandom`), backup, import, rekey, wipe |
 
 **What the server can and cannot do**
 
@@ -222,7 +222,7 @@ never chosen by accident. Everything else refuses an unsealed vault with `v c cr
   backup, re-key, import, delete, lock). `test/smoke.sh` replays it and then greps: the session must show `•••••` and
   never the typed password, and the backup must be `ponto-cofre/1` holding no plaintext.
 - The vault is checked against a **third implementation on purpose**: `test/vault-node.mjs` is WebCrypto in Node, the
-  stand-in "browser" that both `test/ponto/view/VaultFileTest.java` and the frontend suite must agree with, byte for byte.
+  stand-in "browser" that both `test/ponto/adapter/out/export/VaultFileTest.java` and the frontend suite must agree with, byte for byte.
   `test/CofreCli.java` runs the real app end to end and asserts the database holds no plaintext for any secret it planted.
 - Backend roda no CI (`.github/workflows/`) com PostgreSQL provisionado.
 - **Mudou uma regra?** Adicione/ajuste o teste junto — e atualize a doc.

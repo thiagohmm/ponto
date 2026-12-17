@@ -1,11 +1,11 @@
 package ponto.adapter.out.export;
 
 
-import ponto.domain.model.Cols;
-import ponto.domain.model.Dur;
-import ponto.domain.model.Entry;
-import ponto.domain.model.Report;
-import ponto.domain.model.Str;
+import ponto.domain.model.common.Cols;
+import ponto.domain.model.common.Dur;
+import ponto.domain.model.timesheet.Entry;
+import ponto.domain.model.timesheet.Report;
+import ponto.domain.model.common.Str;
 import ponto.domain.exception.Problema;
 import ponto.Ver;
 

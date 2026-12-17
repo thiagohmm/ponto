@@ -1,11 +1,14 @@
 package ponto.adapter.out.ai;
 
 import ponto.application.port.out.AiAssistPort;
-import ponto.domain.model.DaySummary;
-import ponto.domain.model.JustSuggestion;
-import ponto.domain.model.TagRef;
+import ponto.domain.model.diario.DaySummary;
+import ponto.domain.model.timesheet.JustSuggestion;
+import ponto.domain.model.notes.TagRef;
 
-import ponto.domain.model.*;
+import ponto.domain.model.diario.DaySummary;
+import ponto.domain.model.notes.TagRef;
+import ponto.domain.model.timesheet.JustCategory;
+import ponto.domain.model.timesheet.JustSuggestion;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;

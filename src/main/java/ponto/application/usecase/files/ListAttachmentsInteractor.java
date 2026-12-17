@@ -2,8 +2,8 @@ package ponto.application.usecase.files;
 
 import ponto.application.port.in.files.ListAttachmentsQuery;
 import ponto.application.port.out.AttachmentRepository;
-import ponto.domain.model.KanbanCardFile;
-import ponto.domain.model.NoteFile;
+import ponto.domain.model.kanban.KanbanCardFile;
+import ponto.domain.model.notes.NoteFile;
 import java.util.List;
 import java.util.Map;
 import java.util.function.IntSupplier;

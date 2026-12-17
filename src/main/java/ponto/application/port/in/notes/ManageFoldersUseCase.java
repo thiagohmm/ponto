@@ -1,6 +1,6 @@
 package ponto.application.port.in.notes;
 
-import ponto.domain.model.Folder;
+import ponto.domain.model.notes.Folder;
 
 public interface ManageFoldersUseCase {
     Folder create(String name, Integer parent);

@@ -3,7 +3,7 @@ package ponto.adapter.in.web;
 import ponto.TestDb;
 import ponto.adapter.out.persistence.Db;
 import ponto.bootstrap.PontoApplication;
-import ponto.domain.model.DocFile;
+import ponto.domain.model.documents.DocFile;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 

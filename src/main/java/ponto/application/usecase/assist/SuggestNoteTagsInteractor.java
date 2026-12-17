@@ -2,7 +2,7 @@ package ponto.application.usecase.assist;
 
 import ponto.application.port.in.assist.SuggestNoteTagsQuery;
 import ponto.application.port.out.AiAssistPort;
-import ponto.domain.model.TagRef;
+import ponto.domain.model.notes.TagRef;
 import java.util.List;
 
 public final class SuggestNoteTagsInteractor implements SuggestNoteTagsQuery {

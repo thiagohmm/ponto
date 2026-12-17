@@ -9,7 +9,7 @@ import java.util.Map;
 import javax.crypto.SecretKey;
 
 import ponto.domain.exception.Bad;
-import ponto.domain.model.VaultCrypto;
+import ponto.domain.model.vault.VaultCrypto;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -57,7 +57,7 @@ public final class VaultFile {
         if (salt == null || salt.isEmpty()) throw new Bad("cofre: no salt to seal the backup with.");
         List<Row> rows = new ArrayList<>();
         for (Open o : items) {
-            String plain = ponto.domain.model.VaultPayload.json(o.plain());
+            String plain = ponto.domain.model.vault.VaultPayload.json(o.plain());
             rows.add(new Row(o.plain().companyId(),
                              VaultCrypto.encryptText(key, plain, VaultCrypto.aadItem(o.plain().companyId())),
                              o.revision()));
@@ -76,10 +76,10 @@ public final class VaultFile {
     }
 
     /** A record as the caller holds it: plaintext in memory, plus the revision to keep. */
-    public record Open(ponto.domain.model.VaultPayload.Plain plain, int revision) { }
+    public record Open(ponto.domain.model.vault.VaultPayload.Plain plain, int revision) { }
 
     /** The records of a backup, opened. Each one is checked before anything else sees it. */
-    public static List<ponto.domain.model.VaultPayload.Plain> read(String text, String passphrase) {
+    public static List<ponto.domain.model.vault.VaultPayload.Plain> read(String text, String passphrase) {
         JsonNode file = shape(text);
         String salt = textOf(file, "salt");
         int iterations = file.get("iterations").asInt(0);
@@ -90,7 +90,7 @@ public final class VaultFile {
         JsonNode rows = parse(list, "cofre: the backup's list is not readable.");
         if (!rows.isArray()) throw new Bad("cofre: the backup's list is not a list.");
         if (rows.size() != count) throw new Bad("cofre: the backup says " + count + " records and holds " + rows.size() + ".");
-        List<ponto.domain.model.VaultPayload.Plain> out = new ArrayList<>();
+        List<ponto.domain.model.vault.VaultPayload.Plain> out = new ArrayList<>();
         for (JsonNode row : rows) out.add(openRow(key, row));
         return out;
     }
@@ -119,7 +119,7 @@ public final class VaultFile {
      * The blob is opened in its own company's context, then parsed by the same strict
      * parser the live list uses — a record that will not import is named, not skipped.
      */
-    private static ponto.domain.model.VaultPayload.Plain openRow(SecretKey key, JsonNode row) {
+    private static ponto.domain.model.vault.VaultPayload.Plain openRow(SecretKey key, JsonNode row) {
         if (!row.isObject()) throw new Bad("cofre: backup record is not an object.");
         String blob = textOf(row, "blob");
         if (blob.isEmpty()) throw new Bad("cofre: backup record has no blob.");
@@ -129,9 +129,9 @@ public final class VaultFile {
         String text;
         try { text = VaultCrypto.decryptText(key, blob, VaultCrypto.aadItem(companyId)); }
         catch (RuntimeException e) { throw new Bad("cofre: the backup's record for company " + companyId + " did not open."); }
-        ponto.domain.model.VaultPayload.Plain p = ponto.domain.model.VaultPayload.parse(text);
+        ponto.domain.model.vault.VaultPayload.Plain p = ponto.domain.model.vault.VaultPayload.parse(text);
         if (p.companyId() != companyId) throw new Bad("cofre: record company " + p.companyId() + " is not its tag " + companyId + ".");
-        return new ponto.domain.model.VaultPayload.Plain(p.app(), p.user(), p.pass(), p.desc(), companyId);
+        return new ponto.domain.model.vault.VaultPayload.Plain(p.app(), p.user(), p.pass(), p.desc(), companyId);
     }
 
     /** Refuse a plaintext list before deriving anything. */

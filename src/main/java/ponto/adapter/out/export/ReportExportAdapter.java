@@ -2,7 +2,7 @@ package ponto.adapter.out.export;
 
 import ponto.application.port.out.ReportExporterPort;
 import ponto.domain.exception.Problema;
-import ponto.domain.model.Report;
+import ponto.domain.model.timesheet.Report;
 
 import java.io.IOException;
 import java.nio.file.Files;

@@ -1,6 +1,6 @@
 package ponto.application.port.out;
 
-import ponto.domain.model.CacheDomain;
+import ponto.domain.model.common.CacheDomain;
 import java.util.function.Supplier;
 
 /** Outbound port for short-lived read caching partitioned by company and domain. */

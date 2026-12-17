@@ -1,11 +1,11 @@
 package ponto.application.port.out;
 
-import ponto.domain.model.Folder;
-import ponto.domain.model.Note;
-import ponto.domain.model.NoteRevision;
-import ponto.domain.model.NoteSearchHit;
-import ponto.domain.model.NoteTemplate;
-import ponto.domain.model.Tag;
+import ponto.domain.model.notes.Folder;
+import ponto.domain.model.notes.Note;
+import ponto.domain.model.notes.NoteRevision;
+import ponto.domain.model.notes.NoteSearchHit;
+import ponto.domain.model.notes.NoteTemplate;
+import ponto.domain.model.notes.Tag;
 
 import java.util.List;
 import java.util.Map;

@@ -2,12 +2,17 @@ package ponto.adapter.out.persistence;
 
 import ponto.adapter.out.ai.Embedder;
 import ponto.application.port.out.NotesRepository;
-import ponto.domain.model.NoteSearchHit;
+import ponto.domain.model.notes.NoteSearchHit;
 
 import ponto.domain.exception.Bad;
 import ponto.domain.exception.Problema;
 
-import ponto.domain.model.*;
+import ponto.domain.model.notes.Folder;
+import ponto.domain.model.notes.Note;
+import ponto.domain.model.notes.NoteRevision;
+import ponto.domain.model.notes.NoteSearchHit;
+import ponto.domain.model.notes.NoteTemplate;
+import ponto.domain.model.notes.Tag;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;

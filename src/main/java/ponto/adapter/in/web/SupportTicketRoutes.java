@@ -5,8 +5,8 @@ import io.javalin.http.Context;
 import io.javalin.http.HttpStatus;
 import ponto.application.port.in.CompanyScope;
 import ponto.domain.exception.Bad;
-import ponto.domain.model.SupportTicket;
-import ponto.domain.model.SupportTicketStatus;
+import ponto.domain.model.tickets.SupportTicket;
+import ponto.domain.model.tickets.SupportTicketStatus;
 
 import java.util.LinkedHashMap;
 import java.util.List;

@@ -2,7 +2,7 @@ package ponto.application.usecase.vault;
 
 import ponto.application.port.in.vault.ListVaultItemsQuery;
 import ponto.application.port.out.VaultRepository;
-import ponto.domain.model.VaultItem;
+import ponto.domain.model.vault.VaultItem;
 import java.util.List;
 
 public final class ListVaultItemsInteractor implements ListVaultItemsQuery {

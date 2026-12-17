@@ -4,11 +4,11 @@ import ponto.application.port.in.tickets.UpdateTicketUseCase;
 import ponto.application.port.out.ReadCachePort;
 import ponto.application.port.out.SupportTicketRepository;
 import ponto.domain.exception.Bad;
-import ponto.domain.model.CacheDomain;
-import ponto.domain.model.SupportTicket;
-import ponto.domain.model.SupportTicketRules;
-import ponto.domain.model.SupportTicketStatus;
-import ponto.domain.model.Time;
+import ponto.domain.model.common.CacheDomain;
+import ponto.domain.model.tickets.SupportTicket;
+import ponto.domain.model.tickets.SupportTicketRules;
+import ponto.domain.model.tickets.SupportTicketStatus;
+import ponto.domain.model.common.Time;
 
 import java.time.LocalDate;
 import java.util.function.IntSupplier;

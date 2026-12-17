@@ -4,7 +4,7 @@ import ponto.application.port.in.timesheet.DeleteEntryUseCase;
 import ponto.application.port.out.ReadCachePort;
 import ponto.application.port.out.TimesheetRepository;
 import ponto.application.port.out.TransactionPort;
-import ponto.domain.model.CacheDomain;
+import ponto.domain.model.common.CacheDomain;
 
 import java.util.function.IntSupplier;
 

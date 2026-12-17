@@ -1,7 +1,7 @@
 package ponto.application.port.in.documents;
 
-import ponto.domain.model.DocFile;
-import ponto.domain.model.DocTag;
+import ponto.domain.model.documents.DocFile;
+import ponto.domain.model.documents.DocTag;
 
 import java.util.List;
 import java.util.Map;

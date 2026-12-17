@@ -5,12 +5,15 @@ import ponto.application.port.in.documents.ListDocumentsQuery;
 import ponto.application.port.in.kanban.GetKanbanBoardQuery;
 import ponto.application.port.in.notes.SearchNotesQuery;
 import ponto.application.port.in.tickets.ListTicketsQuery;
-import ponto.domain.model.DocFile;
-import ponto.domain.model.KanbanCard;
-import ponto.domain.model.KanbanColumn;
-import ponto.domain.model.Note;
-import ponto.domain.model.SearchHit;
-import ponto.domain.model.SupportTicket;
+import ponto.application.port.in.timesheet.ListEntriesQuery;
+import ponto.domain.model.documents.DocFile;
+import ponto.domain.model.timesheet.Entry;
+import ponto.domain.model.kanban.KanbanCard;
+import ponto.domain.model.kanban.KanbanColumn;
+import ponto.domain.model.notes.Note;
+import ponto.domain.model.search.SearchHit;
+import ponto.domain.model.common.Str;
+import ponto.domain.model.tickets.SupportTicket;
 
 import java.text.Normalizer;
 import java.util.ArrayList;
@@ -21,22 +24,25 @@ import java.util.StringJoiner;
 
 /**
  * Orchestrates the per-domain queries (notes, support tickets, kanban cards,
- * documents) and flattens them into unified {@link SearchHit}s for the global
- * overlay. Each hit carries the client route the SPA should navigate to on
- * selection.
+ * documents, timesheet entries) and flattens them into unified {@link SearchHit}s
+ * for the global overlay. Each hit carries the client route the SPA should
+ * navigate to on selection.
  */
 public final class GlobalSearchInteractor implements SearchProvider {
     private final SearchNotesQuery notes;
     private final ListTicketsQuery tickets;
     private final GetKanbanBoardQuery kanban;
     private final ListDocumentsQuery documents;
+    private final ListEntriesQuery entries;
 
     public GlobalSearchInteractor(SearchNotesQuery notes, ListTicketsQuery tickets,
-                                  GetKanbanBoardQuery kanban, ListDocumentsQuery documents) {
+                                  GetKanbanBoardQuery kanban, ListDocumentsQuery documents,
+                                  ListEntriesQuery entries) {
         this.notes = notes;
         this.tickets = tickets;
         this.kanban = kanban;
         this.documents = documents;
+        this.entries = entries;
     }
 
     @Override
@@ -59,8 +65,18 @@ public final class GlobalSearchInteractor implements SearchProvider {
         for (DocFile d : documents.list(needle, null))
             hits.add(new SearchHit("document", d.id(), blankOr(d.name(), "(sem nome)"),
                     kindLabel(d), "/documentos?doc=" + d.id()));
+        // Timesheet entries: the day leads the title so the date of every match is
+        // visible in the overlay; the repo does case/accent folding and all terms.
+        for (Entry e : entries.search(needle).stream().limit(ENTRY_HITS).toList())
+            hits.add(new SearchHit("entry", e.id(),
+                    Str.d(e.dia()) + " (" + Str.d3(e.dia()) + ") · " + excerpt(e.just()),
+                    e.empty() ? "sem horário" : e.stamp() + " · " + e.dur(),
+                    "/registros?dia=" + Str.iso(e.dia()) + "&entry=" + e.id()));
         return hits;
     }
+
+    /** Cap of timesheet hits so the overlay stays responsive over big logs. */
+    private static final int ENTRY_HITS = 25;
 
     /** Column names loaded once per search, keyed by column id. */
     private Map<Integer, String> columnNamesById() {

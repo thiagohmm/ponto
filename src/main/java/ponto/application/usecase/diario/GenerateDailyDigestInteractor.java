@@ -4,11 +4,11 @@ import ponto.application.port.in.diario.GenerateDailyDigestUseCase;
 import ponto.application.port.out.AiAssistPort;
 import ponto.application.port.out.DiarioRepository;
 import ponto.application.port.out.ReadCachePort;
-import ponto.domain.model.CacheDomain;
-import ponto.domain.model.DayDigest;
-import ponto.domain.model.DaySummary;
-import ponto.domain.model.DigestView;
-import ponto.domain.model.Entry;
+import ponto.domain.model.common.CacheDomain;
+import ponto.domain.model.diario.DayDigest;
+import ponto.domain.model.diario.DaySummary;
+import ponto.domain.model.diario.DigestView;
+import ponto.domain.model.timesheet.Entry;
 
 import java.time.LocalDate;
 import java.util.List;

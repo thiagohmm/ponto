@@ -3,8 +3,8 @@ package ponto.application.usecase.notes;
 import ponto.application.port.in.notes.ManageTagsUseCase;
 import ponto.application.port.out.NotesRepository;
 import ponto.application.port.out.ReadCachePort;
-import ponto.domain.model.CacheDomain;
-import ponto.domain.model.Tag;
+import ponto.domain.model.common.CacheDomain;
+import ponto.domain.model.notes.Tag;
 
 import java.util.function.IntSupplier;
 

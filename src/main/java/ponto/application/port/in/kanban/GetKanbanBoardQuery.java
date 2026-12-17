@@ -1,7 +1,7 @@
 package ponto.application.port.in.kanban;
 
-import ponto.domain.model.KanbanCard;
-import ponto.domain.model.KanbanColumn;
+import ponto.domain.model.kanban.KanbanCard;
+import ponto.domain.model.kanban.KanbanColumn;
 import java.time.LocalDate;
 import java.util.List;
 

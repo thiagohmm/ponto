@@ -2,7 +2,7 @@ package ponto.application.usecase.company;
 
 import ponto.application.port.in.company.GetCompanyQuery;
 import ponto.application.port.out.CompanyRepository;
-import ponto.domain.model.Company;
+import ponto.domain.model.company.Company;
 
 public final class GetCompanyInteractor implements GetCompanyQuery {
     private final CompanyRepository repo;

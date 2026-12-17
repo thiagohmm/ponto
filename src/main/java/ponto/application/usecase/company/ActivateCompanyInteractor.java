@@ -3,8 +3,8 @@ package ponto.application.usecase.company;
 import ponto.application.port.in.company.ActivateCompanyUseCase;
 import ponto.application.port.out.CompanyRepository;
 import ponto.application.port.out.ReadCachePort;
-import ponto.domain.model.CacheDomain;
-import ponto.domain.model.Company;
+import ponto.domain.model.common.CacheDomain;
+import ponto.domain.model.company.Company;
 
 public final class ActivateCompanyInteractor implements ActivateCompanyUseCase {
     private final CompanyRepository repo;

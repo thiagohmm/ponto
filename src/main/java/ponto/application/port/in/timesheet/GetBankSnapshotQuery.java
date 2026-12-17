@@ -1,9 +1,9 @@
 package ponto.application.port.in.timesheet;
 
-import ponto.domain.model.BankDay;
-import ponto.domain.model.BankSnapshot;
-import ponto.domain.model.BankSummary;
-import ponto.domain.model.MonthSaldo;
+import ponto.domain.model.timesheet.BankDay;
+import ponto.domain.model.timesheet.BankSnapshot;
+import ponto.domain.model.timesheet.BankSummary;
+import ponto.domain.model.timesheet.MonthSaldo;
 import java.time.YearMonth;
 import java.util.List;
 

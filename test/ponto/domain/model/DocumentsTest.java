@@ -1,5 +1,7 @@
 package ponto.domain.model;
 
+import ponto.domain.model.documents.DocTag;
+
 import ponto.TestDb;
 import ponto.adapter.out.persistence.Db;
 import ponto.adapter.out.persistence.Files;

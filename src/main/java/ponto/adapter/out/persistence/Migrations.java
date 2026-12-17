@@ -1,7 +1,7 @@
 package ponto.adapter.out.persistence;
 
 import ponto.domain.exception.Problema;
-import ponto.domain.model.*;
+
 import java.sql.SQLException;
 import java.sql.Statement;
 

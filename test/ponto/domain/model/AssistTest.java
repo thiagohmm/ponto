@@ -1,5 +1,9 @@
 package ponto.domain.model;
 
+import ponto.domain.model.timesheet.JustCategory;
+import ponto.domain.model.timesheet.JustSuggestion;
+import ponto.domain.model.notes.TagRef;
+
 import ponto.adapter.out.ai.Assist;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Test;
@@ -47,7 +51,7 @@ class AssistTest {
         Assist a = new Assist(URI.create("http://127.0.0.1:9"), "qwen2.5:0.5b", false);
         assertFalse(a.probe());
         assertEquals(false, a.status().get("available"));
-        assertEquals(List.of(), a.suggestNoteTags("t", "b", List.of(new ponto.domain.model.TagRef(1, "x"))));
+        assertEquals(List.of(), a.suggestNoteTags("t", "b", List.of(new ponto.domain.model.notes.TagRef(1, "x"))));
         assertEquals("outro", a.suggestJust("atestado").category());
     }
 
@@ -83,10 +87,10 @@ class AssistTest {
             assertEquals(true, a.status().get("available"));
 
             List<Integer> ids = a.suggestNoteTags("agenda", "call com time",
-                    List.of(new ponto.domain.model.TagRef(1, "urgente"), new ponto.domain.model.TagRef(2, "reunião")));
+                    List.of(new ponto.domain.model.notes.TagRef(1, "urgente"), new ponto.domain.model.notes.TagRef(2, "reunião")));
             assertEquals(List.of(2), ids); // 99 rejected
 
-            ponto.domain.model.JustSuggestion j = a.suggestJust("alinhamento do sprint");
+            ponto.domain.model.timesheet.JustSuggestion j = a.suggestJust("alinhamento do sprint");
             assertEquals("reuniao", j.category());
             assertEquals(List.of("Reunião interna"), j.phrases());
         } finally {
@@ -97,7 +101,7 @@ class AssistTest {
     @Test void badOllamaUrlDegrades() {
         Assist a = new Assist(URI.create("http://127.0.0.1:1"), "qwen2.5:0.5b", true);
         assertFalse(a.probe());
-        assertEquals(List.of(), a.suggestNoteTags("t", "b", List.of(new ponto.domain.model.TagRef(1, "x"))));
+        assertEquals(List.of(), a.suggestNoteTags("t", "b", List.of(new ponto.domain.model.notes.TagRef(1, "x"))));
         // heuristic fallback still classifies without the model
         assertEquals("atestado", a.suggestJust("atestado médico").category());
     }

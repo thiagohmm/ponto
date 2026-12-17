@@ -1,6 +1,6 @@
 package ponto.adapter.in.cli;
 
-import ponto.domain.model.Dur;
+import ponto.domain.model.common.Dur;
 
 import java.io.PrintStream;
 

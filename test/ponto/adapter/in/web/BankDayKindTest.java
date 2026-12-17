@@ -4,11 +4,11 @@ import ponto.adapter.out.persistence.Db;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import ponto.TestDb;
-import ponto.domain.model.*;
+
 import ponto.bootstrap.PontoApplication;
 import ponto.application.port.in.timesheet.RegisterEntryUseCase;
 import ponto.application.port.in.timesheet.UpdateEntryUseCase;
-import ponto.domain.model.*;
+
 import ponto.adapter.in.web.Json3;
 import java.nio.file.Path;
 import java.net.URI;

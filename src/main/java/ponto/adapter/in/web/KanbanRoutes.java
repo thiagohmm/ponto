@@ -1,13 +1,14 @@
 package ponto.adapter.in.web;
 
+import static ponto.adapter.in.web.TextUtil.nz;
+
 import ponto.domain.exception.Bad;
 import ponto.domain.exception.Problema;
-import ponto.domain.model.KanbanCard;
-import ponto.domain.model.KanbanCardFile;
-import ponto.domain.model.KanbanColumn;
+import ponto.domain.model.kanban.KanbanCard;
+import ponto.domain.model.kanban.KanbanCardFile;
+import ponto.domain.model.kanban.KanbanColumn;
 import ponto.application.port.in.CompanyScope;
-import ponto.domain.model.TimesheetRules;
-import ponto.adapter.in.web.Json;
+import ponto.domain.model.timesheet.TimesheetRules;
 import io.javalin.Javalin;
 import io.javalin.http.Context;
 import io.javalin.http.HttpStatus;
@@ -50,9 +51,9 @@ final class KanbanRoutes {
     /** Titles of the cards touched on a day — feeds the "Gerar justificativa" button. */
     private void activity(Context ctx) {
         CompanyScope svc = service.apply(ctx);
-        java.time.LocalDate dia = TimesheetRules.parseDate(ctx.queryParam("dia"), ponto.domain.model.Time.today());
+        java.time.LocalDate dia = TimesheetRules.parseDate(ctx.queryParam("dia"), ponto.domain.model.common.Time.today());
         Map<String, Object> out = new LinkedHashMap<>();
-        out.put("dia", ponto.domain.model.Str.iso(dia));
+        out.put("dia", ponto.domain.model.common.Str.iso(dia));
         out.put("titles", svc.getKanbanBoard().activityOn(dia));
         ctx.json(out);
     }
@@ -193,7 +194,6 @@ final class KanbanRoutes {
         return json;
     }
 
-    private static String nz(String s) { return s == null ? "" : s; }
 
     public record ColumnReq(String name, Integer position) { }
     public record CardReq(String title, String body, String done, Integer columnId, Integer position, Integer revision) { }

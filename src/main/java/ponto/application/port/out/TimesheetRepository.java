@@ -1,8 +1,8 @@
 package ponto.application.port.out;
 
-import ponto.domain.model.DayFlags;
-import ponto.domain.model.Entry;
-import ponto.domain.model.TimesheetStats;
+import ponto.domain.model.timesheet.DayFlags;
+import ponto.domain.model.timesheet.Entry;
+import ponto.domain.model.timesheet.TimesheetStats;
 
 import java.time.LocalDate;
 import java.time.LocalTime;

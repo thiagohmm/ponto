@@ -4,8 +4,8 @@ import ponto.application.port.in.notes.ManageFoldersUseCase;
 import ponto.application.port.out.NotesRepository;
 import ponto.application.port.out.ReadCachePort;
 import ponto.application.port.out.TransactionPort;
-import ponto.domain.model.CacheDomain;
-import ponto.domain.model.Folder;
+import ponto.domain.model.common.CacheDomain;
+import ponto.domain.model.notes.Folder;
 
 import java.util.function.IntSupplier;
 

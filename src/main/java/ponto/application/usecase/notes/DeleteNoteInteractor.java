@@ -5,7 +5,7 @@ import ponto.application.port.out.AttachmentRepository;
 import ponto.application.port.out.NotesRepository;
 import ponto.application.port.out.ReadCachePort;
 import ponto.application.port.out.TransactionPort;
-import ponto.domain.model.CacheDomain;
+import ponto.domain.model.common.CacheDomain;
 
 import java.util.function.IntSupplier;
 

@@ -5,8 +5,8 @@ import io.javalin.http.Context;
 import io.javalin.http.HttpStatus;
 import ponto.application.port.in.CompanyScope;
 import ponto.domain.exception.Bad;
-import ponto.domain.model.Time;
-import ponto.domain.model.TimesheetRules;
+import ponto.domain.model.common.Time;
+import ponto.domain.model.timesheet.TimesheetRules;
 
 import java.time.LocalDate;
 import java.util.function.Function;

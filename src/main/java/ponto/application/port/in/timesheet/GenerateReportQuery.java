@@ -1,6 +1,6 @@
 package ponto.application.port.in.timesheet;
 
-import ponto.domain.model.Report;
+import ponto.domain.model.timesheet.Report;
 import java.time.LocalDate;
 
 public interface GenerateReportQuery {

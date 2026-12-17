@@ -4,7 +4,7 @@ import org.junit.jupiter.api.Test;
 import ponto.bootstrap.PontoApplication;
 import ponto.application.port.in.timesheet.RegisterEntryUseCase;
 import ponto.application.port.in.timesheet.UpdateEntryUseCase;
-import ponto.domain.model.*;
+
 import ponto.adapter.out.persistence.Db;
 import ponto.adapter.in.web.Json3;
 import java.net.CookieManager;

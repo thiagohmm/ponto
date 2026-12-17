@@ -1,7 +1,7 @@
 package ponto.adapter.out.cache;
 
 import ponto.application.port.out.ReadCachePort;
-import ponto.domain.model.CacheDomain;
+import ponto.domain.model.common.CacheDomain;
 
 import java.util.HashMap;
 import java.util.Iterator;

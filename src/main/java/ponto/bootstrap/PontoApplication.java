@@ -5,46 +5,45 @@ import ponto.adapter.out.ai.Embedder;
 import ponto.adapter.out.cache.ReadCache;
 import ponto.adapter.out.export.ReportExportAdapter;
 import ponto.adapter.out.export.VaultFileAdapter;
-import ponto.adapter.out.persistence.*;
+import ponto.adapter.out.persistence.CompaniesStore;
+import ponto.adapter.out.persistence.Db;
+import ponto.adapter.out.persistence.Diario;
+import ponto.adapter.out.persistence.Files;
+import ponto.adapter.out.persistence.HttpClientStore;
+import ponto.adapter.out.persistence.KanbanStore;
+import ponto.adapter.out.persistence.NotesStore;
+import ponto.adapter.out.persistence.Repo;
+import ponto.adapter.out.persistence.SqlClientStore;
+import ponto.adapter.out.persistence.SupportTicketsStore;
+import ponto.adapter.out.persistence.VaultStore;
 import ponto.adapter.out.storage.Minio;
 import ponto.application.port.in.CompanyScope;
 import ponto.application.port.in.SearchProvider;
-import ponto.application.port.in.assist.*;
-import ponto.application.port.in.company.*;
-import ponto.application.port.in.config.*;
-import ponto.application.port.in.diario.*;
-import ponto.application.port.in.documents.*;
-import ponto.application.port.in.files.*;
-import ponto.application.port.in.httpclient.*;
-import ponto.application.port.in.sqlclient.*;
-import ponto.application.port.in.kanban.*;
-import ponto.application.port.in.notes.*;
-import ponto.application.port.in.tickets.*;
-import ponto.application.port.in.timesheet.*;
-import ponto.application.port.in.vault.*;
-import ponto.application.port.out.*;
-import ponto.application.usecase.assist.*;
-import ponto.application.usecase.company.*;
-import ponto.application.usecase.config.*;
-import ponto.application.usecase.diario.*;
-import ponto.application.usecase.documents.*;
-import ponto.application.usecase.files.*;
-import ponto.application.usecase.httpclient.*;
-import ponto.application.usecase.sqlclient.*;
-import ponto.application.usecase.kanban.*;
-import ponto.application.usecase.notes.*;
-import ponto.application.usecase.tickets.*;
-import ponto.application.usecase.GlobalSearchInteractor;
-import ponto.application.usecase.timesheet.*;
-import ponto.application.usecase.vault.*;
-import ponto.domain.model.*;
-
+import ponto.application.port.out.AiAssistPort;
+import ponto.application.port.out.EmbeddingPort;
+import ponto.application.port.out.ObjectStorePort;
+import ponto.application.port.out.ReportExporterPort;
+import ponto.application.port.out.VaultBackupPort;
+import ponto.domain.model.common.Time;
+import ponto.domain.model.timesheet.Holidays;
+import ponto.domain.model.timesheet.TimesheetRules;
+import ponto.application.port.out.AttachmentRepository;
+import ponto.application.port.out.DocumentRepository;
+import ponto.domain.model.documents.DocFile;
+import ponto.domain.model.documents.DocTag;
+import ponto.domain.model.kanban.KanbanCardFile;
+import ponto.domain.model.notes.NoteFile;
 import java.time.LocalDate;
-import java.util.*;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 /**
  * Hexagonal Composition Root: wires all driven adapters (persistence, storage, AI, cache, export)
  * into CQRS use cases and exposes them through the {@link CompanyScope} inbound port.
+ * Construction is delegated to one package-private wiring class per context.
  */
 public final class PontoApplication implements CompanyScope {
 
@@ -58,102 +57,25 @@ public final class PontoApplication implements CompanyScope {
     private final EmbeddingPort embedder;
     private final ReportExporterPort reportExporter;
     private final VaultBackupPort vaultBackup;
+    private final Holidays calendar;
 
     private volatile String cachedOffRaw;
     private volatile Set<LocalDate> cachedOffSet = Set.of();
 
-    // Inbound ports (CQRS Use Cases & Queries)
-    private final RegisterEntryUseCase registerEntry;
-    private final UpdateEntryUseCase updateEntry;
-    private final DeleteEntryUseCase deleteEntry;
-    private final DeleteDayUseCase deleteDay;
-    private final SetDayFlagUseCase setDayFlag;
-    private final InspectEntryUseCase inspectEntry;
-    private final GetHomeQuery getHome;
-    private final ListEntriesQuery listEntries;
-    private final GetBankSnapshotQuery getBankSnapshot;
-    private final GetDayDetailsQuery getDayDetails;
-    private final GenerateReportQuery generateReport;
-
-    private final CreateCompanyUseCase createCompany;
-    private final UpdateCompanyUseCase updateCompany;
-    private final DeleteCompanyUseCase deleteCompany;
-    private final ActivateCompanyUseCase activateCompany;
-    private final ListCompaniesQuery listCompanies;
-    private final GetCompanyQuery getCompany;
-
-    private final CreateNoteUseCase createNote;
-    private final UpdateNoteUseCase updateNote;
-    private final MoveNoteUseCase moveNote;
-    private final DeleteNoteUseCase deleteNote;
-    private final ManageNoteTagsUseCase manageNoteTags;
-    private final ManageTagsUseCase manageTags;
-    private final ManageFoldersUseCase manageFolders;
-    private final RestoreNoteRevisionUseCase restoreNoteRevision;
-    private final ManageNoteTemplatesUseCase manageNoteTemplates;
-    private final GetNoteQuery getNote;
-    private final ListNotesQuery listNotes;
-    private final SearchNotesQuery searchNotes;
-    private final ListNoteRevisionsQuery listNoteRevisions;
-    private final GetNoteLinksQuery getNoteLinks;
-    private final ListTagsQuery listTags;
-    private final ListFoldersQuery listFolders;
-    private final ListNoteTemplatesQuery listNoteTemplates;
-
-    private final ManageKanbanColumnUseCase manageKanbanColumn;
-    private final CreateKanbanCardUseCase createKanbanCard;
-    private final UpdateKanbanCardUseCase updateKanbanCard;
-    private final MoveKanbanCardUseCase moveKanbanCard;
-    private final BlockKanbanCardUseCase blockKanbanCard;
-    private final DeleteKanbanCardUseCase deleteKanbanCard;
-    private final GetKanbanBoardQuery getKanbanBoard;
-
-    private final UploadAttachmentUseCase uploadAttachment;
-    private final DeleteAttachmentUseCase deleteAttachment;
-    private final RetryStorageJobsUseCase retryStorageJobs;
-    private final ListAttachmentsQuery listAttachments;
-    private final DownloadAttachmentQuery downloadAttachment;
-    private final GetStorageStatusQuery getStorageStatus;
-
-    private final ListDocumentsQuery listDocuments;
-    private final ManageDocumentsUseCase manageDocuments;
-    private final DownloadDocumentQuery downloadDocument;
-    private final ManageDocTagsUseCase manageDocTags;
-
-    private final GetDailySnapshotQuery getDailySnapshot;
-    private final GenerateDailyDigestUseCase generateDailyDigest;
-
-    private final SealVaultUseCase sealVault;
-    private final CreateVaultItemUseCase createVaultItem;
-    private final ImportVaultItemsUseCase importVaultItems;
-    private final UpdateVaultItemUseCase updateVaultItem;
-    private final DeleteVaultItemUseCase deleteVaultItem;
-    private final WipeCompanyVaultUseCase wipeCompanyVault;
-    private final RekeyVaultUseCase rekeyVault;
-    private final GetVaultMetaQuery getVaultMeta;
-    private final ListVaultItemsQuery listVaultItems;
-    private final GetVaultItemQuery getVaultItem;
-
-    private final GetAssistStatusQuery getAssistStatus;
-    private final SuggestNoteTagsQuery suggestNoteTags;
-    private final SuggestJustificationQuery suggestJustification;
-
-    private final GetConfigQuery getConfig;
-    private final UpdateConfigUseCase updateConfig;
-    private final GetHealthQuery getHealth;
-
-    private final GetHttpClientCollectionQuery getHttpClientCollection;
-    private final SaveHttpClientCollectionUseCase saveHttpClientCollection;
-
-    private final GetSqlClientConnectionsQuery getSqlClientConnections;
-    private final SaveSqlClientConnectionsUseCase saveSqlClientConnections;
-
-    private final ListTicketsQuery listTickets;
-    private final CreateTicketUseCase createTicket;
-    private final UpdateTicketUseCase updateTicket;
-    private final DeleteTicketUseCase deleteTicket;
-
-    private final SearchProvider search;
+    private final TimesheetWiring timesheet;
+    private final CompanyWiring company;
+    private final NotesWiring notes;
+    private final KanbanWiring kanban;
+    private final FilesWiring files;
+    private final DocumentsWiring documents;
+    private final DiarioWiring diario;
+    private final VaultWiring vault;
+    private final AssistWiring assistW;
+    private final ConfigWiring config;
+    private final HttpClientWiring httpClient;
+    private final SqlClientWiring sqlClient;
+    private final TicketsWiring tickets;
+    private final SearchWiring search;
 
     public PontoApplication(Db db) {
         this(db, Assist.env(), Embedder.env());
@@ -196,120 +118,32 @@ public final class PontoApplication implements CompanyScope {
         SqlClientStore sqlClientRepo = new SqlClientStore(db, lock);
         SupportTicketsStore ticketsRepo = new SupportTicketsStore(db, lock);
 
-        Holidays calendar = new Holidays(
+        calendar = new Holidays(
                 () -> TimesheetRules.offDates(companiesRepo.active().off()),
                 () -> extraOffDays(companiesRepo));
         Diario diarioRepo = new Diario(db, lock, timesheetRepo, calendar);
 
-        // Company use cases
-        this.createCompany = new CreateCompanyInteractor(companiesRepo, cache);
-        this.updateCompany = new UpdateCompanyInteractor(companiesRepo, cache);
-        this.deleteCompany = new DeleteCompanyInteractor(companiesRepo, cache, id -> {
+        // Context wirings (order matters: config → timesheet → cross-context consumers)
+        config = new ConfigWiring(db, companiesRepo, timesheetRepo, attachments, calendar, cache);
+        timesheet = new TimesheetWiring(db, timesheetRepo, cache, calendar,
+                companiesRepo::active, config.getConfig()::who);
+        company = new CompanyWiring(companiesRepo, cache, id -> {
             synchronized (lock) { scopedApps.remove(id); }
         });
-        this.activateCompany = new ActivateCompanyInteractor(companiesRepo, cache);
-        this.listCompanies = new ListCompaniesInteractor(companiesRepo);
-        this.getCompany = new GetCompanyInteractor(companiesRepo);
-
-        // Config & Health use cases
-        this.getConfig = new GetConfigInteractor(db, db, db, companiesRepo, timesheetRepo, attachments, calendar);
-        this.updateConfig = new UpdateConfigInteractor(db, db, db, companiesRepo, cache, getConfig);
-        this.getHealth = new GetHealthInteractor(db);
-
-        // Timesheet use cases
-        this.registerEntry = new RegisterEntryInteractor(db, timesheetRepo, cache, db::company);
-        this.updateEntry = new UpdateEntryInteractor(db, timesheetRepo, cache, db::company);
-        this.deleteEntry = new DeleteEntryInteractor(db, timesheetRepo, cache, db::company);
-        this.deleteDay = new DeleteDayInteractor(db, timesheetRepo, cache, db::company);
-        this.setDayFlag = new SetDayFlagInteractor(db, timesheetRepo, cache, db::company);
-        this.inspectEntry = new InspectEntryInteractor(db, timesheetRepo);
-        this.getHome = new GetHomeInteractor(db, timesheetRepo, db, cache, calendar, companiesRepo::active, getConfig::who);
-        this.listEntries = new ListEntriesInteractor(db, timesheetRepo, cache, db::company, calendar, companiesRepo::active);
-        this.getBankSnapshot = new GetBankSnapshotInteractor(db, timesheetRepo, cache, db::company, calendar, companiesRepo::active);
-        this.getDayDetails = new GetDayDetailsInteractor(db, timesheetRepo, calendar, companiesRepo::active);
-        this.generateReport = new GenerateReportInteractor(db, timesheetRepo, db, calendar, getBankSnapshot, companiesRepo::active, getConfig::who);
-
-        // Notes use cases
-        this.createNote = new CreateNoteInteractor(notesRepo, cache, db::company);
-        this.updateNote = new UpdateNoteInteractor(notesRepo, cache, db::company);
-        this.moveNote = new MoveNoteInteractor(notesRepo, cache, db::company);
-        this.deleteNote = new DeleteNoteInteractor(db, notesRepo, attachments, cache, db::company);
-        this.manageNoteTags = new ManageNoteTagsInteractor(notesRepo, cache, db::company);
-        this.manageTags = new ManageTagsInteractor(notesRepo, cache, db::company);
-        this.manageFolders = new ManageFoldersInteractor(db, notesRepo, cache, db::company);
-        this.restoreNoteRevision = new RestoreNoteRevisionInteractor(notesRepo, cache, db::company);
-        this.manageNoteTemplates = new ManageNoteTemplatesInteractor(notesRepo, cache, db::company);
-        this.getNote = new GetNoteInteractor(notesRepo);
-        this.listNotes = new ListNotesInteractor(notesRepo, cache, db::company);
-        this.searchNotes = new SearchNotesInteractor(notesRepo, embedder);
-        this.listNoteRevisions = new ListNoteRevisionsInteractor(notesRepo);
-        this.getNoteLinks = new GetNoteLinksInteractor(notesRepo);
-        this.listTags = new ListTagsInteractor(notesRepo, cache, db::company);
-        this.listFolders = new ListFoldersInteractor(notesRepo, cache, db::company);
-        this.listNoteTemplates = new ListNoteTemplatesInteractor(notesRepo, cache, db::company);
-
-        // Kanban use cases
-        this.manageKanbanColumn = new ManageKanbanColumnInteractor(db, kanbanRepo, attachments, cache, db::company);
-        this.createKanbanCard = new CreateKanbanCardInteractor(kanbanRepo, cache, db::company);
-        this.updateKanbanCard = new UpdateKanbanCardInteractor(kanbanRepo, cache, db::company);
-        this.moveKanbanCard = new MoveKanbanCardInteractor(kanbanRepo, cache, db::company);
-        this.blockKanbanCard = new BlockKanbanCardInteractor(kanbanRepo, cache, db::company);
-        this.deleteKanbanCard = new DeleteKanbanCardInteractor(db, kanbanRepo, attachments, cache, db::company);
-        this.getKanbanBoard = new GetKanbanBoardInteractor(kanbanRepo, cache, db::company);
-
-        // Files / Attachments use cases
-        this.uploadAttachment = new UploadAttachmentInteractor(attachments, cache, db::company);
-        this.deleteAttachment = new DeleteAttachmentInteractor(attachments, cache, db::company);
-        this.retryStorageJobs = new RetryStorageJobsInteractor(attachments);
-        this.listAttachments = new ListAttachmentsInteractor(attachments, db::company);
-        this.downloadAttachment = new DownloadAttachmentInteractor(attachments, db::company);
-        this.getStorageStatus = new GetStorageStatusInteractor(attachments);
-
-        // Documents use cases
-        this.listDocuments = new ListDocumentsInteractor(attachments, db::company);
-        this.manageDocuments = new ManageDocumentsInteractor(attachments, db::company);
-        this.downloadDocument = new DownloadDocumentInteractor(attachments, db::company);
-        this.manageDocTags = new ManageDocTagsInteractor(attachments, db::company);
-
-        // Diario use cases
-        this.getDailySnapshot = new GetDailySnapshotInteractor(diarioRepo, cache, db::company,
-                getBankSnapshot::dailyMinutes, getDayDetails::falta, getDayDetails::normal);
-        this.generateDailyDigest = new GenerateDailyDigestInteractor(diarioRepo, assist, cache, db::company,
-                getBankSnapshot::dailyMinutes, getDayDetails::falta, getDayDetails::normal);
-
-        // Vault use cases
-        this.sealVault = new SealVaultInteractor(vaultRepo);
-        this.createVaultItem = new CreateVaultItemInteractor(vaultRepo);
-        this.importVaultItems = new ImportVaultItemsInteractor(vaultRepo);
-        this.updateVaultItem = new UpdateVaultItemInteractor(vaultRepo);
-        this.deleteVaultItem = new DeleteVaultItemInteractor(vaultRepo);
-        this.wipeCompanyVault = new WipeCompanyVaultInteractor(vaultRepo);
-        this.rekeyVault = new RekeyVaultInteractor(vaultRepo);
-        this.getVaultMeta = new GetVaultMetaInteractor(vaultRepo);
-        this.listVaultItems = new ListVaultItemsInteractor(vaultRepo);
-        this.getVaultItem = new GetVaultItemInteractor(vaultRepo);
-
-        // Assist use cases
-        this.getAssistStatus = new GetAssistStatusInteractor(assist);
-        this.suggestNoteTags = new SuggestNoteTagsInteractor(assist);
-        this.suggestJustification = new SuggestJustificationInteractor(assist);
-
-        // HttpClient Collection use cases
-        this.getHttpClientCollection = new GetHttpClientCollectionInteractor(httpClientRepo);
-        this.saveHttpClientCollection = new SaveHttpClientCollectionInteractor(httpClientRepo);
-
-        // SqlClient Connections use cases
-        this.getSqlClientConnections = new GetSqlClientConnectionsInteractor(sqlClientRepo);
-        this.saveSqlClientConnections = new SaveSqlClientConnectionsInteractor(sqlClientRepo);
-
-        // Support Tickets use cases
-        this.listTickets = new ListTicketsInteractor(ticketsRepo, cache, db::company);
-        this.createTicket = new CreateTicketInteractor(ticketsRepo, cache, db::company);
-        this.updateTicket = new UpdateTicketInteractor(ticketsRepo, cache, db::company);
-        this.deleteTicket = new DeleteTicketInteractor(ticketsRepo, cache, db::company);
-
-        // Unified search across notes, tickets, kanban cards and documents.
-        this.search = new GlobalSearchInteractor(searchNotes, listTickets, getKanbanBoard, listDocuments);
+        notes = new NotesWiring(db, notesRepo, attachments, cache, embedder);
+        kanban = new KanbanWiring(db, kanbanRepo, attachments, cache);
+        files = new FilesWiring(db, attachments, cache);
+        documents = new DocumentsWiring(db, attachments);
+        diario = new DiarioWiring(db, diarioRepo, cache,
+                timesheet.getBankSnapshot()::dailyMinutes,
+                timesheet.getDayDetails()::falta, timesheet.getDayDetails()::normal, assist);
+        vault = new VaultWiring(vaultRepo);
+        assistW = new AssistWiring(assist);
+        httpClient = new HttpClientWiring(httpClientRepo);
+        sqlClient = new SqlClientWiring(sqlClientRepo);
+        tickets = new TicketsWiring(db, ticketsRepo, cache);
+        search = new SearchWiring(notes.searchNotes(), tickets.listTickets(), kanban.getKanbanBoard(),
+                documents.listDocuments(), timesheet.listEntries());
     }
 
     private Set<LocalDate> extraOffDays(CompaniesStore companiesRepo) {
@@ -331,7 +165,7 @@ public final class PontoApplication implements CompanyScope {
 
     @Override
     public PontoApplication forCompany(int id) {
-        getCompany.byId(id); // throws NotFound for a stale client id; throws before the lock
+        company.getCompany().byId(id); // throws NotFound for a stale client id; throws before the lock
         PontoApplication hit = scopedApps.get(id);
         if (hit != null) return hit;
         synchronized (lock) {
@@ -350,96 +184,96 @@ public final class PontoApplication implements CompanyScope {
     @Override public void startBackgroundWorkers() { attachments.start(); }
     @Override public void closeResources() { attachments.close(); }
 
-    @Override public RegisterEntryUseCase registerEntry() { return registerEntry; }
-    @Override public UpdateEntryUseCase updateEntry() { return updateEntry; }
-    @Override public DeleteEntryUseCase deleteEntry() { return deleteEntry; }
-    @Override public DeleteDayUseCase deleteDay() { return deleteDay; }
-    @Override public SetDayFlagUseCase setDayFlag() { return setDayFlag; }
-    @Override public InspectEntryUseCase inspectEntry() { return inspectEntry; }
-    @Override public GetHomeQuery getHome() { return getHome; }
-    @Override public ListEntriesQuery listEntries() { return listEntries; }
-    @Override public GetBankSnapshotQuery getBankSnapshot() { return getBankSnapshot; }
-    @Override public GetDayDetailsQuery getDayDetails() { return getDayDetails; }
-    @Override public GenerateReportQuery generateReport() { return generateReport; }
+    @Override public ponto.application.port.in.timesheet.RegisterEntryUseCase registerEntry() { return timesheet.registerEntry(); }
+    @Override public ponto.application.port.in.timesheet.UpdateEntryUseCase updateEntry() { return timesheet.updateEntry(); }
+    @Override public ponto.application.port.in.timesheet.DeleteEntryUseCase deleteEntry() { return timesheet.deleteEntry(); }
+    @Override public ponto.application.port.in.timesheet.DeleteDayUseCase deleteDay() { return timesheet.deleteDay(); }
+    @Override public ponto.application.port.in.timesheet.SetDayFlagUseCase setDayFlag() { return timesheet.setDayFlag(); }
+    @Override public ponto.application.port.in.timesheet.InspectEntryUseCase inspectEntry() { return timesheet.inspectEntry(); }
+    @Override public ponto.application.port.in.timesheet.GetHomeQuery getHome() { return timesheet.getHome(); }
+    @Override public ponto.application.port.in.timesheet.ListEntriesQuery listEntries() { return timesheet.listEntries(); }
+    @Override public ponto.application.port.in.timesheet.GetBankSnapshotQuery getBankSnapshot() { return timesheet.getBankSnapshot(); }
+    @Override public ponto.application.port.in.timesheet.GetDayDetailsQuery getDayDetails() { return timesheet.getDayDetails(); }
+    @Override public ponto.application.port.in.timesheet.GenerateReportQuery generateReport() { return timesheet.generateReport(); }
 
-    @Override public CreateCompanyUseCase createCompany() { return createCompany; }
-    @Override public UpdateCompanyUseCase updateCompany() { return updateCompany; }
-    @Override public DeleteCompanyUseCase deleteCompany() { return deleteCompany; }
-    @Override public ActivateCompanyUseCase activateCompany() { return activateCompany; }
-    @Override public ListCompaniesQuery listCompanies() { return listCompanies; }
-    @Override public GetCompanyQuery getCompany() { return getCompany; }
+    @Override public ponto.application.port.in.company.CreateCompanyUseCase createCompany() { return company.createCompany(); }
+    @Override public ponto.application.port.in.company.UpdateCompanyUseCase updateCompany() { return company.updateCompany(); }
+    @Override public ponto.application.port.in.company.DeleteCompanyUseCase deleteCompany() { return company.deleteCompany(); }
+    @Override public ponto.application.port.in.company.ActivateCompanyUseCase activateCompany() { return company.activateCompany(); }
+    @Override public ponto.application.port.in.company.ListCompaniesQuery listCompanies() { return company.listCompanies(); }
+    @Override public ponto.application.port.in.company.GetCompanyQuery getCompany() { return company.getCompany(); }
 
-    @Override public CreateNoteUseCase createNote() { return createNote; }
-    @Override public UpdateNoteUseCase updateNote() { return updateNote; }
-    @Override public MoveNoteUseCase moveNote() { return moveNote; }
-    @Override public DeleteNoteUseCase deleteNote() { return deleteNote; }
-    @Override public ManageNoteTagsUseCase manageNoteTags() { return manageNoteTags; }
-    @Override public ManageTagsUseCase manageTags() { return manageTags; }
-    @Override public ManageFoldersUseCase manageFolders() { return manageFolders; }
-    @Override public RestoreNoteRevisionUseCase restoreNoteRevision() { return restoreNoteRevision; }
-    @Override public ManageNoteTemplatesUseCase manageNoteTemplates() { return manageNoteTemplates; }
-    @Override public GetNoteQuery getNote() { return getNote; }
-    @Override public ListNotesQuery listNotes() { return listNotes; }
-    @Override public SearchNotesQuery searchNotes() { return searchNotes; }
-    @Override public ListNoteRevisionsQuery listNoteRevisions() { return listNoteRevisions; }
-    @Override public GetNoteLinksQuery getNoteLinks() { return getNoteLinks; }
-    @Override public ListTagsQuery listTags() { return listTags; }
-    @Override public ListFoldersQuery listFolders() { return listFolders; }
-    @Override public ListNoteTemplatesQuery listNoteTemplates() { return listNoteTemplates; }
+    @Override public ponto.application.port.in.notes.CreateNoteUseCase createNote() { return notes.createNote(); }
+    @Override public ponto.application.port.in.notes.UpdateNoteUseCase updateNote() { return notes.updateNote(); }
+    @Override public ponto.application.port.in.notes.MoveNoteUseCase moveNote() { return notes.moveNote(); }
+    @Override public ponto.application.port.in.notes.DeleteNoteUseCase deleteNote() { return notes.deleteNote(); }
+    @Override public ponto.application.port.in.notes.ManageNoteTagsUseCase manageNoteTags() { return notes.manageNoteTags(); }
+    @Override public ponto.application.port.in.notes.ManageTagsUseCase manageTags() { return notes.manageTags(); }
+    @Override public ponto.application.port.in.notes.ManageFoldersUseCase manageFolders() { return notes.manageFolders(); }
+    @Override public ponto.application.port.in.notes.RestoreNoteRevisionUseCase restoreNoteRevision() { return notes.restoreNoteRevision(); }
+    @Override public ponto.application.port.in.notes.ManageNoteTemplatesUseCase manageNoteTemplates() { return notes.manageNoteTemplates(); }
+    @Override public ponto.application.port.in.notes.GetNoteQuery getNote() { return notes.getNote(); }
+    @Override public ponto.application.port.in.notes.ListNotesQuery listNotes() { return notes.listNotes(); }
+    @Override public ponto.application.port.in.notes.SearchNotesQuery searchNotes() { return notes.searchNotes(); }
+    @Override public ponto.application.port.in.notes.ListNoteRevisionsQuery listNoteRevisions() { return notes.listNoteRevisions(); }
+    @Override public ponto.application.port.in.notes.GetNoteLinksQuery getNoteLinks() { return notes.getNoteLinks(); }
+    @Override public ponto.application.port.in.notes.ListTagsQuery listTags() { return notes.listTags(); }
+    @Override public ponto.application.port.in.notes.ListFoldersQuery listFolders() { return notes.listFolders(); }
+    @Override public ponto.application.port.in.notes.ListNoteTemplatesQuery listNoteTemplates() { return notes.listNoteTemplates(); }
 
-    @Override public ManageKanbanColumnUseCase manageKanbanColumn() { return manageKanbanColumn; }
-    @Override public CreateKanbanCardUseCase createKanbanCard() { return createKanbanCard; }
-    @Override public UpdateKanbanCardUseCase updateKanbanCard() { return updateKanbanCard; }
-    @Override public MoveKanbanCardUseCase moveKanbanCard() { return moveKanbanCard; }
-    @Override public BlockKanbanCardUseCase blockKanbanCard() { return blockKanbanCard; }
-    @Override public DeleteKanbanCardUseCase deleteKanbanCard() { return deleteKanbanCard; }
-    @Override public GetKanbanBoardQuery getKanbanBoard() { return getKanbanBoard; }
+    @Override public ponto.application.port.in.kanban.ManageKanbanColumnUseCase manageKanbanColumn() { return kanban.manageKanbanColumn(); }
+    @Override public ponto.application.port.in.kanban.CreateKanbanCardUseCase createKanbanCard() { return kanban.createKanbanCard(); }
+    @Override public ponto.application.port.in.kanban.UpdateKanbanCardUseCase updateKanbanCard() { return kanban.updateKanbanCard(); }
+    @Override public ponto.application.port.in.kanban.MoveKanbanCardUseCase moveKanbanCard() { return kanban.moveKanbanCard(); }
+    @Override public ponto.application.port.in.kanban.BlockKanbanCardUseCase blockKanbanCard() { return kanban.blockKanbanCard(); }
+    @Override public ponto.application.port.in.kanban.DeleteKanbanCardUseCase deleteKanbanCard() { return kanban.deleteKanbanCard(); }
+    @Override public ponto.application.port.in.kanban.GetKanbanBoardQuery getKanbanBoard() { return kanban.getKanbanBoard(); }
 
-    @Override public UploadAttachmentUseCase uploadAttachment() { return uploadAttachment; }
-    @Override public DeleteAttachmentUseCase deleteAttachment() { return deleteAttachment; }
-    @Override public RetryStorageJobsUseCase retryStorageJobs() { return retryStorageJobs; }
-    @Override public ListAttachmentsQuery listAttachments() { return listAttachments; }
-    @Override public DownloadAttachmentQuery downloadAttachment() { return downloadAttachment; }
-    @Override public GetStorageStatusQuery getStorageStatus() { return getStorageStatus; }
+    @Override public ponto.application.port.in.files.UploadAttachmentUseCase uploadAttachment() { return files.uploadAttachment(); }
+    @Override public ponto.application.port.in.files.DeleteAttachmentUseCase deleteAttachment() { return files.deleteAttachment(); }
+    @Override public ponto.application.port.in.files.RetryStorageJobsUseCase retryStorageJobs() { return files.retryStorageJobs(); }
+    @Override public ponto.application.port.in.files.ListAttachmentsQuery listAttachments() { return files.listAttachments(); }
+    @Override public ponto.application.port.in.files.DownloadAttachmentQuery downloadAttachment() { return files.downloadAttachment(); }
+    @Override public ponto.application.port.in.files.GetStorageStatusQuery getStorageStatus() { return files.getStorageStatus(); }
 
-    @Override public ListDocumentsQuery listDocuments() { return listDocuments; }
-    @Override public ManageDocumentsUseCase manageDocuments() { return manageDocuments; }
-    @Override public DownloadDocumentQuery downloadDocument() { return downloadDocument; }
-    @Override public ManageDocTagsUseCase manageDocTags() { return manageDocTags; }
+    @Override public ponto.application.port.in.documents.ListDocumentsQuery listDocuments() { return documents.listDocuments(); }
+    @Override public ponto.application.port.in.documents.ManageDocumentsUseCase manageDocuments() { return documents.manageDocuments(); }
+    @Override public ponto.application.port.in.documents.DownloadDocumentQuery downloadDocument() { return documents.downloadDocument(); }
+    @Override public ponto.application.port.in.documents.ManageDocTagsUseCase manageDocTags() { return documents.manageDocTags(); }
 
-    @Override public GetDailySnapshotQuery getDailySnapshot() { return getDailySnapshot; }
-    @Override public GenerateDailyDigestUseCase generateDailyDigest() { return generateDailyDigest; }
+    @Override public ponto.application.port.in.diario.GetDailySnapshotQuery getDailySnapshot() { return diario.getDailySnapshot(); }
+    @Override public ponto.application.port.in.diario.GenerateDailyDigestUseCase generateDailyDigest() { return diario.generateDailyDigest(); }
 
-    @Override public SealVaultUseCase sealVault() { return sealVault; }
-    @Override public CreateVaultItemUseCase createVaultItem() { return createVaultItem; }
-    @Override public ImportVaultItemsUseCase importVaultItems() { return importVaultItems; }
-    @Override public UpdateVaultItemUseCase updateVaultItem() { return updateVaultItem; }
-    @Override public DeleteVaultItemUseCase deleteVaultItem() { return deleteVaultItem; }
-    @Override public WipeCompanyVaultUseCase wipeCompanyVault() { return wipeCompanyVault; }
-    @Override public RekeyVaultUseCase rekeyVault() { return rekeyVault; }
-    @Override public GetVaultMetaQuery getVaultMeta() { return getVaultMeta; }
-    @Override public ListVaultItemsQuery listVaultItems() { return listVaultItems; }
-    @Override public GetVaultItemQuery getVaultItem() { return getVaultItem; }
+    @Override public ponto.application.port.in.vault.SealVaultUseCase sealVault() { return vault.sealVault(); }
+    @Override public ponto.application.port.in.vault.CreateVaultItemUseCase createVaultItem() { return vault.createVaultItem(); }
+    @Override public ponto.application.port.in.vault.ImportVaultItemsUseCase importVaultItems() { return vault.importVaultItems(); }
+    @Override public ponto.application.port.in.vault.UpdateVaultItemUseCase updateVaultItem() { return vault.updateVaultItem(); }
+    @Override public ponto.application.port.in.vault.DeleteVaultItemUseCase deleteVaultItem() { return vault.deleteVaultItem(); }
+    @Override public ponto.application.port.in.vault.WipeCompanyVaultUseCase wipeCompanyVault() { return vault.wipeCompanyVault(); }
+    @Override public ponto.application.port.in.vault.RekeyVaultUseCase rekeyVault() { return vault.rekeyVault(); }
+    @Override public ponto.application.port.in.vault.GetVaultMetaQuery getVaultMeta() { return vault.getVaultMeta(); }
+    @Override public ponto.application.port.in.vault.ListVaultItemsQuery listVaultItems() { return vault.listVaultItems(); }
+    @Override public ponto.application.port.in.vault.GetVaultItemQuery getVaultItem() { return vault.getVaultItem(); }
 
-    @Override public GetAssistStatusQuery getAssistStatus() { return getAssistStatus; }
-    @Override public SuggestNoteTagsQuery suggestNoteTags() { return suggestNoteTags; }
-    @Override public SuggestJustificationQuery suggestJustification() { return suggestJustification; }
+    @Override public ponto.application.port.in.assist.GetAssistStatusQuery getAssistStatus() { return assistW.getAssistStatus(); }
+    @Override public ponto.application.port.in.assist.SuggestNoteTagsQuery suggestNoteTags() { return assistW.suggestNoteTags(); }
+    @Override public ponto.application.port.in.assist.SuggestJustificationQuery suggestJustification() { return assistW.suggestJustification(); }
 
-    @Override public GetConfigQuery getConfig() { return getConfig; }
-    @Override public UpdateConfigUseCase updateConfig() { return updateConfig; }
-    @Override public GetHealthQuery getHealth() { return getHealth; }
+    @Override public ponto.application.port.in.config.GetConfigQuery getConfig() { return config.getConfig(); }
+    @Override public ponto.application.port.in.config.UpdateConfigUseCase updateConfig() { return config.updateConfig(); }
+    @Override public ponto.application.port.in.config.GetHealthQuery getHealth() { return config.getHealth(); }
 
-    @Override public GetHttpClientCollectionQuery getHttpClientCollection() { return getHttpClientCollection; }
-    @Override public SaveHttpClientCollectionUseCase saveHttpClientCollection() { return saveHttpClientCollection; }
+    @Override public ponto.application.port.in.httpclient.GetHttpClientCollectionQuery getHttpClientCollection() { return httpClient.getHttpClientCollection(); }
+    @Override public ponto.application.port.in.httpclient.SaveHttpClientCollectionUseCase saveHttpClientCollection() { return httpClient.saveHttpClientCollection(); }
 
-    @Override public GetSqlClientConnectionsQuery getSqlClientConnections() { return getSqlClientConnections; }
-    @Override public SaveSqlClientConnectionsUseCase saveSqlClientConnections() { return saveSqlClientConnections; }
+    @Override public ponto.application.port.in.sqlclient.GetSqlClientConnectionsQuery getSqlClientConnections() { return sqlClient.getSqlClientConnections(); }
+    @Override public ponto.application.port.in.sqlclient.SaveSqlClientConnectionsUseCase saveSqlClientConnections() { return sqlClient.saveSqlClientConnections(); }
 
-    @Override public ListTicketsQuery listTickets() { return listTickets; }
-    @Override public SearchProvider search() { return search; }
-    @Override public CreateTicketUseCase createTicket() { return createTicket; }
-    @Override public UpdateTicketUseCase updateTicket() { return updateTicket; }
-    @Override public DeleteTicketUseCase deleteTicket() { return deleteTicket; }
+    @Override public ponto.application.port.in.tickets.ListTicketsQuery listTickets() { return tickets.listTickets(); }
+    @Override public ponto.application.port.in.SearchProvider search() { return search.search(); }
+    @Override public ponto.application.port.in.tickets.CreateTicketUseCase createTicket() { return tickets.createTicket(); }
+    @Override public ponto.application.port.in.tickets.UpdateTicketUseCase updateTicket() { return tickets.updateTicket(); }
+    @Override public ponto.application.port.in.tickets.DeleteTicketUseCase deleteTicket() { return tickets.deleteTicket(); }
 
     @Override public ReportExporterPort reportExporter() { return reportExporter; }
     @Override public VaultBackupPort vaultBackup() { return vaultBackup; }

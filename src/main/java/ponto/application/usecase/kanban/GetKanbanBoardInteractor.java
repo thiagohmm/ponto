@@ -3,10 +3,10 @@ package ponto.application.usecase.kanban;
 import ponto.application.port.in.kanban.GetKanbanBoardQuery;
 import ponto.application.port.out.KanbanRepository;
 import ponto.application.port.out.ReadCachePort;
-import ponto.domain.model.CacheDomain;
-import ponto.domain.model.KanbanCard;
-import ponto.domain.model.KanbanColumn;
-import ponto.domain.model.Str;
+import ponto.domain.model.common.CacheDomain;
+import ponto.domain.model.kanban.KanbanCard;
+import ponto.domain.model.kanban.KanbanColumn;
+import ponto.domain.model.common.Str;
 
 import java.time.LocalDate;
 import java.util.List;

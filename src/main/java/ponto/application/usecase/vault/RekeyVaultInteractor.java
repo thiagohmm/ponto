@@ -3,8 +3,8 @@ package ponto.application.usecase.vault;
 import ponto.application.port.in.vault.RekeyVaultUseCase;
 import ponto.application.port.out.VaultRepository;
 import ponto.domain.exception.VaultSealed;
-import ponto.domain.model.VaultMeta;
-import ponto.domain.model.VaultRewrap;
+import ponto.domain.model.vault.VaultMeta;
+import ponto.domain.model.vault.VaultRewrap;
 import java.util.List;
 
 public final class RekeyVaultInteractor implements RekeyVaultUseCase {

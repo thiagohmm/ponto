@@ -1,5 +1,8 @@
 package ponto.domain.model;
 
+import ponto.domain.model.vault.VaultCrypto;
+import ponto.domain.model.vault.VaultPayload;
+
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIf;
 

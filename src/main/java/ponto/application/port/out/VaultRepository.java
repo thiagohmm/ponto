@@ -1,9 +1,9 @@
 package ponto.application.port.out;
 
-import ponto.domain.model.VaultDraft;
-import ponto.domain.model.VaultItem;
-import ponto.domain.model.VaultMeta;
-import ponto.domain.model.VaultRewrap;
+import ponto.domain.model.vault.VaultDraft;
+import ponto.domain.model.vault.VaultItem;
+import ponto.domain.model.vault.VaultMeta;
+import ponto.domain.model.vault.VaultRewrap;
 
 import java.util.List;
 

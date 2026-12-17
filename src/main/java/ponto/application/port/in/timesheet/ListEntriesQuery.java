@@ -1,9 +1,9 @@
 package ponto.application.port.in.timesheet;
 
-import ponto.domain.model.EntriesPage;
-import ponto.domain.model.Entry;
-import ponto.domain.model.EntryTotals;
-import ponto.domain.model.FilteredRange;
+import ponto.domain.model.timesheet.EntriesPage;
+import ponto.domain.model.timesheet.Entry;
+import ponto.domain.model.timesheet.EntryTotals;
+import ponto.domain.model.timesheet.FilteredRange;
 import java.time.LocalDate;
 import java.util.List;
 
