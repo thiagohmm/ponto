@@ -186,6 +186,30 @@ export function Dashboard({ home, bank }: { home: Home | null; bank: Bank | null
         </div>
         <div className="card dash-card">
           <div className="dash-list-head">
+            <p className="muted">Alertas</p>
+            <Link className="btn dash-more" to="/config">Limiares →</Link>
+          </div>
+          {d.loading ? <p className="muted">Carregando…</p> : d.alerts.length === 0 ? (
+            <p className="muted">Nenhum alerta por aqui.</p>
+          ) : (
+            <ul className="dash-list">
+              {d.alerts.map((a) => (
+                <li key={a.key}>
+                  <Link to={a.route} className="dash-list-link alerts-row">
+                    <span className={"alert-sev " + a.severity} aria-hidden="true" />
+                    <span className="dash-act">
+                      <span className="dash-list-title">{a.title}</span>
+                      <span className="muted dash-list-meta">{a.detail}</span>
+                    </span>
+                    <span className={"alerts-tag " + a.severity}>{a.severity}</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+        <div className="card dash-card">
+          <div className="dash-list-head">
             <p className="muted">Atividades recentes</p>
           </div>
           {d.loading ? <p className="muted">Carregando…</p> : d.activities.length === 0 ? (

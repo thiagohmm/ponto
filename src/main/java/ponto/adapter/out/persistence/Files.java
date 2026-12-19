@@ -7,6 +7,7 @@ import ponto.domain.exception.NotFound;
 import ponto.domain.exception.Problema;
 import ponto.domain.exception.StorageFailure;
 
+import ponto.domain.model.alerts.SyncFailure;
 import ponto.domain.model.documents.DocFile;
 import ponto.domain.model.documents.DocTag;
 import ponto.domain.model.kanban.KanbanCardFile;
@@ -413,6 +414,45 @@ public final class Files implements AttachmentRepository, DocumentRepository {
         return db.transaction(() -> {
             try (var q = db.conn().createStatement(); var rs = q.executeQuery("SELECT count(*) FROM object_job")) { return rs.next() ? rs.getInt(1) : 0; }
             catch (SQLException e) { throw problem(e); }
+        });
+    }
+
+    /**
+     * Files whose sync is not settled (state <> 'ready'), scoped to one company.
+     * note_file/kanban_card_file have no company_id — the join with the parent
+     * is the pattern already used across this class. The parent id lets the
+     * alerts center route to the note or card the file belongs to.
+     */
+    @Override
+    public List<SyncFailure> syncFailures(int companyId) {
+        return db.transaction(() -> {
+            String sql = "SELECT 'note' AS kind, f.id, f.note_id AS parent, f.name, f.state,"
+                    + " COALESCE(j.last_error, '') AS err, f.crea"
+                    + " FROM note_file f JOIN note n ON n.id = f.note_id"
+                    + " LEFT JOIN object_job j ON j.key = f.key"
+                    + " WHERE n.company_id = ? AND f.state <> 'ready'"
+                    + " UNION ALL"
+                    + " SELECT 'card', f.id, f.card_id, f.name, f.state, COALESCE(j.last_error, ''), f.crea"
+                    + " FROM kanban_card_file f JOIN kanban_card c ON c.id = f.card_id"
+                    + " LEFT JOIN object_job j ON j.key = f.key"
+                    + " WHERE c.company_id = ? AND f.state <> 'ready'"
+                    + " UNION ALL"
+                    + " SELECT 'doc', f.id, f.id, f.name, f.state, COALESCE(j.last_error, ''), f.crea"
+                    + " FROM doc_file f LEFT JOIN object_job j ON j.key = f.key"
+                    + " WHERE f.company_id = ? AND f.state <> 'ready'";
+            List<SyncFailure> out = new ArrayList<>();
+            try (var q = db.conn().prepareStatement(sql)) {
+                q.setInt(1, companyId);
+                q.setInt(2, companyId);
+                q.setInt(3, companyId);
+                try (var rs = q.executeQuery()) {
+                    while (rs.next()) {
+                        out.add(new SyncFailure(rs.getString("kind"), rs.getInt("id"), rs.getInt("parent"),
+                                rs.getString("name"), rs.getString("state"), rs.getString("err"), rs.getString("crea")));
+                    }
+                }
+            } catch (SQLException e) { throw problem(e); }
+            return out;
         });
     }
 

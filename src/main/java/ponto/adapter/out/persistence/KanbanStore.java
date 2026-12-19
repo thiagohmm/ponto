@@ -25,7 +25,7 @@ import java.util.Map;
 public final class KanbanStore implements KanbanRepository {
 
     private static final String COL_COLS = "id, name, position, crea";
-    private static final String CARD_COLS = "id, column_id, title, body, done, position, revision, crea, upd";
+    private static final String CARD_COLS = "id, column_id, title, body, done, due, position, revision, crea, upd";
 
     /** "Kafeine" retention: day activity older than this is pruned on every write. */
     public static final int ACTIVITY_TTL_DAYS = 5;
@@ -98,12 +98,12 @@ public final class KanbanStore implements KanbanRepository {
         });
     }
 
-    public KanbanCard updateCard(int id, String title, String body, String done, int revision) {
+    public KanbanCard updateCard(int id, String title, String body, String done, String due, int revision) {
         return db.transaction(() -> {
             mustCard(id);
-            int changed = write("UPDATE kanban_card SET title=?, body=?, done=?, revision=revision+1,"
+            int changed = write("UPDATE kanban_card SET title=?, body=?, done=?, due=?, revision=revision+1,"
                   + " upd=to_char(now(), 'YYYY-MM-DD HH24:MI:SS.MS') WHERE id=? AND company_id=? AND revision=?",
-                  nz(title), nz(body), nz(done), id, cid(), revision);
+                  nz(title), nz(body), nz(done), nz(due), id, cid(), revision);
             if (changed == 0)
                 throw new ponto.domain.exception.Conflict("Este cartão foi alterado em outro acesso. Recarregue e tente de novo.");
             KanbanCard next = mustCard(id);
@@ -412,7 +412,7 @@ public final class KanbanStore implements KanbanRepository {
 
     private static KanbanCard mapCard(ResultSet rs) throws SQLException {
         return new KanbanCard(rs.getInt("id"), rs.getInt("column_id"), nz(rs.getString("title")),
-                nz(rs.getString("body")), nz(rs.getString("done")), rs.getInt("position"), rs.getInt("revision"),
+                nz(rs.getString("body")), nz(rs.getString("done")), nz(rs.getString("due")), rs.getInt("position"), rs.getInt("revision"),
                 nz(rs.getString("crea")), nz(rs.getString("upd")), List.of());
     }
 

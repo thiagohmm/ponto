@@ -13,7 +13,7 @@ import java.sql.Statement;
  * with the final version half-way through.
  */
 public final class Migrations {
-    public static final int VERSION = 15;
+    public static final int VERSION = 16;
 
     static void apply(Db db) {
         int version = 0;
@@ -111,6 +111,15 @@ public final class Migrations {
             db.transaction(() -> {
                 // v15: seção Documentos — tabelas novas, nada existente é alterado.
                 createDocuments(db);
+                db.exec("UPDATE schema_migrations SET version = 15");
+                return null;
+            });
+            version = 15;
+        }
+        if (version == 15) {
+            db.transaction(() -> {
+                // v16: vencimento opcional do cartão kanban (ISO yyyy-MM-dd ou vazio).
+                addCardDue(db);
                 db.exec("UPDATE schema_migrations SET version = " + VERSION);
                 return null;
             });
@@ -189,7 +198,7 @@ public final class Migrations {
         db.exec("CREATE TABLE kanban_card ("
                 + "id BIGSERIAL PRIMARY KEY, column_id INTEGER NOT NULL, "
                 + "title TEXT NOT NULL DEFAULT '', body TEXT NOT NULL DEFAULT '', "
-                + "done TEXT NOT NULL DEFAULT '', position INTEGER NOT NULL DEFAULT 0, "
+                + "done TEXT NOT NULL DEFAULT '', due TEXT NOT NULL DEFAULT '', position INTEGER NOT NULL DEFAULT 0, "
                 + "revision INTEGER NOT NULL DEFAULT 1 CHECK(revision > 0), "
                 + created + ", upd TEXT NOT NULL DEFAULT to_char(now(), 'YYYY-MM-DD HH24:MI'), "
                 + company + ", UNIQUE(id, company_id), "
@@ -263,6 +272,11 @@ public final class Migrations {
     /** v10: day_digest stores a hash of the facts it was computed from. */
     static void addFactsHash(Db db) {
         db.exec("ALTER TABLE day_digest ADD COLUMN IF NOT EXISTS facts_hash TEXT NOT NULL DEFAULT ''");
+    }
+
+    /** v16: optional kanban card due date (ISO yyyy-MM-dd, empty when unset). */
+    static void addCardDue(Db db) {
+        db.exec("ALTER TABLE kanban_card ADD COLUMN IF NOT EXISTS due TEXT NOT NULL DEFAULT ''");
     }
 
     /**

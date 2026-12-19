@@ -1,4 +1,4 @@
-import type { AssistJust, AssistNoteTags, AssistStatus, Bank, Company, CompanyList, Config, DayDigest, DayInfo, Diario, DocFile, DocList, DocTag, Entry, EntryList, Folder, Home, KanbanBoard, KanbanCard, KanbanCardFile, KanbanColumn, Note, NoteBacklinks, NoteFile, NoteList, NoteLinks, NoteRevision, NoteSearchResult, NoteTemplate, SearchHit, Snippet, SqlClientConnections, Sum, SupportTicket, SupportTicketList, SupportTicketStatus, Tag, VaultMeta, VaultRecord } from "./types";
+import type { AlertSettings, AlertsView, AssistJust, AssistNoteTags, AssistStatus, Bank, Company, CompanyList, Config, DayDigest, DayInfo, Diario, DocFile, DocList, DocTag, Entry, EntryList, Folder, Home, KanbanBoard, KanbanCard, KanbanCardFile, KanbanColumn, Note, NoteBacklinks, NoteFile, NoteList, NoteLinks, NoteRevision, NoteSearchResult, NoteTemplate, SearchHit, Snippet, SqlClientConnections, Sum, SupportTicket, SupportTicketList, SupportTicketStatus, Tag, VaultMeta, VaultRecord } from "./types";
 import { ApiError } from "./types";
 
 export type EntrySave = { dia: string; tin: string; tout: string; just: string; closeOpen?: boolean; confirmMidnight?: boolean; confirmOverlap?: boolean };
@@ -61,6 +61,10 @@ export const api = {
     authReq<{ ok: boolean; user: string }>("/login", { method: "POST", body: JSON.stringify({ user, password }) }),
   logout: () => authReq<{ ok: boolean }>("/logout", { method: "POST" }),
   retryStorage: () => req<{ ok: boolean }>("/storage/retry", { method: "POST" }),
+  // ---- central de alertas -------------------------------------------------
+  alerts: () => req<AlertsView>("/alerts"),
+  saveAlertSettings: (body: AlertSettings) =>
+    req<AlertSettings>("/alerts/settings", { method: "PUT", body: JSON.stringify(body) }),
   home: () => req<Home>("/home"),
   entries: (q: { q?: string; dia?: string; n?: number; skip?: number }) => {
     const p = new URLSearchParams();
@@ -182,7 +186,7 @@ export const api = {
     req<{ ok: boolean }>("/kanban/columns/" + id, { method: "DELETE" }),
   createKanbanCard: (body: { title: string; body?: string; columnId: number }) =>
     req<KanbanCard>("/kanban/cards", { method: "POST", body: JSON.stringify(body) }),
-  updateKanbanCard: (id: number, body: { title: string; body: string; done: string; revision: number }) =>
+  updateKanbanCard: (id: number, body: { title: string; body: string; done: string; due: string; revision: number }) =>
     req<KanbanCard>("/kanban/cards/" + id, { method: "PUT", body: JSON.stringify(body) }),
   moveKanbanCard: (id: number, body: { columnId: number; position: number }) =>
     req<KanbanCard>("/kanban/cards/" + id + "/move", { method: "PUT", body: JSON.stringify(body) }),

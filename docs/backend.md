@@ -20,7 +20,7 @@ Requisitos: Java 25, PostgreSQL rodando. Maven só serve para compilar.
 | Pacote | Papel | Regras |
 |---|---|---|
 | `ponto` (raiz) | `Main` (entrada), `HealthCheck`, `Ver` | Mantém o contrato de entrada do JAR (`ponto.Main`). |
-| `domain` | `model` (records + regras puras, um subpacote por subdomínio: `common`, `timesheet`, `notes`, `kanban`, `documents`, `vault`, `tickets`, `company`, `diario`, `search`) e `exception` (`Bad`, `NotFound`, `Conflict`, `NeedConfirm`, `VaultSealed`, `StorageFailure`, `Problema`, `Eof`) | Zero dependências de frameworks ou camadas externas. |
+| `domain` | `model` (records + regras puras, um subpacote por subdomínio: `common`, `timesheet`, `notes`, `kanban`, `documents`, `vault`, `tickets`, `company`, `diario`, `search`, `alerts`) e `exception` (`Bad`, `NotFound`, `Conflict`, `NeedConfirm`, `VaultSealed`, `StorageFailure`, `Problema`, `Eof`) | Zero dependências de frameworks ou camadas externas. |
 | `application` | `port.in` (`CompanyScope` + Commands/Queries CQRS), `port.out` (repositórios, storage, AI, export, transação, cache) e `usecase` (Interactors CQRS) | Depende **apenas** de `domain` e JDK. Testável em memória sem banco (`PureUseCaseUnitTest`). |
 | `adapter.in` | `web` (`Web`, `Auth`, `TrustedProxy`, `Json`, `Json3`, `*Routes`) e `cli` (`App`, `In`, `Out`) | Fala **apenas** com `application.port.in` e `domain` — nunca importa `adapter.out`. |
 | `adapter.out` | `persistence` (`Db`, `Migrations`, `Repo`, `*Store`, `Files`, `Diario`), `storage` (`Minio`), `ai` (`Assist`, `Embedder`), `export` (`Pdf`, `Xls`, `Csv`, `ReportExportAdapter`, `VaultFileAdapter`), `cache` (`ReadCache`) | Implementa `application.port.out`; único lugar com SQL, S3, Ollama e geração de arquivos. |
@@ -59,6 +59,8 @@ Requisitos: Java 25, PostgreSQL rodando. Maven só serve para compilar.
 | `GET/POST /api/tickets` · `PUT/DELETE /api/tickets/{id}` · `PATCH /api/tickets/{id}/status` | Chamados de suporte por empresa (`SupportTicketRoutes`), com filtros (`q`, `status`, `system`) e vínculos opcionais para Nota e Card do Kanban |
 | `GET /api/search?q=` | Pesquisa global `Ctrl`/`Cmd`+K: unifica notas, chamados, cartões kanban (título/corpo), documentos e registros de ponto em uma só consulta; devolve `{hits: SearchHit[]}` onde cada hit é `{kind, id, title, subtitle, route}` (`SearchHit`, `domain/model/search`) |
 | `GET /api/snippets` | Lista estática de snippets SQL compartilhada entre a web e o cliente SQL; devolve `{snippets: [{label, sql}]}`. Origem: `ponto.domain.model.common.Snippets.CATALOG` |
+| `GET /api/alerts` | Central de alertas por empresa: chamado antigo, tarefa vencida/parada, bloqueio aberto, saldo negativo, falha de sincronização e documento pendente. Devolve `{alerts: Alert[], settings}` com severidade, rota e quando; regras em `domain/model/alerts/AlertRules` |
+| `PUT /api/alerts/settings` | Persiste os limiares da empresa (`ticketDays`, `cardStuckDays`, `blockDays` — inteiros 1–365, todos obrigatórios) na tabela `cfg` (chaves `alerts.*`) |
 
 **Pesquisa global** (`SearchRoutes`, `SearchProvider`/`GlobalSearchInteractor`): `/api/search` agrega os cinco query existentes (nota, ticket, kanban, documento, registro de ponto) e retorna os hits classificados por domínio. Cartões casam **todos os termos** da consulta no título **ou** corpo (case/acento-insensitive, como as notas); as colunas do kanban são carregadas uma vez por busca. Registros de ponto casam **todos os termos** na justificativa com o mesmo fold SQL de `/api/entries?q=` (case/acento-insensitive, multitermo); o título do hit traz o dia do registro e a rota é `/registros?dia=<iso>&entry=<id>` (máx. 25 hits). A navegação ao selecionar é **só do frontend web** (`/notas/:id`, `/chamados?ticket=<id>`, `/kanban?card=<id>`, `/documentos?doc=<id>` — este abre a preview do arquivo; `/registros?dia=…&entry=…` filtra o dia e destaca a linha); HTTP, conexões e snippets não têm rota na web → mostram "disponível no cliente local" (HTTP devolve **um hit por requisição** da collection, matching local no browser). Os **snippets** ficam em `Snippets.CATALOG` no backend e devem ser mantidos em sync com o `SNIPPETS` de `web-sql`: o teste `SnippetsDriftTest` (`test/ponto/domain/model/`) lê o literal TypeScript e compara as duas listas, então a divergência quebra a build.
 
@@ -85,8 +87,8 @@ Requisitos: Java 25, PostgreSQL rodando. Maven só serve para compilar.
 ![Modelo de dados](diagramas/img/er-modelo-dados.svg)
 
 - **Uma conexão JDBC** aberta por `Db.open`; todas as empresas compartilham conexão e `lock`.
-- Migrações versionadas em `adapter/out/persistence/Migrations.java` (`VERSION = 13`): a new installation creates the full schema in one transaction; **each step advances exactly one version** (v11 → v12 adiciona `sql_client_connections`; v12 → v13 adiciona `support_ticket` para links de chamados de suporte com vínculos `ON DELETE SET NULL` para `note` e `kanban_card`).
-- Tables: `company`, `ponto`, `dia_flag`, `cfg`, `folder`, `note`, `tag`, `note_tag`, `note_file`, `note_revision`, `note_template`, `note_link`, `note_embedding`, `kanban_column`, `kanban_card`, `kanban_block`, `kanban_card_file`, `support_ticket`, `http_client_collection`, `sql_client_connections`, `object_job`, `day_digest`, `vault_meta`, `vault_item`, `schema_migrations`.
+- Migrações versionadas em `adapter/out/persistence/Migrations.java` (`VERSION = 16`): a new installation creates the full schema in one transaction; **each step advances exactly one version** (v11 → v12 adiciona `sql_client_connections`; v12 → v13 adiciona `support_ticket` com vínculos `ON DELETE SET NULL` para `note` e `kanban_card`; v13 → v14 aceita chamados `arquivados`; v14 → v15 adiciona a seção Documentos — `doc_file`, `doc_tag`, `doc_tag_link`; v15 → v16 adiciona o vencimento opcional `kanban_card.due`). Cada passo é idempotente (`ADD COLUMN/TABLE IF NOT EXISTS`), então re-rodar preserva os dados.
+- Tables: `company`, `ponto`, `dia_flag`, `cfg`, `folder`, `note`, `tag`, `note_tag`, `note_file`, `note_revision`, `note_template`, `note_link`, `note_embedding`, `kanban_column`, `kanban_card`, `kanban_block`, `kanban_card_file`, `kanban_activity`, `support_ticket`, `doc_file`, `doc_tag`, `doc_tag_link`, `http_client_collection`, `sql_client_connections`, `object_job`, `day_digest`, `vault_meta`, `vault_item`, `schema_migrations`.
 - The vault is **not** partitioned by company: one master password opens every company's records, and `vault_item.company_id` is a tag the server may filter and orphan-check — never a secret. A trigger stops a credential from moving between companies, and deleting a company that still holds credentials is refused (409) until its rows are wiped.
 - No column of `vault_meta`/`vault_item` ever holds plaintext: `salt`, `iterations` and `kdf` are public KDF parameters, `check_blob` and `blob` are AES-GCM envelopes (`iv ‖ ciphertext ‖ tag`) produced by the client. Nothing in the backend can open them — there is no key and no password here.
 - Partição por empresa via `company_id` + FKs compostas (ex.: `UNIQUE(id, company_id)`), com trigger garantindo que nota e tag sejam da mesma empresa.
@@ -144,6 +146,22 @@ As notas têm quatro recursos novos, todos opcionais e sem dependência externa 
 
 `test/ponto/domain/model/KnowledgeBaseTest.java` cobre revisões (snapshot, restauração, limite de 50),
 templates, extração/pruning de links e degradação da busca semântica.
+
+## Central de alertas (alerts)
+
+`AlertRoutes` + `application/usecase/alerts/*` + `domain/model/alerts/*` agregam, por empresa, os alertas que já existiam espalhados pelo app — sino no cabeçalho (`web/src/ui/AlertsBell.tsx`, polling de 60 s pausado com a aba oculta, snooze de 24 h por empresa em `localStorage`) e cartão no dashboard (5 mais severos):
+
+| Regra (`AlertRules`) | Dispara | Severidade |
+|---|---|---|
+| `ticket-old` | Chamado aberto há mais de `ticketDays` dias | média |
+| `card-overdue` | Cartão kanban com `due` vencido e fora da coluna concluída | alta |
+| `card-stuck` | Cartão sem atualização há mais de `cardStuckDays` dias (ignora bloqueados) | baixa |
+| `block-open` | Bloqueio aberto há mais de `blockDays` dias | média |
+| `balance-negative` | Saldo do mês atual negativo | alta |
+| `sync-failed` | Anexo de nota/cartão ou documento em `failed`, ou `uploading` travado há mais de 10 min | alta |
+| `doc-pending` | Documento aguardando envio | média |
+
+Os limiares moram na tabela `cfg` (chaves `alerts.ticketDays.<id>`, `alerts.cardStuckDays.<id>`, `alerts.blockDays.<id>` — **sem tabela nova**); `AlertSettings.of` takes inteiros 1–365 e degrada lixo para os padrões 7/14/3. A lista corta em 100 alertas ordenados por severidade. Testes: `AlertsTest`, `ListAlertsInteractorTest`, `AlertRoutesTest`.
 
 ## Cofre de senha (zero-knowledge)
 

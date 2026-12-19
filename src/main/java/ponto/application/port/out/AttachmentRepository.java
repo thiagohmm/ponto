@@ -1,5 +1,6 @@
 package ponto.application.port.out;
 
+import ponto.domain.model.alerts.SyncFailure;
 import ponto.domain.model.kanban.KanbanCardFile;
 import ponto.domain.model.notes.NoteFile;
 
@@ -17,6 +18,9 @@ public interface AttachmentRepository extends AutoCloseable {
     int pending();
     long maxUploadBytes();
     long maxDocUploadBytes();
+
+    /** Files of one company whose object-store sync is not settled. */
+    List<SyncFailure> syncFailures(int companyId);
 
     Map<Integer, List<String>> namesByNotes(int companyId, Collection<Integer> noteIds);
     List<NoteFile> listNoteFiles(int companyId, int noteId);

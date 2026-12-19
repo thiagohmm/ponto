@@ -5,6 +5,7 @@ import ponto.adapter.out.ai.Embedder;
 import ponto.adapter.out.cache.ReadCache;
 import ponto.adapter.out.export.ReportExportAdapter;
 import ponto.adapter.out.export.VaultFileAdapter;
+import ponto.adapter.out.persistence.AlertSettingsStore;
 import ponto.adapter.out.persistence.CompaniesStore;
 import ponto.adapter.out.persistence.Db;
 import ponto.adapter.out.persistence.Diario;
@@ -76,6 +77,7 @@ public final class PontoApplication implements CompanyScope {
     private final SqlClientWiring sqlClient;
     private final TicketsWiring tickets;
     private final SearchWiring search;
+    private final AlertsWiring alerts;
 
     public PontoApplication(Db db) {
         this(db, Assist.env(), Embedder.env());
@@ -144,6 +146,8 @@ public final class PontoApplication implements CompanyScope {
         tickets = new TicketsWiring(db, ticketsRepo, cache);
         search = new SearchWiring(notes.searchNotes(), tickets.listTickets(), kanban.getKanbanBoard(),
                 documents.listDocuments(), timesheet.listEntries());
+        alerts = new AlertsWiring(db, attachments, new AlertSettingsStore(db), tickets.listTickets(),
+                kanban.getKanbanBoard(), timesheet.getHome(), files.getStorageStatus());
     }
 
     private Set<LocalDate> extraOffDays(CompaniesStore companiesRepo) {
@@ -270,6 +274,8 @@ public final class PontoApplication implements CompanyScope {
     @Override public ponto.application.port.in.sqlclient.SaveSqlClientConnectionsUseCase saveSqlClientConnections() { return sqlClient.saveSqlClientConnections(); }
 
     @Override public ponto.application.port.in.tickets.ListTicketsQuery listTickets() { return tickets.listTickets(); }
+    @Override public ponto.application.port.in.alerts.ListAlertsQuery listAlerts() { return alerts.listAlerts(); }
+    @Override public ponto.application.port.in.alerts.UpdateAlertSettingsUseCase updateAlertSettings() { return alerts.updateAlertSettings(); }
     @Override public ponto.application.port.in.SearchProvider search() { return search.search(); }
     @Override public ponto.application.port.in.tickets.CreateTicketUseCase createTicket() { return tickets.createTicket(); }
     @Override public ponto.application.port.in.tickets.UpdateTicketUseCase updateTicket() { return tickets.updateTicket(); }
@@ -317,6 +323,7 @@ public final class PontoApplication implements CompanyScope {
         @Override public int pending() { return raw().pending(); }
         @Override public long maxUploadBytes() { return Files.maxUpload(); }
         @Override public long maxDocUploadBytes() { return Files.maxDocUpload(); }
+        @Override public List<ponto.domain.model.alerts.SyncFailure> syncFailures(int companyId) { return raw().syncFailures(companyId); }
 
         @Override public Map<Integer, List<String>> namesByNotes(int companyId, Collection<Integer> noteIds) { return raw().namesByNotes(companyId, noteIds); }
         @Override public List<NoteFile> listNoteFiles(int companyId, int noteId) { return raw().listNoteFiles(companyId, noteId); }

@@ -38,7 +38,7 @@ class GlobalSearchInteractorTest {
     }
 
     private static KanbanCard card(int id, int columnId, String title) {
-        return new KanbanCard(id, columnId, title, "", "", 0, 1, "2026-01-05", "2026-01-06", List.of());
+        return new KanbanCard(id, columnId, title, "", "", "", 0, 1, "2026-01-05", "2026-01-06", List.of());
     }
 
     private static DocFile doc(int id) {
@@ -156,7 +156,7 @@ class GlobalSearchInteractorTest {
 
         // The body also counts: "contrato kafka" spans title + body.
         KanbanCard kafkaInBody = new KanbanCard(5, 7, "Revisar contrato", "topico kafka do consumidor",
-                "", 0, 1, "2026-01-05", "2026-01-06", List.of());
+                "", "", 0, 1, "2026-01-05", "2026-01-06", List.of());
         assertEquals(List.of(5), hitsOfKind("contrato kafka", List.of(kafkaInBody), "card"));
 
         // A term missing everywhere refuses the card — the body has no "crash".

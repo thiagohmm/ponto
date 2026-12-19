@@ -1,5 +1,6 @@
 package ponto.application.port.in;
 
+import ponto.application.port.in.alerts.AlertsScope;
 import ponto.application.port.in.assist.AssistScope;
 import ponto.application.port.in.company.CompanyRegistryScope;
 import ponto.application.port.in.config.ConfigScope;
@@ -24,7 +25,7 @@ import java.time.LocalDate;
 public interface CompanyScope extends
         TimesheetScope, CompanyRegistryScope, NotesScope, KanbanScope, FilesScope,
         DocumentsScope, DiarioScope, VaultScope, AssistScope, ConfigScope,
-        HttpClientScope, SqlClientScope, TicketsScope, SearchScope, ExportScope {
+        HttpClientScope, SqlClientScope, TicketsScope, SearchScope, ExportScope, AlertsScope {
 
     int companyId();
     LocalDate today();

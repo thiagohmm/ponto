@@ -15,14 +15,14 @@ function boardFixture(): KanbanBoard {
       { id: 3, name: "Feito", position: 2, crea },
     ],
     cards: [
-      { id: 1, columnId: 1, title: "Tarefa um", body: "", done: "", position: 0, revision: 1, crea, upd: crea, blocked: false, blocks: [] },
+      { id: 1, columnId: 1, title: "Tarefa um", body: "", done: "", due: "", position: 0, revision: 1, crea, upd: crea, blocked: false, blocks: [] },
     ],
   };
 }
 
 function blockedCard(overrides: Partial<KanbanBoard["cards"][number]> = {}) {
   return {
-    id: 1, columnId: 1, title: "Tarefa um", body: "", done: "", position: 0, revision: 2, crea, upd: "2026-12-03T12:00:00",
+    id: 1, columnId: 1, title: "Tarefa um", body: "", done: "", due: "", position: 0, revision: 2, crea, upd: "2026-12-03T12:00:00",
     blocked: true,
     blocks: [
       { id: 1, cardId: 1, kind: "chamado", kindLabel: "Chamado", reason: "bug no backend", crea: "2026-12-03T12:00:00", cleared: "" },

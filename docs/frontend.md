@@ -56,13 +56,15 @@ web/src/
 | `/soma` | `pages/Sum.tsx` | Totais por dia, banco de horas, gráfico de 12 meses |
 | `/diario` | `pages/Diario.tsx` | Tudo do dia: ponto + notas + kanban + resumo IA |
 | `/notas(/:id)` | `pages/Notes.tsx` | Notas com pastas, tags e anexos |
-| `/kanban` | `pages/Kanban.tsx` | Colunas e cartões arrastáveis, bloqueios (inclui tipo "Chamado", que cria/vincula um chamado ao cartão), anexos |
+| `/kanban` | `pages/Kanban.tsx` | Colunas e cartões arrastáveis, vencimento opcional (`due`), bloqueios (inclui tipo "Chamado", que cria/vincula um chamado ao cartão), anexos |
 | `/chamados` | `pages/Tickets.tsx` | Links de chamados de suporte por empresa (código, status, sistema, data de abertura, observações e vínculos opcionais com Notas e Kanban) |
 | `/exportar` | `pages/Export.tsx` | PDF/XLS/CSV por período (`exportUrl`) |
-| `/config` | `pages/Config.tsx` | Nome, dias de folga, jornada, empresas, storage |
+| `/config` | `pages/Config.tsx` | Nome, dias de folga, jornada, empresas, storage e limiares da central de alertas |
 | `/cofre` | `pages/Cofre.tsx` | Password vault: unlock with the master password, one company filter over all companies, generator, copy, auto-lock, sealed backup export/import, rekey |
 
 As `Routes` são remontadas com `key={companyId}` — trocar a empresa remonta as páginas (sem estado velho de outra empresa).
+
+O cabeçalho (`workspace-header`) traz, à direita, o **sino de alertas** (`ui/AlertsBell.tsx`: polling de 60 s pausado com `document.hidden`, snooze de 24 h por empresa em `localStorage`, agrupa por tipo e leva à rota de cada alerta) e o seletor de empresa (`CompanyBar`). O dashboard (`pages/Dashboard.tsx` + `useDashboard.ts`) mostra os 5 alertas mais severos com link para `/config`.
 
 ## Pesquisa global (Ctrl/Cmd+K)
 

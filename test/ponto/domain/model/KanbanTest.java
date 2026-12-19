@@ -82,10 +82,10 @@ class KanbanTest {
             assertEquals(1, s.getKanbanBoard().cardById(c.id()).position());
             assertEquals(0, s.getKanbanBoard().cardById(b.id()).position());
 
-            KanbanCard next = s.updateKanbanCard().execute(a.id(), "A2", "corpo", "feito X", a.revision());
+            KanbanCard next = s.updateKanbanCard().execute(a.id(), "A2", "corpo", "feito X", "", a.revision());
             assertEquals(a.revision() + 1, next.revision());
             assertEquals("feito X", next.done());
-            assertThrows(Conflict.class, () -> s.updateKanbanCard().execute(a.id(), "velho", "", "", a.revision()));
+            assertThrows(Conflict.class, () -> s.updateKanbanCard().execute(a.id(), "velho", "", "", "", a.revision()));
             assertEquals("A2", s.getKanbanBoard().cardById(a.id()).title());
         }
     }
@@ -167,9 +167,35 @@ class KanbanTest {
             int todo = s.getKanbanBoard().columns().getFirst().id();
             KanbanCard card = s.createKanbanCard().execute("T", "desc", todo);
             assertEquals("", card.done());
-            KanbanCard next = s.updateKanbanCard().execute(card.id(), "T", "desc", "implementei X", card.revision());
+            KanbanCard next = s.updateKanbanCard().execute(card.id(), "T", "desc", "implementei X", "", card.revision());
             assertEquals("implementei X", next.done());
             assertEquals("implementei X", s.getKanbanBoard().cardById(card.id()).done());
+        }
+    }
+
+    @Test void dueFieldPersistsValidatesAndClears() {
+        try (Db db = TestDb.open(dir)) {
+            PontoApplication s = new PontoApplication(db);
+            int todo = s.getKanbanBoard().columns().getFirst().id();
+            KanbanCard card = s.createKanbanCard().execute("T", "", todo);
+            assertEquals("", card.due(), "due nasce vazio");
+
+            KanbanCard withDue = s.updateKanbanCard().execute(card.id(), "T", "", "", "2026-12-31", card.revision());
+            assertEquals("2026-12-31", withDue.due());
+            assertEquals("2026-12-31", s.getKanbanBoard().cardById(card.id()).due(), "due round-trip pelo banco");
+
+            // Invalido -> Bad, e a revisao nao avanca.
+            int rev = withDue.revision();
+            assertThrows(Bad.class, () -> s.updateKanbanCard().execute(card.id(), "T", "", "", "31/12/2026", rev));
+            assertEquals(rev, s.getKanbanBoard().cardById(card.id()).revision(), "revisão não anda em update rejeitado");
+
+            // Vazio limpa o due.
+            KanbanCard cleared = s.updateKanbanCard().execute(card.id(), "T", "", "", "", withDue.revision());
+            assertEquals("", cleared.due());
+            assertEquals("", s.getKanbanBoard().cardById(card.id()).due());
+
+            // Conflito de revisao continua valendo com due.
+            assertThrows(Conflict.class, () -> s.updateKanbanCard().execute(card.id(), "T", "", "", "2026-12-31", cleared.revision() - 1));
         }
     }
 
@@ -201,7 +227,7 @@ class KanbanTest {
             assertEquals(List.of("Update versão java"), s.getKanbanBoard().activityOn(today));
 
             // edit counts and snapshots the new title
-            KanbanCard edited = s.updateKanbanCard().execute(other.id(), "Corrigir bug X", "corpo", "", other.revision());
+            KanbanCard edited = s.updateKanbanCard().execute(other.id(), "Corrigir bug X", "corpo", "", "", other.revision());
             assertEquals("Corrigir bug X", edited.title());
             assertEquals(List.of("Update versão java", "Corrigir bug X"), s.getKanbanBoard().activityOn(today));
 

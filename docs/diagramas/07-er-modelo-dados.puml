@@ -91,6 +91,7 @@ entity "kanban_card" as kcard {
   column_id (FK composta)
   title, body, done
   position, revision
+  due (vencimento opcional, v16)
   # company_id
 }
 

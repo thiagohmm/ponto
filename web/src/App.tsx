@@ -7,6 +7,7 @@ import { Connection } from "./ui/Connection";
 import { BrandMark } from "./ui/BrandMark";
 import { ConfirmProvider } from "./ui/Confirm";
 import { SearchOverlay } from "./ui/SearchOverlay";
+import { AlertsBell } from "./ui/AlertsBell";
 
 // Uma aba = um arquivo. O carregamento inicial leva só a casca e a tela que o
 // usuário abriu; notas, kanban, exportação e configurações vêm quando pedidas
@@ -148,7 +149,8 @@ function Shell() {
               aria-expanded={!collapsed} onClick={() => setCollapsed(!collapsed)}>
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
             </button>
-            <span>Espaço de trabalho <span className="muted">/ {title}</span></span><CompanyBar />
+            <span>Espaço de trabalho <span className="muted">/ {title}</span></span>
+            <div className="header-actions"><AlertsBell /><CompanyBar /></div>
           </header>
           <main id="conteudo" className="page-content" tabIndex={-1}>
             <div className="page-heading"><div><p className="eyebrow">GESTÃO DE JORNADA</p><h1>{title}</h1>

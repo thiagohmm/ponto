@@ -10,6 +10,7 @@ vi.mock("../src/api", () => ({
     kanban: vi.fn(),
     notes: vi.fn(),
     entries: vi.fn(),
+    alerts: vi.fn(),
   },
   selectApiCompany: vi.fn(),
 }));
@@ -58,11 +59,11 @@ function boardFixture(): KanbanBoard {
       { id: 3, name: "Feito", position: 2, crea },
     ],
     cards: [
-      { id: 1, columnId: 1, title: "Tarefa um", body: "", done: "", position: 0, revision: 1, crea, upd: "2026-12-02T09:00:00", blocked: false, blocks: [] },
-      { id: 2, columnId: 2, title: "Tarefa dois", body: "", done: "", position: 0, revision: 1, crea, upd: "2026-12-02T08:00:00", blocked: true, blocks: [
+      { id: 1, columnId: 1, title: "Tarefa um", body: "", done: "", due: "", position: 0, revision: 1, crea, upd: "2026-12-02T09:00:00", blocked: false, blocks: [] },
+      { id: 2, columnId: 2, title: "Tarefa dois", body: "", done: "", due: "", position: 0, revision: 1, crea, upd: "2026-12-02T08:00:00", blocked: true, blocks: [
         { id: 1, cardId: 2, kind: "dependencia", kindLabel: "Dependência", reason: "aguardando API", crea: "2026-12-02T08:00:00", cleared: "" },
       ] },
-      { id: 3, columnId: 3, title: "Tarefa três", body: "", done: "2026-12-01", position: 0, revision: 1, crea, upd: "2026-12-02T07:00:00", blocked: false, blocks: [] },
+      { id: 3, columnId: 3, title: "Tarefa três", body: "", done: "2026-12-01", due: "", position: 0, revision: 1, crea, upd: "2026-12-02T07:00:00", blocked: false, blocks: [] },
     ],
   };
 }
@@ -80,6 +81,7 @@ describe("Dashboard", () => {
     vi.mocked(api.kanban).mockResolvedValue(boardFixture());
     vi.mocked(api.notes).mockResolvedValue({ total: 1, notes: [], folders: [], tags: [] });
     vi.mocked(api.entries).mockResolvedValue({ total: 0, shown: 0, skip: 0, mins: 0, dur: "0:00", hours: "0.00", open: 0, overtime: 0, faltas: [], normais: [], entries: [] });
+    vi.mocked(api.alerts).mockResolvedValue({ alerts: [], settings: { ticketDays: 7, cardStuckDays: 14, blockDays: 3 } });
   });
 
   afterEach(() => cleanup());
@@ -100,6 +102,21 @@ describe("Dashboard", () => {
     expect(screen.queryByText("Tarefa três")).toBeNull();
     expect(screen.getByText(/aguardando API/)).toBeTruthy();
     expect(screen.getByText("Dependência")).toBeTruthy();
+  });
+
+  it("lista os 5 alertas mais severos com rota e tag de severidade", async () => {
+    vi.mocked(api.alerts).mockResolvedValue({
+      alerts: [
+        { key: "balance-negative", kind: "balance-negative", severity: "alta", title: "Saldo negativo", detail: "-1:30 no mês", route: "/soma", when: "2026-12-19 10:00:00.000" },
+        { key: "ticket-old:3", kind: "ticket-old", severity: "media", title: "Chamado #3 parado", detail: "Aberto há 9 dias (status aberto)", route: "/chamados?ticket=3", when: "2026-12-10 09:00:00.000" },
+      ],
+      settings: { ticketDays: 7, cardStuckDays: 14, blockDays: 3 },
+    });
+    renderDash();
+    expect(await screen.findByText("Saldo negativo")).toBeTruthy();
+    expect(screen.getByText("Chamado #3 parado")).toBeTruthy();
+    expect(screen.getByText("alta")).toBeTruthy();
+    expect(screen.getByText("media")).toBeTruthy();
   });
 
   it("mostra estado vazio quando não há pendências nem bloqueios", async () => {

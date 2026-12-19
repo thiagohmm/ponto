@@ -13,7 +13,7 @@ public interface KanbanRepository {
     KanbanColumn updateColumn(int id, String name, Integer position);
     void deleteColumn(int id);
     KanbanCard createCard(String title, String body, int columnId);
-    KanbanCard updateCard(int id, String title, String body, String done, int revision);
+    KanbanCard updateCard(int id, String title, String body, String done, String due, int revision);
     KanbanCard moveCard(int id, int columnId, int position);
     KanbanCard blockCard(int id, String kind, String reason);
     KanbanCard unblockCard(int id);

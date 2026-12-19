@@ -103,7 +103,7 @@ describe("TicketsPage", () => {
     vi.spyOn(api, "kanban").mockResolvedValue({
       columns: [],
       cards: [{
-        id: 20, columnId: 1, title: "Acompanhar SSO", body: "", done: "",
+        id: 20, columnId: 1, title: "Acompanhar SSO", body: "", done: "", due: "",
         position: 0, revision: 1, crea: "", upd: "", blocked: false, blocks: [],
       }],
     });

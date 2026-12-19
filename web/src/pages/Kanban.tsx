@@ -8,6 +8,12 @@ import { KanbanAttachments } from "./KanbanAttachments";
 
 type Board = { columns: KanbanColumn[]; cards: KanbanCard[] };
 
+/** "2026-12-31" -> "31/12/2026". */
+function fmtBr(iso: string) {
+  const [y, m, d] = iso.split("-");
+  return d ? `${d}/${m}/${y}` : iso;
+}
+
 export function KanbanPage() {
   const confirm = useConfirm();
   const [board, setBoard] = useState<Board>({ columns: [], cards: [] });
@@ -18,6 +24,7 @@ export function KanbanPage() {
   const [draftTitle, setDraftTitle] = useState("");
   const [draftBody, setDraftBody] = useState("");
   const [draftDone, setDraftDone] = useState("");
+  const [draftDue, setDraftDue] = useState("");
   const [renameId, setRenameId] = useState<number | null>(null);
   const [renameValue, setRenameValue] = useState("");
   const [blockKind, setBlockKind] = useState<string>(KANBAN_BLOCK_KINDS[0].id);
@@ -29,6 +36,10 @@ export function KanbanPage() {
   const dragged = useRef(false);
   const dragging = useRef<number | null>(null);
   const draggingColumn = useRef<number | null>(null);
+  const todayIso = useMemo(() => {
+    const t = new Date();
+    return t.getFullYear() + "-" + String(t.getMonth() + 1).padStart(2, "0") + "-" + String(t.getDate()).padStart(2, "0");
+  }, []);
 
   async function reload() {
     const data = await api.kanban();
@@ -159,6 +170,7 @@ export function KanbanPage() {
     setDraftTitle(card.title);
     setDraftBody(card.body);
     setDraftDone(card.done ?? "");
+    setDraftDue(card.due ?? "");
     setBlockKind(KANBAN_BLOCK_KINDS[0].id);
     setBlockReason("");
     setTicketChoice("");
@@ -194,12 +206,14 @@ export function KanbanPage() {
         title: draftTitle,
         body: draftBody,
         done: draftDone,
+        due: draftDue,
         revision: editing.revision,
       });
       setEditing(next);
       setDraftTitle(next.title);
       setDraftBody(next.body);
       setDraftDone(next.done ?? "");
+      setDraftDue(next.due ?? "");
       setBoard((cur) => ({ ...cur, cards: cur.cards.map((c) => (c.id === next.id ? next : c)) }));
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) {
@@ -213,6 +227,7 @@ export function KanbanPage() {
             setDraftTitle(fresh.title);
             setDraftBody(fresh.body);
             setDraftDone(fresh.done ?? "");
+            setDraftDue(fresh.due ?? "");
           }
         } catch { /* ignore */ }
       } else {
@@ -491,6 +506,7 @@ export function KanbanPage() {
       <div className="kanban-board">
         {board.columns.map((col, colIndex) => {
           const cards = cardsOf(col.id);
+          const colDone = doneColumn(col.name);
           return (
             <div key={col.id} className="kanban-column-slot">
               <div
@@ -581,6 +597,11 @@ export function KanbanPage() {
                             </p>
                           );
                         })}
+                        {card.due && !colDone && (
+                          <span className={"kanban-due" + (card.due < todayIso ? " overdue" : "")}>
+                            {card.due < todayIso ? "Venceu " + fmtBr(card.due) : "Vence " + fmtBr(card.due)}
+                          </span>
+                        )}
                       </article>
                     </div>
                   ))}
@@ -616,6 +637,10 @@ export function KanbanPage() {
             <label className="field">
               O que foi feito
               <textarea rows={5} value={draftDone} onChange={(e) => setDraftDone(e.target.value)} placeholder="Opcional" />
+            </label>
+            <label className="field">
+              Vencimento
+              <input type="date" value={draftDue} onChange={(e) => setDraftDue(e.target.value)} />
             </label>
             <KanbanAttachments cardId={editing.id} busy={busy} onError={setErr} />
             <BlockPanel

@@ -8,17 +8,17 @@ skinparam rectangle {
 }
 skinparam arrowColor #444444
 
-rectangle "adapter.in (Driving Adapters)\nweb: Web · Auth · TrustedProxy · Json · Json3\n     NoteRoutes · KanbanRoutes · DiarioRoutes\n     VaultRoutes · AssistRoutes · HttpClientRoutes\ncli: App · In · Out" as in_adapter #E3F2FD
+rectangle "adapter.in (Driving Adapters)\nweb: Web · Auth · TrustedProxy · Json · Json3\n     NoteRoutes · KanbanRoutes · DiarioRoutes\n     VaultRoutes · AssistRoutes · HttpClientRoutes\n     AlertRoutes\ncli: App · In · Out" as in_adapter #E3F2FD
 
-rectangle "application.port.in (Inbound Ports)\nCompanyScope\nCommands & Queries CQRS por subdomínio\n(timesheet, company, notes, kanban, files,\ndiario, vault, assist, config, httpclient)" as port_in #E8EAF6
+rectangle "application.port.in (Inbound Ports)\nCompanyScope\nCommands & Queries CQRS por subdomínio\n(timesheet, company, notes, kanban, files,\ndiario, vault, assist, config, httpclient,\nalerts)" as port_in #E8EAF6
 
-rectangle "application.usecase (Interactors CQRS)\nRegisterEntry · UpdateEntry · GetHome · GetBankSnapshot\nSearchNotes · GenerateDailyDigest · RekeyVault · ..." as usecase #F3E5F5
+rectangle "application.usecase (Interactors CQRS)\nRegisterEntry · UpdateEntry · GetHome · GetBankSnapshot\nSearchNotes · GenerateDailyDigest · RekeyVault\nListAlerts · UpdateAlertSettings · ..." as usecase #F3E5F5
 
-rectangle "domain (Núcleo Puro)\nmodel: Entry · Company · Note · Kanban* · Vault*\n       BankRules · TimesheetRules · Holidays · Parse · Cols\nexception: Bad · NotFound · Conflict · NeedConfirm\n           VaultSealed · StorageFailure · Problema · Eof" as domain #FFF8E1
+rectangle "domain (Núcleo Puro)\nmodel: Entry · Company · Note · Kanban* · Vault*\n       BankRules · TimesheetRules · Holidays · Parse · Cols\n       AlertRules · AlertSettings\nexception: Bad · NotFound · Conflict · NeedConfirm\n           VaultSealed · StorageFailure · Problema · Eof" as domain #FFF8E1
 
-rectangle "application.port.out (Outbound Ports)\nTimesheetRepository · CompanyRepository · NotesRepository\nKanbanRepository · AttachmentRepository · DiarioRepository\nVaultRepository · HttpClientCollectionRepository\nObjectStorePort · AiAssistPort · EmbeddingPort\nTransactionPort · ConfigStorePort · DatabaseInfoPort\nReadCachePort · ReportExporterPort · VaultBackupPort" as port_out #E0F2F1
+rectangle "application.port.out (Outbound Ports)\nTimesheetRepository · CompanyRepository · NotesRepository\nKanbanRepository · AttachmentRepository · DiarioRepository\nVaultRepository · HttpClientCollectionRepository\nObjectStorePort · AiAssistPort · EmbeddingPort\nTransactionPort · ConfigStorePort · DatabaseInfoPort\nReadCachePort · ReportExporterPort · VaultBackupPort\nAlertSettingsRepository" as port_out #E0F2F1
 
-rectangle "adapter.out (Driven Adapters)\npersistence: Db · Migrations (v11) · Repo · *Store · Files · Diario\nstorage: Minio\nai: Assist · Embedder\nexport: Pdf · Xls · Csv · ReportExportAdapter · VaultFileAdapter\ncache: ReadCache" as out_adapter #ECEFF1
+rectangle "adapter.out (Driven Adapters)\npersistence: Db · Migrations (v16) · Repo · *Store · Files · Diario\nstorage: Minio\nai: Assist · Embedder\nexport: Pdf · Xls · Csv · ReportExportAdapter · VaultFileAdapter\ncache: ReadCache" as out_adapter #ECEFF1
 
 rectangle "bootstrap (Composition Root)\nPontoApplication\n+ raiz: Main · Ver · HealthCheck" as boot #FBE9E7
 
@@ -32,7 +32,7 @@ usecase --> domain
 usecase --> port_out : depende só de interfaces
 out_adapter ..|> port_out : implementa
 out_adapter --> domain
-out_adapter --> db : SQL + migrações v11
+out_adapter --> db : SQL + migrações v16
 out_adapter --> s3 : anexos
 out_adapter --> ai : sugestões e embeddings
 boot --> in_adapter

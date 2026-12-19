@@ -259,6 +259,7 @@ export type KanbanCard = {
   title: string;
   body: string;
   done: string;
+  due: string;
   position: number;
   revision: number;
   crea: string;
@@ -487,6 +488,27 @@ export type SupportTicketList = {
   systems: string[];
   counts: Record<string, number>;
 };
+
+// ---- central de alertas -------------------------------------------------
+
+export type AlertSeverity = "alta" | "media" | "baixa";
+export type AlertKind = "ticket-old" | "card-overdue" | "card-stuck" | "block-open"
+  | "balance-negative" | "sync-failed" | "doc-pending";
+export type Alert = { key: string; kind: AlertKind; severity: AlertSeverity;
+  title: string; detail: string; route: string; when: string };
+export type AlertSettings = { ticketDays: number; cardStuckDays: number; blockDays: number };
+export type AlertsView = { alerts: Alert[]; settings: AlertSettings };
+
+/** Rótulos dos tipos de alerta, na ordem da central (mesma tabela do backend). */
+export const ALERT_KIND_LABELS: readonly { id: AlertKind; label: string }[] = [
+  { id: "ticket-old", label: "Chamado antigo" },
+  { id: "card-overdue", label: "Tarefa vencida" },
+  { id: "card-stuck", label: "Tarefa parada" },
+  { id: "block-open", label: "Bloqueio aberto" },
+  { id: "balance-negative", label: "Saldo negativo" },
+  { id: "sync-failed", label: "Falha de sincronização" },
+  { id: "doc-pending", label: "Documento pendente" },
+] as const;
 
 export class ApiError extends Error {
   status: number;

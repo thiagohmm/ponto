@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api";
 import { useCompany } from "../Company";
-import type { Bank, Entry, Home, KanbanBoard, Note } from "../types";
+import type { Alert, Bank, Entry, Home, KanbanBoard, Note } from "../types";
 
 /** Coluna "feito" (comparação normalizada) — mesma regra do Kanban. */
 function normalizeColumnName(name: string) {
@@ -53,6 +53,7 @@ export type DashboardData = {
   blockedCardCount: number;
   blockCount: number;
   blocks: DashboardBlock[];
+  alerts: Alert[];
   activities: DashboardActivity[];
   forecastMins: number;
   forecastLabel: string;
@@ -85,21 +86,24 @@ export function useDashboard(home: Home | null, bank: Bank | null): DashboardDat
   const [board, setBoard] = useState<KanbanBoard | null>(null);
   const [notes, setNotes] = useState<Note[]>([]);
   const [entries, setEntries] = useState<Entry[]>([]);
+  const [alerts, setAlerts] = useState<Alert[]>([]);
 
   async function reload() {
     const current = ++request.current;
     setLoading(true);
     setErr("");
     try {
-      const [bk, nl, el] = await Promise.all([
+      const [bk, nl, el, al] = await Promise.all([
         api.kanban(),
         api.notes().catch(() => null),
         api.entries({ n: 8 }).catch(() => null),
+        api.alerts().catch(() => null),
       ]);
       if (current !== request.current) return;
       setBoard(bk);
       setNotes(nl?.notes ?? []);
       setEntries(el?.entries ?? []);
+      setAlerts(al?.alerts ?? []);
     } catch (e) {
       if (current === request.current) setErr(e instanceof Error ? e.message : "não carregou o painel");
     } finally {
@@ -228,6 +232,7 @@ export function useDashboard(home: Home | null, bank: Bank | null): DashboardDat
       blockedCardCount: blockedCardIds.size,
       blockCount: blocks.length,
       blocks: blocks.slice(0, 6),
+      alerts: alerts.slice(0, 5),
       activities,
       forecastMins,
       forecastLabel: (forecastMins >= 0 ? "+" : "-") + fmtMins(forecastMins),
@@ -239,7 +244,7 @@ export function useDashboard(home: Home | null, bank: Bank | null): DashboardDat
       cumulative,
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [home, bank, board, notes, entries, loading, err]);
+  }, [home, bank, board, notes, entries, alerts, loading, err]);
 
   return data;
 }

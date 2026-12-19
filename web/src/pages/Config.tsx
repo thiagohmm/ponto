@@ -13,6 +13,8 @@ const TEMAS: { id: Tema; label: string }[] = [
 
 type Draft = { name: string; off: string; daily: string };
 
+type AlertDraft = { ticketDays: string; cardStuckDays: string; blockDays: string };
+
 function draftOf(c: Company): Draft {
   return { name: c.name, off: c.off, daily: c.daily };
 }
@@ -25,6 +27,9 @@ export function ConfigPage() {
   const [drafts, setDrafts] = useState<Record<number, Draft>>({});
   const [fresh, setFresh] = useState<Draft>({ name: "", off: "", daily: "" });
   const [tema, setTemaState] = useState<Tema>(() => savedTema());
+  const [alertDraft, setAlertDraft] = useState<AlertDraft>({ ticketDays: "7", cardStuckDays: "14", blockDays: "3" });
+  const [alertMsg, setAlertMsg] = useState("");
+  const [alertErr, setAlertErr] = useState("");
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
@@ -43,6 +48,47 @@ export function ConfigPage() {
       return next;
     });
   }, [companies]);
+
+  // Limiares de alerta são por empresa: recarrega ao trocar a empresa em uso.
+  useEffect(() => {
+    if (!active?.id) return;
+    let alive = true;
+    api.alerts().then((v) => {
+      if (!alive) return;
+      setAlertDraft({
+        ticketDays: String(v.settings.ticketDays),
+        cardStuckDays: String(v.settings.cardStuckDays),
+        blockDays: String(v.settings.blockDays),
+      });
+    }).catch(() => { /* o sino da barra reporta; a seção fica nos padrões */ });
+    return () => { alive = false; };
+  }, [active?.id]);
+
+  async function saveAlerts() {
+    const t = Number(alertDraft.ticketDays);
+    const s = Number(alertDraft.cardStuckDays);
+    const b = Number(alertDraft.blockDays);
+    if (![t, s, b].every((n) => Number.isInteger(n) && n >= 1 && n <= 365)) {
+      setAlertErr("limiares devem ser inteiros entre 1 e 365");
+      return;
+    }
+    setBusy(true);
+    setAlertErr("");
+    setAlertMsg("");
+    try {
+      const saved = await api.saveAlertSettings({ ticketDays: t, cardStuckDays: s, blockDays: b });
+      setAlertDraft({
+        ticketDays: String(saved.ticketDays),
+        cardStuckDays: String(saved.cardStuckDays),
+        blockDays: String(saved.blockDays),
+      });
+      setAlertMsg("limiares salvos");
+    } catch (e) {
+      setAlertErr(e instanceof Error ? e.message : "não salvou");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   function setDraft(id: number, patch: Partial<Draft>) {
     setDrafts((cur) => ({ ...cur, [id]: { ...cur[id], ...patch } }));
@@ -197,6 +243,29 @@ export function ConfigPage() {
               {cfg.nextOff.map((s) => <p key={s} className="warn">{s}</p>)}
             </div>
           )}
+
+          <h3 style={{ marginTop: 28 }}>Alertas</h3>
+          <p className="muted">quando a central de alertas avisa — limiares em dias da empresa em uso</p>
+          <div className="form" style={{ marginTop: 12 }}>
+            <label>Chamado aberto há mais de (dias)
+              <input type="number" min={1} max={365} value={alertDraft.ticketDays}
+                onChange={(e) => setAlertDraft({ ...alertDraft, ticketDays: e.target.value })} />
+            </label>
+            <label>Cartão sem atualização há (dias)
+              <input type="number" min={1} max={365} value={alertDraft.cardStuckDays}
+                onChange={(e) => setAlertDraft({ ...alertDraft, cardStuckDays: e.target.value })} />
+            </label>
+            <label>Bloqueio aberto há (dias)
+              <input type="number" min={1} max={365} value={alertDraft.blockDays}
+                onChange={(e) => setAlertDraft({ ...alertDraft, blockDays: e.target.value })} />
+            </label>
+          </div>
+          {alertErr && <p role="alert" className="err">{alertErr}</p>}
+          {alertMsg && <p role="status" className="ok">{alertMsg}</p>}
+          <div className="row" style={{ marginTop: 12 }}>
+            <button className="btn primary" disabled={busy} onClick={() => void saveAlerts()}>Salvar limiares</button>
+          </div>
+
           <div className="row" style={{ marginTop: 16 }}>
             <h3>Aparência</h3>
             <div className="seg">

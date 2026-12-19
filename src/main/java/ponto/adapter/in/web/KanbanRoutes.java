@@ -92,7 +92,7 @@ final class KanbanRoutes {
         int id = ctx.pathParamAsClass("id", Integer.class).get();
         CardReq r = ctx.bodyAsClass(CardReq.class);
         if (r.revision() == null || r.revision() < 1) throw new Bad("revision obrigatória");
-        ctx.json(Json.json(svc.updateKanbanCard().execute(id, nz(r.title()), nz(r.body()), nz(r.done()), r.revision())));
+        ctx.json(Json.json(svc.updateKanbanCard().execute(id, nz(r.title()), nz(r.body()), nz(r.done()), nz(r.due()), r.revision())));
     }
 
     private void cardMove(Context ctx) {
@@ -196,6 +196,6 @@ final class KanbanRoutes {
 
 
     public record ColumnReq(String name, Integer position) { }
-    public record CardReq(String title, String body, String done, Integer columnId, Integer position, Integer revision) { }
+    public record CardReq(String title, String body, String done, String due, Integer columnId, Integer position, Integer revision) { }
     public record BlockReq(String kind, String reason) { }
 }
