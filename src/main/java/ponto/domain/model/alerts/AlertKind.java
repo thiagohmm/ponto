@@ -1,9 +1,5 @@
 package ponto.domain.model.alerts;
 
-import ponto.domain.exception.Bad;
-
-import java.util.Locale;
-
 /** The kinds of alert the center can raise, with the label and severity shown in the UI. */
 public enum AlertKind {
     TICKET_OLD("ticket-old", "Chamado antigo", "media"),
@@ -35,12 +31,5 @@ public enum AlertKind {
             case TICKET_OLD, BLOCK_OPEN, DOC_PENDING -> 1;
             case CARD_STUCK -> 2;
         };
-    }
-
-    /** Deserializes a code (settings/filters); unknown codes are refused. */
-    public static AlertKind of(String code) {
-        String raw = code == null ? "" : code.trim().toLowerCase(Locale.ROOT);
-        for (AlertKind k : values()) if (k.code.equals(raw)) return k;
-        throw new Bad("tipo de alerta inválido: " + code);
     }
 }

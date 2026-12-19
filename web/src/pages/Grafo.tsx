@@ -92,6 +92,9 @@ export function GrafoPage() {
   useEffect(() => {
     if (!active) return;
     if (!kindsKey) {
+      // Invalidate any in-flight request so a stale response cannot repopulate the view.
+      ++reqRef.current;
+      setLoading(false);
       setView({ nodes: [], edges: [], truncated: false });
       return;
     }

@@ -34,15 +34,10 @@ class AlertsTest {
         assertThrows(Bad.class, () -> AlertSettings.of(7, 14, 366));
     }
 
-    @Test void kindOfResolvesCodesAndRefusesUnknown() {
-        assertEquals(AlertKind.TICKET_OLD, AlertKind.of("ticket-old"));
-        assertEquals(AlertKind.CARD_OVERDUE, AlertKind.of(" card-overdue "));
-        assertEquals(AlertKind.SYNC_FAILED, AlertKind.of("SYNC-FAILED"));
+    @Test void codesAndSeverityOrdering() {
         assertEquals("card-stuck", AlertKind.CARD_STUCK.code());
         assertEquals("Tarefa parada", AlertKind.CARD_STUCK.label());
         assertEquals("baixa", AlertKind.CARD_STUCK.severity());
-        assertThrows(Bad.class, () -> AlertKind.of("nope"));
-        assertThrows(Bad.class, () -> AlertKind.of(null));
         // Severity ordering: alta (0) before media (1) before baixa (2).
         assertEquals(0, AlertKind.CARD_OVERDUE.severityRank());
         assertEquals(0, AlertKind.BALANCE_NEGATIVE.severityRank());

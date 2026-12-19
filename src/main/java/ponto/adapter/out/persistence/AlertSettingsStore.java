@@ -26,9 +26,13 @@ public final class AlertSettingsStore implements AlertSettingsRepository {
     @Override
     public void save(int companyId, AlertSettings settings) {
         AlertSettings s = AlertSettings.of(settings.ticketDays(), settings.cardStuckDays(), settings.blockDays());
-        db.setCfg("alerts.ticketDays." + companyId, String.valueOf(s.ticketDays()));
-        db.setCfg("alerts.cardStuckDays." + companyId, String.valueOf(s.cardStuckDays()));
-        db.setCfg("alerts.blockDays." + companyId, String.valueOf(s.blockDays()));
+        // One transaction for all three keys (setCfg joins it): a failure
+        // mid-save rolls back instead of leaving mixed thresholds behind.
+        db.transaction(() -> {
+            db.setCfg("alerts.ticketDays." + companyId, String.valueOf(s.ticketDays()));
+            db.setCfg("alerts.cardStuckDays." + companyId, String.valueOf(s.cardStuckDays()));
+            db.setCfg("alerts.blockDays." + companyId, String.valueOf(s.blockDays()));
+        });
     }
 
     /** Garbage (or out-of-range) falls back to the default instead of breaking the list. */
