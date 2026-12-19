@@ -2702,6 +2702,44 @@ td { padding: 14px 12px; }
 .alerts-tag.media { background: var(--warn-bg); color: var(--warn-ink); }
 .alerts-tag.baixa { background: var(--accent-soft); color: var(--accent); }
 
+/* ---- grafo de conhecimento (/grafo) ------------------------------------ */
+.grafo-page { display: flex; flex-direction: column; gap: 12px; }
+.grafo-toolbar {
+  display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center;
+  justify-content: space-between; padding: 12px 14px;
+  border: 1px solid var(--line); border-radius: 12px; background: var(--card);
+}
+.grafo-kinds { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+.grafo-kind {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: 13px; color: var(--ink); cursor: pointer; user-select: none;
+}
+.grafo-kind input { accent-color: var(--accent); margin: 0; }
+.grafo-kind-dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+.grafo-controls { display: flex; gap: 8px; align-items: center; }
+.grafo-search { width: 200px; }
+.grafo-warn {
+  margin: 0; font-size: 13px; color: var(--warn-ink);
+  background: var(--warn-bg); border: 1px solid var(--warn-line);
+  border-radius: 10px; padding: 8px 12px;
+}
+.grafo-focus-chip {
+  align-self: flex-start; border: 1px solid var(--accent); background: var(--accent-soft);
+  color: var(--accent); border-radius: 999px; padding: 4px 12px; font-size: 13px; cursor: pointer;
+}
+.grafo-wrap {
+  position: relative; border: 1px solid var(--line); border-radius: 12px;
+  background: var(--card); height: 560px; overflow: hidden;
+}
+.grafo-canvas { width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
+.grafo-canvas:active { cursor: grabbing; }
+.grafo-status {
+  position: absolute; inset: 0; display: flex; align-items: center;
+  justify-content: center; margin: 0; pointer-events: none;
+}
+.grafo-foot { margin: 0; font-size: 12px; }
+.grafo-link-btn { margin-top: 10px; }
+@media (max-width: 800px) { .grafo-wrap { height: 420px; } }
 .kanban-history { margin: 8px 0 4px; }
 .kanban-history h4 { margin: 0 0 6px; font-size: 13px; }
 .kanban-history ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }

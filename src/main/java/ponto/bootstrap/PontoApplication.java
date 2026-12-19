@@ -10,6 +10,7 @@ import ponto.adapter.out.persistence.CompaniesStore;
 import ponto.adapter.out.persistence.Db;
 import ponto.adapter.out.persistence.Diario;
 import ponto.adapter.out.persistence.Files;
+import ponto.adapter.out.persistence.GraphStore;
 import ponto.adapter.out.persistence.HttpClientStore;
 import ponto.adapter.out.persistence.KanbanStore;
 import ponto.adapter.out.persistence.NotesStore;
@@ -78,6 +79,7 @@ public final class PontoApplication implements CompanyScope {
     private final TicketsWiring tickets;
     private final SearchWiring search;
     private final AlertsWiring alerts;
+    private final GraphWiring graph;
 
     public PontoApplication(Db db) {
         this(db, Assist.env(), Embedder.env());
@@ -115,6 +117,7 @@ public final class PontoApplication implements CompanyScope {
         Repo timesheetRepo = new Repo(db);
         NotesStore notesRepo = new NotesStore(db, lock);
         KanbanStore kanbanRepo = new KanbanStore(db, lock);
+        GraphStore graphRepo = new GraphStore(db, lock);
         VaultStore vaultRepo = new VaultStore(db, lock);
         HttpClientStore httpClientRepo = new HttpClientStore(db, lock);
         SqlClientStore sqlClientRepo = new SqlClientStore(db, lock);
@@ -148,6 +151,7 @@ public final class PontoApplication implements CompanyScope {
                 documents.listDocuments(), timesheet.listEntries());
         alerts = new AlertsWiring(db, attachments, new AlertSettingsStore(db), tickets.listTickets(),
                 kanban.getKanbanBoard(), timesheet.getHome(), files.getStorageStatus());
+        graph = new GraphWiring(db, graphRepo);
     }
 
     private Set<LocalDate> extraOffDays(CompaniesStore companiesRepo) {
@@ -276,6 +280,7 @@ public final class PontoApplication implements CompanyScope {
     @Override public ponto.application.port.in.tickets.ListTicketsQuery listTickets() { return tickets.listTickets(); }
     @Override public ponto.application.port.in.alerts.ListAlertsQuery listAlerts() { return alerts.listAlerts(); }
     @Override public ponto.application.port.in.alerts.UpdateAlertSettingsUseCase updateAlertSettings() { return alerts.updateAlertSettings(); }
+    @Override public ponto.application.port.in.graph.GetGraphQuery getGraph() { return graph.getGraph(); }
     @Override public ponto.application.port.in.SearchProvider search() { return search.search(); }
     @Override public ponto.application.port.in.tickets.CreateTicketUseCase createTicket() { return tickets.createTicket(); }
     @Override public ponto.application.port.in.tickets.UpdateTicketUseCase updateTicket() { return tickets.updateTicket(); }

@@ -1,3 +1,4 @@
+import { useNavigate } from "react-router-dom";
 import type { NoteLink, NoteRevision, NoteTemplate } from "../types";
 
 /** Collapsible panel listing a note's revisions with a simple diff. */
@@ -131,13 +132,15 @@ export function TemplatesPanel({
 
 /** Links and backlinks for the current note. */
 export function NoteLinksPanel({
-  links, backlinks, loading, onOpen,
+  links, backlinks, loading, onOpen, noteId,
 }: {
   links: NoteLink[];
   backlinks: NoteLink[];
   loading: boolean;
   onOpen: (id: number) => void;
+  noteId?: number;
 }) {
+  const nav = useNavigate();
   if (loading) return <div className="vault-panel"><p className="muted">Carregando links…</p></div>;
   return (
     <div className="vault-panel">
@@ -171,6 +174,11 @@ export function NoteLinksPanel({
           ))}
         </ul>
       )}
+      {noteId ? (
+        <button type="button" className="btn grafo-link-btn" onClick={() => nav(`/grafo?focus=note:${noteId}`)}>
+          Ver no grafo
+        </button>
+      ) : null}
     </div>
   );
 }

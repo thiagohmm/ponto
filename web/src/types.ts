@@ -510,6 +510,25 @@ export const ALERT_KIND_LABELS: readonly { id: AlertKind; label: string }[] = [
   { id: "doc-pending", label: "Documento pendente" },
 ] as const;
 
+// Grafo de conhecimento: nós e arestas montados no backend a partir de notas,
+// cartões, chamados, documentos, arquivos e tags. Espelha GraphRoutes.view().
+export type GraphNodeKind = "note" | "card" | "ticket" | "doc" | "note-file" | "card-file" | "tag" | "doc-tag";
+export interface GraphNode { key: string; kind: GraphNodeKind; id: number; label: string; }
+export interface GraphEdge { source: string; target: string; kind: string; }
+export interface GraphView { nodes: GraphNode[]; edges: GraphEdge[]; truncated: boolean; }
+
+// Ordem dos kinds na toolbar e no init determinístico da simulação.
+export const GRAPH_KIND_LABELS: { id: GraphNodeKind; label: string }[] = [
+  { id: "note", label: "Notas" },
+  { id: "card", label: "Cartões" },
+  { id: "ticket", label: "Chamados" },
+  { id: "doc", label: "Documentos" },
+  { id: "note-file", label: "Arquivos de notas" },
+  { id: "card-file", label: "Arquivos de cartões" },
+  { id: "tag", label: "Tags" },
+  { id: "doc-tag", label: "Tags de documentos" },
+];
+
 export class ApiError extends Error {
   status: number;
   need?: string;

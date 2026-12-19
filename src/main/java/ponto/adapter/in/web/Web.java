@@ -154,6 +154,7 @@ public final class Web {
         new SupportTicketRoutes(this::service).register(app);
         new SearchRoutes(this::service).register(app);
         new AlertRoutes(this::service).register(app);
+        new GraphRoutes(this::service).register(app);
         app.events(events -> events.serverStopped(svc::closeResources));
         return app;
     }

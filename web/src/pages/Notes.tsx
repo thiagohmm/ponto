@@ -655,6 +655,7 @@ export function NotesPage() {
                 backlinks={linksIn}
                 loading={!linksLoaded}
                 onOpen={(id) => void openNote(id)}
+                noteId={currentId || undefined}
               />
             )}
             <input

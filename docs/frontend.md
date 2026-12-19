@@ -58,6 +58,7 @@ web/src/
 | `/notas(/:id)` | `pages/Notes.tsx` | Notas com pastas, tags e anexos |
 | `/kanban` | `pages/Kanban.tsx` | Colunas e cartões arrastáveis, vencimento opcional (`due`), bloqueios (inclui tipo "Chamado", que cria/vincula um chamado ao cartão), anexos |
 | `/chamados` | `pages/Tickets.tsx` | Links de chamados de suporte por empresa (código, status, sistema, data de abertura, observações e vínculos opcionais com Notas e Kanban) |
+| `/grafo` | `pages/Grafo.tsx` + `pages/graphLayout.ts` | Grafo de conhecimento em canvas próprio: simulação de forças sem dependências, filtro por kind/nome, pan, zoom, arrastar nó e foco `?focus=<key>` |
 | `/exportar` | `pages/Export.tsx` | PDF/XLS/CSV por período (`exportUrl`) |
 | `/config` | `pages/Config.tsx` | Nome, dias de folga, jornada, empresas, storage e limiares da central de alertas |
 | `/cofre` | `pages/Cofre.tsx` | Password vault: unlock with the master password, one company filter over all companies, generator, copy, auto-lock, sealed backup export/import, rekey |

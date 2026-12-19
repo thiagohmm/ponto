@@ -1,4 +1,4 @@
-import type { AlertSettings, AlertsView, AssistJust, AssistNoteTags, AssistStatus, Bank, Company, CompanyList, Config, DayDigest, DayInfo, Diario, DocFile, DocList, DocTag, Entry, EntryList, Folder, Home, KanbanBoard, KanbanCard, KanbanCardFile, KanbanColumn, Note, NoteBacklinks, NoteFile, NoteList, NoteLinks, NoteRevision, NoteSearchResult, NoteTemplate, SearchHit, Snippet, SqlClientConnections, Sum, SupportTicket, SupportTicketList, SupportTicketStatus, Tag, VaultMeta, VaultRecord } from "./types";
+import type { AlertSettings, AlertsView, AssistJust, AssistNoteTags, AssistStatus, Bank, Company, CompanyList, Config, DayDigest, DayInfo, Diario, DocFile, DocList, DocTag, Entry, EntryList, Folder, GraphView, Home, KanbanBoard, KanbanCard, KanbanCardFile, KanbanColumn, Note, NoteBacklinks, NoteFile, NoteList, NoteLinks, NoteRevision, NoteSearchResult, NoteTemplate, SearchHit, Snippet, SqlClientConnections, Sum, SupportTicket, SupportTicketList, SupportTicketStatus, Tag, VaultMeta, VaultRecord } from "./types";
 import { ApiError } from "./types";
 
 export type EntrySave = { dia: string; tin: string; tout: string; just: string; closeOpen?: boolean; confirmMidnight?: boolean; confirmOverlap?: boolean };
@@ -65,6 +65,14 @@ export const api = {
   alerts: () => req<AlertsView>("/alerts"),
   saveAlertSettings: (body: AlertSettings) =>
     req<AlertSettings>("/alerts/settings", { method: "PUT", body: JSON.stringify(body) }),
+  /** Grafo de conhecimento: kinds vazios = todos; limit 50..1000 (default 500). */
+  graph: (kinds?: string[], limit?: number) => {
+    const p = new URLSearchParams();
+    if (kinds && kinds.length) p.set("kinds", kinds.join(","));
+    if (limit) p.set("limit", String(limit));
+    const qs = p.toString();
+    return req<GraphView>("/graph" + (qs ? "?" + qs : ""));
+  },
   home: () => req<Home>("/home"),
   entries: (q: { q?: string; dia?: string; n?: number; skip?: number }) => {
     const p = new URLSearchParams();

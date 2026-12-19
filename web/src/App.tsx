@@ -23,6 +23,7 @@ const LOADERS = {
   "/chamados": () => import("./pages/Tickets"),
   "/exportar": () => import("./pages/Export"),
   "/documentos": () => import("./pages/Documentos"),
+  "/grafo": () => import("./pages/Grafo"),
   "/config": () => import("./pages/Config"),
   "/cofre": () => import("./pages/Cofre"),
   "/http": () => import("./pages/HttpClient"),
@@ -48,6 +49,7 @@ const KanbanPage = lazy(() => LOADERS["/kanban"]().then((m) => ({ default: m.Kan
 const TicketsPage = lazy(() => LOADERS["/chamados"]().then((m) => ({ default: m.TicketsPage })));
 const ExportPage = lazy(() => LOADERS["/exportar"]().then((m) => ({ default: m.ExportPage })));
 const DocumentsPage = lazy(() => LOADERS["/documentos"]().then((m) => ({ default: m.DocumentsPage })));
+const GrafoPage = lazy(() => LOADERS["/grafo"]().then((m) => ({ default: m.GrafoPage })));
 const ConfigPage = lazy(() => LOADERS["/config"]().then((m) => ({ default: m.ConfigPage })));
 const CofrePage = lazy(() => LOADERS["/cofre"]().then((m) => ({ default: m.CofrePage })));
 const HttpClientPage = lazy(() => LOADERS["/http"]().then((m) => ({ default: m.HttpClientPage })));
@@ -75,6 +77,7 @@ const TABS = [
   { to: "/http", label: "HTTP", path: "M4 8h16M4 16h16M8 4v16M16 4v16" },
   { to: "/sql", label: "SQL", path: "M5 12h14M5 5h14M5 19h14M9 5v14M15 5v14" },
   { to: "/documentos", label: "Documentos", path: "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" },
+  { to: "/grafo", label: "Grafo", path: "M12 5a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM5 16a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM19 16a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM11 9l-5 7M13 9l5 7" },
   { to: "/config", label: "Configurações", path: "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 3v2M12 19v2M4.2 6.2l1.4 1.4M18.4 16.4l1.4 1.4M3 12h2M19 12h2M4.2 17.8l1.4-1.4M18.4 7.6l1.4-1.4" },
 ] as const;
 
@@ -119,7 +122,9 @@ function Shell() {
               ? "Cliente SQL local: Oracle, PostgreSQL, MySQL e SQL Server — direto na sua máquina."
               : loc.pathname === "/documentos"
                 ? "PDFs, Word, Excel, imagens e textos — com tags e busca."
-                : loc.pathname === "/registros"
+                : loc.pathname === "/grafo"
+                  ? "Como notas, cartões, chamados, documentos e tags se conectam."
+                  : loc.pathname === "/registros"
                 ? "Todos os registros de ponto — bata, filtre e marque falta/normal."
                 : "Visão geral da jornada: horas, saldo, tarefas e bloqueios.";
   return (
@@ -193,6 +198,7 @@ function Pages() {
         <Route path="/chamados" element={<TicketsPage />} />
         <Route path="/exportar" element={<ExportPage />} />
         <Route path="/documentos" element={<DocumentsPage />} />
+        <Route path="/grafo" element={<GrafoPage />} />
         <Route path="/config" element={<ConfigPage />} />
         <Route path="/cofre" element={<CofrePage />} />
         <Route path="/http" element={<HttpClientPage />} />
