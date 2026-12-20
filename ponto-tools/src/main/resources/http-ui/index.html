@@ -29,6 +29,7 @@
           <button type="button" class="icon-btn" id="btn-sync" title="Sync com o Ponto (banco)">☁</button>
           <button type="button" class="icon-btn" id="btn-environments" title="Environments e variáveis">⚡</button>
           <button type="button" class="icon-btn" id="btn-history" title="Histórico de respostas">🕐</button>
+          <button type="button" class="icon-btn" id="btn-monitors" title="Monitores de disponibilidade">💓</button>
           <button type="button" class="icon-btn" id="btn-import-export" title="Importar / Exportar collection">⤴</button>
         </div>
       </div>
@@ -444,6 +445,113 @@
       <div class="row">
         <button type="button" class="btn" id="btn-curl-export-close">Fechar</button>
         <button type="button" class="btn primary" id="btn-curl-copy">Copiar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="monitors-dialog">
+    <form method="dialog" class="curl-form wide monitors-form">
+      <h2>Monitores de disponibilidade</h2>
+      <p class="muted">Executam no servidor em segundo plano — continuam monitorando com o navegador fechado. Clique em um monitor para ver latência, histórico e incidentes.</p>
+      <div class="row mon-toolbar">
+        <button type="button" class="btn primary sm" id="btn-mon-new">+ Novo monitor</button>
+        <span class="muted tiny" id="mon-sync-status"></span>
+      </div>
+      <p id="mon-list-error" class="err hidden"></p>
+      <div id="monitors-list" class="mon-list" role="list"></div>
+      <div id="monitor-detail" class="mon-detail hidden">
+        <div class="mon-detail-head">
+          <strong id="mon-detail-name"></strong>
+          <span id="mon-detail-badge" class="mon-badge"></span>
+        </div>
+        <p id="mon-detail-summary" class="muted tiny mon-summary"></p>
+        <div class="mon-stats">
+          <div class="mon-stat"><span class="mon-stat-v" id="mon-st-avail">—</span><span class="mon-stat-l">disponibilidade 24h</span></div>
+          <div class="mon-stat"><span class="mon-stat-v" id="mon-st-avg">—</span><span class="mon-stat-l">latência média</span></div>
+          <div class="mon-stat"><span class="mon-stat-v" id="mon-st-p95">—</span><span class="mon-stat-l">P95</span></div>
+          <div class="mon-stat"><span class="mon-stat-v" id="mon-st-runs">—</span><span class="mon-stat-l">execuções 24h</span></div>
+        </div>
+        <div class="mon-chart-wrap">
+          <canvas id="mon-chart" height="110"></canvas>
+          <p id="mon-chart-empty" class="muted tiny hidden">Sem execuções registradas ainda.</p>
+        </div>
+        <div class="mon-detail-cols">
+          <div>
+            <h3>Incidentes</h3>
+            <ul id="mon-incidents" class="mon-inc-list"></ul>
+          </div>
+          <div>
+            <h3>Últimas execuções</h3>
+            <ul id="mon-history" class="mon-hist-list"></ul>
+          </div>
+        </div>
+        <p id="mon-detail-error" class="err hidden"></p>
+      </div>
+      <div class="row">
+        <button type="submit" class="btn primary" value="cancel">Fechar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="monitor-editor-dialog">
+    <form method="dialog" class="curl-form wide" id="mon-editor-form">
+      <h2 id="mon-editor-title">Novo monitor</h2>
+      <label class="field">Nome
+        <input id="mon-name" type="text" spellcheck="false" maxlength="120" placeholder="Healthcheck da API principal" />
+      </label>
+      <label class="field">Requisição monitorada
+        <select id="mon-src-mode">
+          <option value="collection">Requisição existente da collection</option>
+          <option value="manual">URL manual</option>
+        </select>
+      </label>
+      <div id="mon-src-collection">
+        <select id="mon-src-item"></select>
+      </div>
+      <div id="mon-src-manual" class="row hidden">
+        <select id="mon-manual-method" aria-label="Método">
+          <option>GET</option>
+          <option>POST</option>
+          <option>PUT</option>
+          <option>PATCH</option>
+          <option>DELETE</option>
+          <option>HEAD</option>
+          <option>OPTIONS</option>
+        </select>
+        <input id="mon-manual-url" type="url" placeholder="https://api.exemplo.com/health" spellcheck="false" style="flex:1" />
+      </div>
+      <p class="muted tiny" id="mon-src-hint">O monitor guarda um snapshot da requisição — edições posteriores no item não o afetam. Variáveis, auth e environment ativo são resolvidos em cada execução.</p>
+      <div class="mon-grid">
+        <label class="field">Intervalo (s)
+          <input id="mon-interval" type="number" min="1" max="86400" value="60" />
+        </label>
+        <label class="field">Timeout (s)
+          <input id="mon-timeout" type="number" min="1" max="300" value="30" />
+        </label>
+        <label class="field">Status esperado
+          <input id="mon-status" type="number" min="100" max="599" value="200" />
+        </label>
+        <label class="field">Tempo máx. resposta (ms)
+          <input id="mon-maxms" type="number" min="1" max="600000" value="5000" />
+        </label>
+        <label class="field">Falhas p/ DOWN
+          <input id="mon-threshold" type="number" min="1" max="50" value="3" />
+        </label>
+      </div>
+      <details id="mon-json-details">
+        <summary class="muted tiny">Validação de corpo JSON (opcional)</summary>
+        <label class="field">Caminho JSON
+          <input id="mon-json-path" type="text" spellcheck="false" placeholder="$.status ou status" />
+        </label>
+        <label class="field">Valor esperado
+          <input id="mon-json-expect" type="text" spellcheck="false" placeholder="ok" />
+        </label>
+        <p class="muted tiny">Se preenchido, cada execução compara o campo extraído com o valor esperado; divergência conta como falha (DEGRADED/DOWN conforme as falhas consecutivas).</p>
+      </details>
+      <p id="mon-editor-error" class="err hidden"></p>
+      <div class="row">
+        <button type="submit" class="btn" value="cancel">Cancelar</button>
+        <button type="submit" class="btn primary" id="btn-mon-save">Salvar</button>
       </div>
     </form>
   </dialog>

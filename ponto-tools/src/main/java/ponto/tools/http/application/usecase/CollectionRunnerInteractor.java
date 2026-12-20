@@ -6,16 +6,11 @@ import ponto.tools.http.application.port.out.JsonPort;
 import ponto.tools.http.domain.DeclarativeTests;
 import ponto.tools.http.domain.HttpModels;
 
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /**
  * Executes the items of a folder in order (Fase 3). Reuses
@@ -24,8 +19,6 @@ import java.util.regex.Pattern;
  * extractions into the variables visible to the next items.
  */
 public final class CollectionRunnerInteractor implements RunCollectionUseCase {
-
-    private static final Pattern VAR_RE = Pattern.compile("\\{\\{\\s*([\\w.\\-]+)\\s*}}");
 
     private final ponto.tools.http.application.port.out.CollectionStorePort store;
     private final SendHttpRequestUseCase send;
@@ -174,37 +167,16 @@ public final class CollectionRunnerInteractor implements RunCollectionUseCase {
         if (name == null || name.isBlank()) name = summaryOf(item);
 
         // effective variables for this item: base + item vars (secrets excluded)
-        Map<String, String> itemVars = new LinkedHashMap<>(vars);
-        asStrings(item.get("vars")).forEach(itemVars::put);
-
-        List<String> secretKeys = new ArrayList<>();
-        for (Object k : list(item.get("secretVars"))) secretKeys.add(String.valueOf(k));
-
-        String method = str(item.get("method"));
-        if (method == null || method.isBlank()) method = "GET";
-        String url = interpolate(str(item.get("url")), itemVars);
-        List<HttpModels.Header> headers = new ArrayList<>();
-        for (Map<String, Object> h : asMaps(item.get("headers"))) {
-            Boolean enabled = h.get("enabled") == null ? Boolean.TRUE : asBool(h.get("enabled"));
-            if (enabled == null || !enabled) continue;
-            String hn = interpolate(str(h.get("name")), itemVars);
-            if (hn == null || hn.isBlank()) continue;
-            headers.add(new HttpModels.Header(hn, interpolate(str(h.get("value")), itemVars)));
-        }
-        String body = interpolate(bodyForSend(item, itemVars), itemVars);
-
-        applyAuth(item, itemVars, headers);
-
-        boolean followRedirects = item.get("followRedirects") == null || asBool(item.get("followRedirects"));
-        long maxBytes = item.get("maxBytes") instanceof Number n ? n.longValue() : 0;
+        Map<String, String> itemVars = ItemRequestFactory.effectiveVars(item, vars);
 
         List<HttpModels.Extract> extracts = new ArrayList<>();
         for (Map<String, Object> e : asMaps(item.get("extracts"))) {
-            String var = interpolate(str(e.get("var")), itemVars);
+            String var = ItemRequestFactory.interpolate(str(e.get("var")), itemVars);
             if (var == null || var.isBlank()) continue;
             Boolean enabled = e.get("enabled") == null ? Boolean.TRUE : asBool(e.get("enabled"));
             if (enabled != null && !enabled) continue;
-            extracts.add(new HttpModels.Extract(var, str(e.get("kind")), interpolate(str(e.get("path")), itemVars)));
+            extracts.add(new HttpModels.Extract(var, str(e.get("kind")),
+                    ItemRequestFactory.interpolate(str(e.get("path")), itemVars)));
         }
 
         List<DeclarativeTests.TestSpec> tests = new ArrayList<>();
@@ -215,50 +187,11 @@ public final class CollectionRunnerInteractor implements RunCollectionUseCase {
                     t.get("enabled") == null ? null : asBool(t.get("enabled"))));
         }
 
-        String oauthConnectionId = item.get("auth") instanceof Map<?, ?> auth
-                && "oauth2".equalsIgnoreCase(String.valueOf(auth.get("type"))) && itemId != null
-                ? "req_" + itemId.replaceFirst("[^A-Za-z0-9_-]", "_") : null;
+        // OAuth2 connection keeps the same id the UI used to connect ("req_<itemId>").
+        String oauthConnectionKey = itemId == null ? null : "req_" + itemId;
 
-        HttpModels.HttpExecutorTls tls = null;
-        HttpModels.HttpExecutorProxy proxy = null;
-        if (item.get("ssl") instanceof Map<?, ?> sslObj) {
-            Map<String, Object> ssl = (Map<String, Object>) sslObj;
-            String ts = str(ssl.get("trustStorePath"));
-            String ks = str(ssl.get("keyStorePath"));
-            boolean allowAll = Boolean.TRUE.equals(ssl.get("allowAllCertificates"));
-            if (notBlank(ts) || notBlank(ks) || allowAll) {
-                tls = new HttpModels.HttpExecutorTls(ts, str(ssl.get("trustStorePassword")),
-                        ks, str(ssl.get("keyStorePassword")), allowAll);
-            }
-            Object pr = ssl.get("proxy");
-            if (pr instanceof Map<?, ?> prObj) {
-                Map<String, Object> pm = (Map<String, Object>) prObj;
-                String host = str(pm.get("host"));
-                if (notBlank(host)) {
-                    proxy = new HttpModels.HttpExecutorProxy(host,
-                            pm.get("port") instanceof Number n ? n.intValue() : 0,
-                            str(pm.get("username")), str(pm.get("password")));
-                }
-            }
-        }
-
-        HttpModels.HttpExecutorAws aws = null;
-        if (item.get("auth") instanceof Map<?, ?> authObj2) {
-            Map<String, Object> auth2 = (Map<String, Object>) authObj2;
-            if ("aws4".equalsIgnoreCase(String.valueOf(auth2.getOrDefault("type", "")))) {
-                String akid = interpolate(str(auth2.get("accessKeyId")), itemVars);
-                String secret = interpolate(str(auth2.get("secretAccessKey")), itemVars);
-                if (notBlank(akid) && notBlank(secret)) {
-                    aws = new HttpModels.HttpExecutorAws(akid, secret, str(auth2.get("sessionToken")),
-                            str(auth2.get("region")), str(auth2.get("service")));
-                }
-            }
-        }
-
-        SendHttpRequestUseCase.SendResult sr = send.execute(new SendHttpRequestUseCase.SendCommand(
-                method.toUpperCase(Locale.ROOT), url, headers, body, followRedirects,
-                item.get("timeoutSeconds") instanceof Number n ? n.intValue() : 30,
-                maxBytes, false, secretKeys, oauthConnectionId, requestId, extracts, tls, proxy, aws, cookieJarId));
+        SendHttpRequestUseCase.SendResult sr = send.execute(ItemRequestFactory.toCommand(
+                item, itemVars, requestId, cookieJarId, oauthConnectionKey, null, null, extracts));
 
         HttpModels.HttpResponse res = sr.response();
         List<DeclarativeTests.TestResult> testResults = DeclarativeTests.runAll(tests, res,
@@ -267,123 +200,29 @@ public final class CollectionRunnerInteractor implements RunCollectionUseCase {
                 testResults, sr.extracted(), summaryOf(item));
     }
 
-    @SuppressWarnings("unchecked")
-    private static void applyAuth(Map<String, Object> item, Map<String, String> vars, List<HttpModels.Header> headers) {
-        if (!(item.get("auth") instanceof Map<?, ?> authObj)) return;
-        Map<String, Object> auth = (Map<String, Object>) authObj;
-        String type = String.valueOf(auth.getOrDefault("type", "none")).toLowerCase(Locale.ROOT);
-        switch (type) {
-            case "bearer" -> {
-                String token = interpolate(str(auth.get("token")), vars);
-                if (token != null && !token.isBlank()) {
-                    setHeader(headers, "Authorization", "Bearer " + token);
-                }
-            }
-            case "basic" -> {
-                String user = interpolate(str(auth.get("username")), vars);
-                String pass = interpolate(str(auth.get("password")), vars);
-                String creds = (user == null ? "" : user) + ":" + (pass == null ? "" : pass);
-                setHeader(headers, "Authorization", "Basic " + Base64.getEncoder().encodeToString(creds.getBytes(StandardCharsets.UTF_8)));
-            }
-            case "apikey" -> {
-                String in = String.valueOf(auth.getOrDefault("in", "header"));
-                if ("query".equalsIgnoreCase(in)) return; // query keys are ignored by the runner
-                String key = interpolate(str(auth.get("key")), vars);
-                String value = interpolate(str(auth.get("value")), vars);
-                if (key != null && !key.isBlank()) {
-                    setHeader(headers, key, value == null ? "" : value);
-                }
-            }
-            default -> { }
-        }
-    }
-
-    private static void setHeader(List<HttpModels.Header> headers, String name, String value) {
-        headers.removeIf(h -> h.name() != null && h.name().equalsIgnoreCase(name));
-        headers.add(new HttpModels.Header(name, value));
-    }
-
-    private static String bodyForSend(Map<String, Object> item, Map<String, String> vars) {
-        String mode = str(item.get("bodyMode"));
-        if (mode == null) mode = "";
-        if ("none".equals(mode)) return "";
-        if ("formUrlEncoded".equals(mode) || "multipartForm".equals(mode)) {
-            List<Map<String, Object>> params = asMaps(item.get("formParams"));
-            StringBuilder sb = new StringBuilder();
-            for (Map<String, Object> p : params) {
-                Boolean enabled = p.get("enabled") == null ? Boolean.TRUE : asBool(p.get("enabled"));
-                if (enabled != null && !enabled) continue;
-                String pn = interpolate(str(p.get("name")), vars);
-                if (pn == null || pn.isBlank()) continue;
-                if (sb.length() > 0) sb.append("&");
-                sb.append(pn).append("=").append(encode(interpolate(str(p.get("value")), vars)));
-            }
-            return sb.toString();
-        }
-        return interpolate(str(item.get("body")), vars);
-    }
-
-    private static String encode(String s) {
-        if (s == null) return "";
-        return java.net.URLEncoder.encode(s, StandardCharsets.UTF_8);
-    }
-
     static String interpolate(String text, Map<String, String> vars) {
-        if (text == null || text.isEmpty()) return text == null ? "" : text;
-        Matcher m = VAR_RE.matcher(text);
-        StringBuilder sb = new StringBuilder();
-        while (m.find()) {
-            String name = m.group(1);
-            String value = vars.get(name);
-            String replacement = value != null ? value : m.group();
-            m.appendReplacement(sb, Matcher.quoteReplacement(replacement));
-        }
-        m.appendTail(sb);
-        return sb.toString();
+        return ItemRequestFactory.interpolate(text, vars);
     }
 
     private static String summaryOf(Map<String, Object> item) {
-        String method = str(item.get("method"));
-        String url = str(item.get("url"));
-        if (url == null || url.isBlank()) return method == null ? "Request" : method;
-        return (method == null ? "GET" : method) + " " + url;
+        return ItemRequestFactory.summaryOf(item);
     }
 
     @SuppressWarnings("unchecked")
     private static List<Map<String, Object>> asMaps(Object o) {
-        List<Map<String, Object>> out = new ArrayList<>();
-        if (o instanceof List<?> list) {
-            for (Object e : list) if (e instanceof Map<?, ?> m) out.add((Map<String, Object>) m);
-        }
-        return out;
-    }
-
-    private static List<?> list(Object o) {
-        return o instanceof List<?> l ? l : List.of();
+        return ItemRequestFactory.asMaps(o);
     }
 
     @SuppressWarnings("unchecked")
     private static Map<String, String> asStrings(Object o) {
-        Map<String, String> out = new LinkedHashMap<>();
-        if (o instanceof Map<?, ?> m) {
-            for (Map.Entry<?, ?> e : m.entrySet()) {
-                if (e.getKey() != null && e.getValue() != null) {
-                    out.put(String.valueOf(e.getKey()), String.valueOf(e.getValue()));
-                }
-            }
-        }
-        return out;
+        return ItemRequestFactory.asStrings(o);
     }
 
     private static String str(Object o) {
-        return o == null ? null : String.valueOf(o);
+        return ItemRequestFactory.str(o);
     }
 
-    private static boolean notBlank(String s) { return s != null && !s.isBlank(); }
-
     private static Boolean asBool(Object o) {
-        if (o instanceof Boolean b) return b;
-        if (o instanceof String s) return Boolean.parseBoolean(s);
-        return null;
+        return ItemRequestFactory.asBool(o);
     }
 }

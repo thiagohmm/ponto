@@ -3,6 +3,8 @@ package ponto.tools.http.adapter.in.web;
 import io.javalin.Javalin;
 import io.javalin.http.Context;
 import ponto.tools.http.application.port.in.HttpToolScope;
+import ponto.tools.http.application.port.in.ManageMonitorsUseCase;
+import ponto.tools.http.application.port.in.MonitorNotFoundException;
 import ponto.tools.http.application.port.in.RunCollectionUseCase;
 import ponto.tools.http.application.port.in.SendHttpRequestUseCase;
 import ponto.tools.http.domain.CurlParser;
@@ -44,6 +46,16 @@ public final class HttpRoutes {
         app.post("/api/runner/cancel", this::runnerCancel);
         app.get("/api/runner/state", this::runnerState);
         app.sse("/api/runner/progress", this::runnerProgress);
+        app.get("/api/monitors", this::monitorsList);
+        app.post("/api/monitors", this::monitorsCreate);
+        app.get("/api/monitors/{id}", this::monitorsGet);
+        app.put("/api/monitors/{id}", this::monitorsUpdate);
+        app.delete("/api/monitors/{id}", this::monitorsDelete);
+        app.post("/api/monitors/{id}/pause", this::monitorsPause);
+        app.post("/api/monitors/{id}/resume", this::monitorsResume);
+        app.post("/api/monitors/{id}/run", this::monitorsRun);
+        app.get("/api/monitors/{id}/history", this::monitorsHistory);
+        app.get("/api/monitors/{id}/incidents", this::monitorsIncidents);
         app.get("/api/health", ctx -> ctx.json(Map.of("ok", true)));
     }
 
@@ -602,6 +614,101 @@ public final class HttpRoutes {
                     f.filename, f.contentType, f.base64));
         }
         return out.isEmpty() ? null : out;
+    }
+
+    // —— Availability monitors ——
+
+    private void monitorsList(Context ctx) {
+        ctx.json(scope.getMonitors().list());
+    }
+
+    private void monitorsGet(Context ctx) {
+        withMonitorErrors(ctx, () -> ctx.json(scope.getMonitors().get(ctx.pathParam("id"))));
+    }
+
+    @SuppressWarnings("unchecked")
+    private void monitorsCreate(Context ctx) {
+        Map<?, ?> body = ctx.bodyAsClass(Map.class);
+        if (body == null) { ctx.status(400).json(Map.of("error", "Corpo inválido.")); return; }
+        try {
+            ctx.json(scope.manageMonitors().create(toMonitorInput(body)));
+        } catch (IllegalArgumentException e) {
+            ctx.status(400).json(Map.of("error", e.getMessage() == null ? "Dados inválidos." : e.getMessage()));
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private void monitorsUpdate(Context ctx) {
+        Map<?, ?> body = ctx.bodyAsClass(Map.class);
+        if (body == null) { ctx.status(400).json(Map.of("error", "Corpo inválido.")); return; }
+        withMonitorErrors(ctx, () -> ctx.json(scope.manageMonitors().update(ctx.pathParam("id"), toMonitorInput(body))));
+    }
+
+    private void monitorsDelete(Context ctx) {
+        withMonitorErrors(ctx, () -> { scope.manageMonitors().delete(ctx.pathParam("id")); ctx.json(Map.of("ok", true)); });
+    }
+
+    private void monitorsPause(Context ctx) {
+        withMonitorErrors(ctx, () -> { scope.manageMonitors().pause(ctx.pathParam("id")); ctx.json(Map.of("ok", true)); });
+    }
+
+    private void monitorsResume(Context ctx) {
+        withMonitorErrors(ctx, () -> { scope.manageMonitors().resume(ctx.pathParam("id")); ctx.json(Map.of("ok", true)); });
+    }
+
+    private void monitorsRun(Context ctx) {
+        withMonitorErrors(ctx, () -> { scope.manageMonitors().runNow(ctx.pathParam("id")); ctx.json(Map.of("ok", true, "queued", true)); });
+    }
+
+    private void monitorsHistory(Context ctx) {
+        int limit = ctx.queryParam("limit") == null ? 100 : parseIntOr(ctx.queryParam("limit"), 100);
+        withMonitorErrors(ctx, () -> ctx.json(scope.getMonitors().history(ctx.pathParam("id"), limit)));
+    }
+
+    private void monitorsIncidents(Context ctx) {
+        withMonitorErrors(ctx, () -> ctx.json(scope.getMonitors().incidents(ctx.pathParam("id"))));
+    }
+
+    private void withMonitorErrors(Context ctx, Runnable action) {
+        try {
+            action.run();
+        } catch (MonitorNotFoundException e) {
+            ctx.status(404).json(Map.of("error", e.getMessage()));
+        } catch (IllegalArgumentException e) {
+            ctx.status(400).json(Map.of("error", e.getMessage() == null ? "Dados inválidos." : e.getMessage()));
+        } catch (IllegalStateException e) {
+            ctx.status(409).json(Map.of("error", e.getMessage() == null ? "Conflito." : e.getMessage()));
+        }
+    }
+
+    private static int parseIntOr(String s, int d) {
+        try {
+            return Integer.parseInt(s.trim());
+        } catch (RuntimeException e) {
+            return d;
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static ManageMonitorsUseCase.MonitorInput toMonitorInput(Map<?, ?> body) {
+        Map<String, Object> request = null;
+        if (body.get("request") instanceof Map<?, ?> rm) {
+            request = new LinkedHashMap<>();
+            for (Map.Entry<?, ?> e : rm.entrySet()) {
+                if (e.getKey() != null) request.put(String.valueOf(e.getKey()), e.getValue());
+            }
+        }
+        return new ManageMonitorsUseCase.MonitorInput(
+                body.get("name") == null ? null : String.valueOf(body.get("name")),
+                body.get("sourceItemId") == null ? null : String.valueOf(body.get("sourceItemId")),
+                request,
+                body.get("intervalSeconds") instanceof Number n ? n.intValue() : null,
+                body.get("timeoutSeconds") instanceof Number n ? n.intValue() : null,
+                body.get("expectedStatus") instanceof Number n ? n.intValue() : null,
+                body.get("maxResponseMs") instanceof Number n ? n.longValue() : null,
+                body.get("failureThreshold") instanceof Number n ? n.intValue() : null,
+                body.get("jsonPath") == null ? null : String.valueOf(body.get("jsonPath")),
+                body.get("jsonExpect") == null ? null : String.valueOf(body.get("jsonExpect")));
     }
 
     private static boolean notBlank(String s) { return s != null && !s.isBlank(); }

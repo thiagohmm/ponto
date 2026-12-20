@@ -3729,6 +3729,458 @@
   $("btn-curl-export-close") && $("btn-curl-export-close").addEventListener("click", () => $("curl-export-dialog").close());
 
 
+  // —— Monitores de disponibilidade ——
+  // Rodam no servidor (background, navegador fechado podem fechar). A UI é
+  // só leitura + comandos: criar/editar/pausar/retomar/executar/excluir.
+  const MON_STATE_LABEL = {
+    PENDING: "Pendente", HEALTHY: "Saudável", DEGRADED: "Degradado",
+    DOWN: "Fora do ar", PAUSED: "Pausado",
+  };
+  let monitorsTimer = null;
+  let monSelectedId = null;
+  let monEditingId = null;
+  let monSaving = false;
+
+  function fmtPct(p) { return p == null ? "—" : `${Number(p).toFixed(1).replace(".", ",")}%`; }
+  function fmtMs(v) { return v == null ? "—" : `${Math.round(Number(v))} ms`; }
+  function fmtMsShort(v) { return v >= 1000 ? `${(v / 1000).toFixed(1).replace(".", ",")}s` : `${Math.round(v)}`; }
+  function fmtClock(ts) { return ts ? new Date(ts).toLocaleTimeString("pt-BR", { hour12: false }) : "—"; }
+  function fmtDateTime(ts) {
+    return ts ? new Date(ts).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "—";
+  }
+  function fmtAgo(ts) {
+    if (!ts) return "nunca";
+    const s = Math.max(0, Math.round((Date.now() - ts) / 1000));
+    if (s < 5) return "agora";
+    if (s < 60) return `há ${s}s`;
+    if (s < 3600) return `há ${Math.floor(s / 60)}min`;
+    if (s < 86400) return `há ${Math.floor(s / 3600)}h`;
+    return `há ${Math.floor(s / 86400)}d`;
+  }
+  function fmtIn(ts) {
+    if (!ts) return "—";
+    const s = Math.max(0, Math.round((ts - Date.now()) / 1000));
+    if (s < 60) return `em ${s}s`;
+    return `em ${Math.floor(s / 60)}min`;
+  }
+
+  function showMonListError(msg) {
+    const el = $("mon-list-error");
+    el.textContent = msg;
+    el.classList.remove("hidden");
+  }
+
+  async function openMonitorsDialog() {
+    $("monitors-dialog").showModal();
+    monSelectedId = null;
+    await refreshMonitors();
+    if (monitorsTimer) clearInterval(monitorsTimer);
+    monitorsTimer = setInterval(() => refreshMonitors(true), 4000);
+  }
+
+  async function refreshMonitors(quiet) {
+    try {
+      const res = await apiFetch("/api/monitors");
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Falha ao listar monitores.");
+      const list = Array.isArray(data) ? data : [];
+      $("mon-list-error").classList.add("hidden");
+      renderMonitorsList(list);
+      if (monSelectedId) {
+        if (list.some((m) => m.id === monSelectedId)) await renderMonitorDetail(monSelectedId);
+        else { monSelectedId = null; $("monitor-detail").classList.add("hidden"); }
+      }
+    } catch (e) {
+      if (!quiet) showMonListError(e.message);
+    }
+  }
+
+  function renderMonitorsList(list) {
+    const wrap = $("monitors-list");
+    wrap.innerHTML = "";
+    $("mon-sync-status").textContent = list.length
+      ? `${list.length} monitor(es) · atualizado ${fmtClock(Date.now())}`
+      : "";
+    if (!list.length) {
+      wrap.innerHTML = `<p class="col-empty">Nenhum monitor ainda. Clique em “+ Novo monitor” para transformar uma requisição em verificação de disponibilidade.</p>`;
+      return;
+    }
+    list.forEach((m) => wrap.appendChild(renderMonRow(m)));
+  }
+
+  function renderMonRow(m) {
+    const row = document.createElement("div");
+    row.className = "mon-row" + (m.id === monSelectedId ? " sel" : "");
+    row.setAttribute("role", "listitem");
+    row.dataset.id = m.id;
+    const st = MON_STATE_LABEL[m.state] || m.state || "?";
+    const stats = m.stats || {};
+    const hasStats = (stats.total || 0) > 0;
+    const meta = [];
+    meta.push(hasStats
+      ? `24h: ${fmtPct(stats.availabilityPct)} · média ${fmtMs(stats.avgMs)} · P95 ${fmtMs(stats.p95Ms)}`
+      : "sem execuções nas últimas 24h");
+    meta.push(m.lastRunAt ? `última ${fmtClock(m.lastRunAt)} (${fmtAgo(m.lastRunAt)})` : "nunca executou");
+    meta.push(m.paused ? "pausado" : m.nextRunAt ? `próxima ${fmtIn(m.nextRunAt)}` : "aguardando");
+    if (m.consecutiveFailures > 0) meta.push(`${m.consecutiveFailures} falha(s) seguida(s)`);
+    row.innerHTML = `
+      <span class="mon-dot st-${escapeHtml(String(m.state || "PENDING"))}" title="${escapeHtml(st)}"></span>
+      <div class="mon-main">
+        <div class="mon-name-line"><strong>${escapeHtml(m.name || "Sem nome")}</strong><span class="mon-badge st-${escapeHtml(String(m.state || "PENDING"))}">${escapeHtml(st)}</span>${m.running ? `<span class="muted tiny">executando…</span>` : ""}</div>
+        <div class="muted tiny mon-req">${escapeHtml(m.requestSummary || "")}</div>
+        <div class="muted tiny mon-meta">${escapeHtml(meta.join(" · "))}</div>
+      </div>
+      <div class="mon-actions"></div>`;
+    const actions = row.querySelector(".mon-actions");
+    const mk = (label, title, fn, disabled) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "btn ghost sm";
+      b.textContent = label;
+      b.title = title;
+      if (disabled) b.disabled = true;
+      b.addEventListener("click", (e) => { e.stopPropagation(); fn(); });
+      actions.appendChild(b);
+    };
+    mk("▶", m.running ? "Já está em execução" : "Executar agora", () => monRun(m.id), Boolean(m.running || m.paused));
+    if (m.paused) mk("Retomar", "Retomar agendamento", () => monAction(m.id, "resume"));
+    else mk("⏸", "Pausar agendamento", () => monAction(m.id, "pause"));
+    mk("✎", "Editar", () => openMonitorEditor(m));
+    mk("🗑", "Excluir monitor e histórico", () => monDelete(m));
+    row.addEventListener("click", () => selectMonitor(m.id));
+    return row;
+  }
+
+  async function monAction(id, action) {
+    try {
+      const res = await apiFetch(`/api/monitors/${encodeURIComponent(id)}/${action}`, { method: "POST" });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Falha.");
+      await refreshMonitors(true);
+    } catch (e) {
+      showMonListError(e.message);
+    }
+  }
+
+  async function monRun(id) {
+    try {
+      const res = await apiFetch(`/api/monitors/${encodeURIComponent(id)}/run`, { method: "POST" });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Falha ao executar.");
+      await refreshMonitors(true);
+    } catch (e) {
+      showMonListError(e.message);
+    }
+  }
+
+  async function monDelete(m) {
+    if (!confirm(`Excluir o monitor “${m.name || m.id}” e todo o histórico?`)) return;
+    try {
+      const res = await apiFetch(`/api/monitors/${encodeURIComponent(m.id)}`, { method: "DELETE" });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Falha ao excluir.");
+      if (monSelectedId === m.id) { monSelectedId = null; $("monitor-detail").classList.add("hidden"); }
+      await refreshMonitors(true);
+    } catch (e) {
+      showMonListError(e.message);
+    }
+  }
+
+  function selectMonitor(id) {
+    monSelectedId = id;
+    document.querySelectorAll("#monitors-list .mon-row").forEach((r) => {
+      r.classList.toggle("sel", r.dataset.id === id);
+    });
+    renderMonitorDetail(id);
+  }
+
+  async function renderMonitorDetail(id) {
+    const errEl = $("mon-detail-error");
+    errEl.classList.add("hidden");
+    try {
+      const enc = encodeURIComponent(id);
+      const [vRes, hRes, iRes] = await Promise.all([
+        apiFetch(`/api/monitors/${enc}`),
+        apiFetch(`/api/monitors/${enc}/history?limit=60`),
+        apiFetch(`/api/monitors/${enc}/incidents`),
+      ]);
+      if (!vRes.ok) throw new Error((await vRes.json().catch(() => ({}))).error || "Falha ao carregar monitor.");
+      const view = await vRes.json();
+      const history = hRes.ok ? (await hRes.json().catch(() => [])) : [];
+      const incidents = iRes.ok ? (await iRes.json().catch(() => [])) : [];
+      fillMonDetail(view, Array.isArray(history) ? history : [], Array.isArray(incidents) ? incidents : []);
+      $("monitor-detail").classList.remove("hidden");
+    } catch (e) {
+      errEl.textContent = e.message;
+      errEl.classList.remove("hidden");
+    }
+  }
+
+  function fillMonDetail(view, history, incidents) {
+    $("mon-detail-name").textContent = view.name || "Sem nome";
+    const badge = $("mon-detail-badge");
+    const st = MON_STATE_LABEL[view.state] || view.state;
+    badge.textContent = st;
+    badge.className = `mon-badge st-${escapeHtml(String(view.state || "PENDING"))}`;
+    const cfg = [];
+    cfg.push(`intervalo ${view.intervalSeconds}s`);
+    cfg.push(`timeout ${view.timeoutSeconds}s`);
+    cfg.push(`espera HTTP ${view.expectedStatus}`);
+    cfg.push(`máx ${fmtMs(view.maxResponseMs)}`);
+    cfg.push(`${view.failureThreshold} falha(s) p/ DOWN`);
+    if (view.jsonPath) cfg.push(`JSON: ${view.jsonPath} = ${view.jsonExpect == null ? "" : view.jsonExpect}`);
+    if (view.consecutiveFailures > 0) cfg.push(`${view.consecutiveFailures} falha(s) consecutiva(s) agora`);
+    $("mon-detail-summary").textContent = `${view.requestSummary || ""} — ${cfg.join(" · ")}`;
+
+    const stats = view.stats || {};
+    const hasStats = (stats.total || 0) > 0;
+    $("mon-st-avail").textContent = hasStats ? fmtPct(stats.availabilityPct) : "—";
+    $("mon-st-avg").textContent = hasStats ? fmtMs(stats.avgMs) : "—";
+    $("mon-st-p95").textContent = hasStats ? fmtMs(stats.p95Ms) : "—";
+    $("mon-st-runs").textContent = String(stats.total || 0);
+
+    drawLatencyChart($("mon-chart"), history.slice().reverse(), view.maxResponseMs);
+
+    const incEl = $("mon-incidents");
+    incEl.innerHTML = "";
+    if (!incidents.length) {
+      incEl.innerHTML = `<li class="muted tiny">Nenhum incidente registrado.</li>`;
+    } else {
+      incidents.forEach((i) => {
+        const li = document.createElement("li");
+        li.className = "mon-inc-item";
+        const period = i.endedAt ? `${fmtDateTime(i.startedAt)} → ${fmtDateTime(i.endedAt)}` : `${fmtDateTime(i.startedAt)} → em aberto`;
+        li.innerHTML = `<span class="mon-inc-dot${i.endedAt ? "" : " open"}"></span><span class="muted tiny">${escapeHtml(period)}</span><span class="tiny">${escapeHtml(i.reason || "indisponível")}</span>`;
+        incEl.appendChild(li);
+      });
+    }
+
+    const histEl = $("mon-history");
+    histEl.innerHTML = "";
+    if (!history.length) {
+      histEl.innerHTML = `<li class="muted tiny">Sem execuções ainda.</li>`;
+    } else {
+      history.slice(0, 30).forEach((r) => {
+        const li = document.createElement("li");
+        li.className = "mon-hist-item" + (r.ok ? (r.slow ? " slow" : "") : " fail");
+        const status = r.status == null ? "—" : String(r.status);
+        const bits = [fmtClock(r.at), status, fmtMs(r.elapsedMs)];
+        if (r.validation && r.validation !== "skip") bits.push(`JSON ${escapeHtml(r.validation)}`);
+        if (r.error) bits.push(escapeHtml(String(r.error).slice(0, 80)));
+        li.innerHTML = `<span class="tiny mono">${escapeHtml(bits.join(" · "))}</span>`;
+        histEl.appendChild(li);
+      });
+    }
+  }
+
+  function drawLatencyChart(canvas, runs, maxMs) {
+    const emptyEl = $("mon-chart-empty");
+    if (!runs || !runs.length) {
+      canvas.classList.add("hidden");
+      emptyEl.classList.remove("hidden");
+      return;
+    }
+    canvas.classList.remove("hidden");
+    emptyEl.classList.add("hidden");
+    const dpr = window.devicePixelRatio || 1;
+    const W = Math.max(220, canvas.clientWidth || (canvas.parentElement ? canvas.parentElement.clientWidth : 300));
+    const H = 110;
+    canvas.width = Math.round(W * dpr);
+    canvas.height = Math.round(H * dpr);
+    canvas.style.width = `${W}px`;
+    canvas.style.height = `${H}px`;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    const padL = 36, padR = 6, padT = 8, padB = 16;
+    const plotW = W - padL - padR, plotH = H - padT - padB;
+    let maxV = Math.max(Number(maxMs) || 0, 1);
+    runs.forEach((r) => { maxV = Math.max(maxV, Number(r.elapsedMs) || 0); });
+    maxV *= 1.15;
+    ctx.font = "9px -apple-system, sans-serif";
+    [0, 0.5, 1].forEach((f) => {
+      const y = padT + plotH * (1 - f);
+      ctx.strokeStyle = "#e5e5ea";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(padL, y);
+      ctx.lineTo(W - padR, y);
+      ctx.stroke();
+      ctx.fillStyle = "#6e6e73";
+      ctx.fillText(fmtMsShort(maxV * f), 4, y + 3);
+    });
+    if (Number(maxMs) > 0 && Number(maxMs) < maxV) {
+      const y = padT + plotH * (1 - Number(maxMs) / maxV);
+      ctx.strokeStyle = "#e41c15";
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      ctx.moveTo(padL, y);
+      ctx.lineTo(W - padR, y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    const n = runs.length;
+    const slot = plotW / n;
+    const bw = Math.max(2, Math.min(14, slot - 2));
+    runs.forEach((r, i) => {
+      const v = Number(r.elapsedMs) || 0;
+      const h = Math.max(1.5, plotH * (v / maxV));
+      const x = padL + i * slot + (slot - bw) / 2;
+      const y = padT + plotH - h;
+      ctx.fillStyle = !r.ok ? "#e41c15" : r.slow ? "#b45309" : "#248a3d";
+      ctx.fillRect(x, y, bw, h);
+    });
+    ctx.fillStyle = "#6e6e73";
+    ctx.fillText(`últimas ${n} execuções (vermelho = limite de ${fmtMs(maxMs)})`, padL, H - 4);
+  }
+
+  function populateMonItemSelect(selectedId) {
+    const sel = $("mon-src-item");
+    sel.innerHTML = "";
+    if (!state.items.length) {
+      const opt = document.createElement("option");
+      opt.value = "";
+      opt.textContent = "(nenhuma requisição na collection)";
+      sel.appendChild(opt);
+      return;
+    }
+    state.items.forEach((it) => {
+      const opt = document.createElement("option");
+      opt.value = it.id;
+      opt.textContent = `${it.method || "GET"} · ${it.name || "Sem nome"}`;
+      sel.appendChild(opt);
+    });
+    if (selectedId && state.items.some((i) => i.id === selectedId)) sel.value = selectedId;
+    else if (state.activeId && state.items.some((i) => i.id === state.activeId)) sel.value = state.activeId;
+  }
+
+  function toggleMonSrcMode() {
+    const manual = $("mon-src-mode").value === "manual";
+    $("mon-src-collection").classList.toggle("hidden", manual);
+    $("mon-src-manual").classList.toggle("hidden", !manual);
+  }
+
+  function openMonitorEditor(monitor) {
+    monEditingId = monitor ? monitor.id : null;
+    $("mon-editor-title").textContent = monitor ? "Editar monitor" : "Novo monitor";
+    $("mon-editor-error").classList.add("hidden");
+    populateMonItemSelect(monitor && monitor.sourceItemId ? monitor.sourceItemId : null);
+    if (monitor) {
+      $("mon-name").value = monitor.name || "";
+      $("mon-interval").value = monitor.intervalSeconds != null ? monitor.intervalSeconds : 60;
+      $("mon-timeout").value = monitor.timeoutSeconds != null ? monitor.timeoutSeconds : 30;
+      $("mon-status").value = monitor.expectedStatus != null ? monitor.expectedStatus : 200;
+      $("mon-maxms").value = monitor.maxResponseMs != null ? monitor.maxResponseMs : 5000;
+      $("mon-threshold").value = monitor.failureThreshold != null ? monitor.failureThreshold : 3;
+      $("mon-json-path").value = monitor.jsonPath || "";
+      $("mon-json-expect").value = monitor.jsonExpect || "";
+      $("mon-json-details").open = Boolean(monitor.jsonPath || monitor.jsonExpect);
+      if (monitor.sourceItemId) {
+        $("mon-src-mode").value = "collection";
+        $("mon-src-hint").textContent = "O monitor usa um snapshot da requisição — edições posteriores no item não o afetam.";
+      } else {
+        $("mon-src-mode").value = "manual";
+        const sum = String(monitor.requestSummary || "");
+        const sp = sum.indexOf(" ");
+        $("mon-manual-method").value = sp > 0 ? sum.slice(0, sp) : "GET";
+        $("mon-manual-url").value = sp > 0 ? sum.slice(sp + 1) : "";
+        $("mon-src-hint").textContent = "Monitor manual: ao salvar, a requisição é reconstruída com método + URL.";
+      }
+    } else {
+      $("mon-name").value = "";
+      $("mon-interval").value = 60;
+      $("mon-timeout").value = 30;
+      $("mon-status").value = 200;
+      $("mon-maxms").value = 5000;
+      $("mon-threshold").value = 3;
+      $("mon-json-path").value = "";
+      $("mon-json-expect").value = "";
+      $("mon-json-details").open = false;
+      $("mon-src-mode").value = "collection";
+      $("mon-src-hint").textContent = "O monitor guarda um snapshot da requisição — edições posteriores no item não o afetam. Variáveis, auth e environment ativo são resolvidos em cada execução.";
+    }
+    toggleMonSrcMode();
+    $("monitor-editor-dialog").showModal();
+  }
+
+  async function saveMonitorFromEditor() {
+    if (monSaving) return;
+    const errEl = $("mon-editor-error");
+    errEl.classList.add("hidden");
+    const name = $("mon-name").value.trim();
+    if (!name) { errEl.textContent = "Nome é obrigatório."; errEl.classList.remove("hidden"); return; }
+    const mode = $("mon-src-mode").value;
+    const num = (id) => {
+      const v = String($(id).value).trim();
+      if (!v) return null;
+      const n = Number(v);
+      return Number.isFinite(n) ? n : undefined;
+    };
+    const interval = num("mon-interval");
+    const timeout = num("mon-timeout");
+    const status = num("mon-status");
+    const maxms = num("mon-maxms");
+    const threshold = num("mon-threshold");
+    if (interval === undefined || timeout === undefined || status === undefined || maxms === undefined || threshold === undefined) {
+      errEl.textContent = "Os campos numéricos devem conter números válidos.";
+      errEl.classList.remove("hidden");
+      return;
+    }
+    const input = {
+      name,
+      intervalSeconds: interval,
+      timeoutSeconds: timeout,
+      expectedStatus: status,
+      maxResponseMs: maxms,
+      failureThreshold: threshold,
+      jsonPath: $("mon-json-path").value.trim() || null,
+      jsonExpect: $("mon-json-expect").value.trim() || null,
+    };
+    if (mode === "collection") {
+      const itemId = $("mon-src-item").value;
+      if (!itemId) { errEl.textContent = "Selecione a requisição de origem."; errEl.classList.remove("hidden"); return; }
+      input.sourceItemId = itemId;
+    } else {
+      const url = $("mon-manual-url").value.trim();
+      if (!url) { errEl.textContent = "URL é obrigatória."; errEl.classList.remove("hidden"); return; }
+      input.request = { method: $("mon-manual-method").value, url };
+    }
+    monSaving = true;
+    try {
+      const res = await apiFetch(monEditingId ? `/api/monitors/${encodeURIComponent(monEditingId)}` : "/api/monitors", {
+        method: monEditingId ? "PUT" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(input),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Falha ao salvar monitor.");
+      $("monitor-editor-dialog").close();
+      if (data && data.id) monSelectedId = data.id;
+      await refreshMonitors();
+    } catch (e) {
+      errEl.textContent = e.message;
+      errEl.classList.remove("hidden");
+    } finally {
+      monSaving = false;
+    }
+  }
+
+  $("btn-monitors") && $("btn-monitors").addEventListener("click", openMonitorsDialog);
+  $("monitors-dialog") && $("monitors-dialog").addEventListener("close", () => {
+    if (monitorsTimer) { clearInterval(monitorsTimer); monitorsTimer = null; }
+  });
+  $("btn-mon-new") && $("btn-mon-new").addEventListener("click", () => openMonitorEditor(null));
+  $("mon-src-mode") && $("mon-src-mode").addEventListener("change", toggleMonSrcMode);
+  $("btn-mon-save") && $("btn-mon-save").addEventListener("click", (e) => { e.preventDefault(); saveMonitorFromEditor(); });
+  $("mon-editor-form") && $("mon-editor-form").addEventListener("keydown", (e) => {
+    // Enter em campo de texto salva (o submit implícito cairia no Cancelar).
+    if (e.key === "Enter" && e.target && e.target.tagName === "INPUT") {
+      e.preventDefault();
+      saveMonitorFromEditor();
+    }
+  });
+
   // —— resizable panels (persisted in localStorage) ——
   const loadStored = (k, d) => { try { const v = Number(localStorage.getItem(k)); return Number.isFinite(v) && v > 0 ? v : d; } catch { return d; } };
   const storeStored = (k, v) => { try { localStorage.setItem(k, String(Math.round(v))); } catch { /* ignore */ } };

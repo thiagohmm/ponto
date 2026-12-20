@@ -163,7 +163,8 @@ public final class HttpTool {
             });
         });
 
-        var routes = new HttpRoutes(new HttpToolApplication(collection, remote, windowsHost, keepScreenOn, maxBytes, null, null));
+        var httpApp = new HttpToolApplication(collection, remote, windowsHost, keepScreenOn, maxBytes, null, null);
+        var routes = new HttpRoutes(httpApp);
         routes.register(app);
         routes.registerCallback(app);
         app.get("/api/env", ctx -> ctx.json(env));
@@ -225,6 +226,11 @@ public final class HttpTool {
         } catch (Exception e) {
             throw new IllegalStateException("Não foi possível abrir a porta " + port + ": " + e.getMessage());
         }
+
+        // Availability monitors keep running with the browser closed; the
+        // shutdown hook drains in-flight runs and persists state (Ctrl+C).
+        httpApp.startMonitors();
+        Runtime.getRuntime().addShutdownHook(new Thread(httpApp::stopMonitors, "monitors-shutdown"));
 
         String url = "http://127.0.0.1:" + port;
         System.out.println("ponto-http pronto em " + url);
