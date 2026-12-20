@@ -29,6 +29,7 @@
           <button type="button" class="icon-btn" id="btn-sync" title="Sync com o Ponto (banco)">☁</button>
           <button type="button" class="icon-btn" id="btn-environments" title="Environments e variáveis">⚡</button>
           <button type="button" class="icon-btn" id="btn-history" title="Histórico de respostas">🕐</button>
+          <button type="button" class="icon-btn" id="btn-monitors" title="Monitores de disponibilidade">⏱</button>
           <button type="button" class="icon-btn" id="btn-import-export" title="Importar / Exportar collection">⤴</button>
         </div>
       </div>
@@ -292,6 +293,32 @@
           </div>
         </section>
       </div>
+    <section id="monitors-view" class="hidden monitors-view" aria-label="Monitores">
+      <div class="monitors-head">
+        <h2>Monitores</h2>
+        <span class="muted">Execuções no backend, mesmo com o navegador fechado.</span>
+        <button type="button" class="btn ghost sm" id="btn-monitors-back">← Voltar</button>
+        <button type="button" class="btn primary sm" id="btn-monitor-new">+ Novo monitor</button>
+      </div>
+      <form id="monitor-settings" class="monitor-settings">
+        <label>Retenção (dias) <input type="number" id="mon-retention" min="1" max="90" /></label>
+        <label>Concorrência global <input type="number" id="mon-concurrency" min="1" max="16" /></label>
+        <label>Tick (s) <input type="number" id="mon-tick" min="1" max="30" /></label>
+        <button type="submit" class="btn ghost sm">Salvar configurações</button>
+        <span id="mon-settings-msg" class="muted"></span>
+      </form>
+      <p id="monitors-empty" class="muted hidden">Nenhum monitor. Crie um a partir de uma requisição existente.</p>
+      <div id="monitors-list" class="monitors-list"></div>
+      <div id="monitor-detail" class="hidden">
+        <h3 id="monitor-detail-title"></h3>
+        <h4>Latência</h4>
+        <svg id="monitor-chart" class="monitor-chart" viewBox="0 0 600 140" preserveAspectRatio="none" role="img" aria-label="Gráfico de latência"></svg>
+        <h4>Histórico</h4>
+        <table class="monitor-history"><thead><tr><th>Execução</th><th>Status</th><th>Latência</th><th>Resultado</th><th>Detalhe</th></tr></thead><tbody id="monitor-history-body"></tbody></table>
+        <h4>Incidentes</h4>
+        <ul id="monitor-incidents" class="monitor-incidents"></ul>
+      </div>
+    </section>
     </main>
   </div>
 
@@ -444,6 +471,28 @@
       <div class="row">
         <button type="button" class="btn" id="btn-curl-export-close">Fechar</button>
         <button type="button" class="btn primary" id="btn-curl-copy">Copiar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="monitor-dialog">
+    <form method="dialog" class="curl-form" id="monitor-form">
+      <h2 id="monitor-dialog-title">Novo monitor</h2>
+      <input type="hidden" id="mon-id" />
+      <label>Nome <input type="text" id="mon-name" required /></label>
+      <label>Requisição <select id="mon-request" required></select></label>
+      <label>Environment <select id="mon-environment"><option value="">(ativo da collection)</option></select></label>
+      <label>Intervalo (segundos) <input type="number" id="mon-interval" min="5" max="86400" value="60" required /></label>
+      <label>Timeout (segundos) <input type="number" id="mon-timeout" min="1" max="300" value="30" required /></label>
+      <label>Status esperado (ex.: 200, 201) <input type="text" id="mon-statuses" value="200" required /></label>
+      <label>Latência máxima (ms) <input type="number" id="mon-max-ms" min="1" value="5000" required /></label>
+      <label>Falhas consecutivas p/ DOWN <input type="number" id="mon-threshold" min="1" max="20" value="3" required /></label>
+      <label>JSON path (opcional) <input type="text" id="mon-jsonpath" placeholder="data.status" /></label>
+      <label>Valor esperado (JSON) <input type="text" id="mon-expected" /></label>
+      <label class="check"><input type="checkbox" id="mon-enabled" checked /> Ativo</label>
+      <div class="row">
+        <button type="button" class="btn" id="btn-monitor-cancel">Cancelar</button>
+        <button type="submit" class="btn primary" id="btn-monitor-save">Salvar</button>
       </div>
     </form>
   </dialog>

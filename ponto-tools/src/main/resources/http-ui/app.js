@@ -595,7 +595,211 @@
       methodEl.appendChild(opt);
     }
     methodEl.value = method;
-    paintMethod();
+  
+  // —— Monitores de disponibilidade ——
+  let monitorsVisible = false, selectedMonitorId = null, monitorsTimer = null;
+
+  function fmtTime(iso) {
+    if (!iso) return "—";
+    try { return new Date(iso).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }); }
+    catch { return iso; }
+  }
+  function fmtPct(v) { return v == null ? "—" : Math.round(v * 1000) / 10 + "%"; }
+  function monitorItem(m) { return (state.items || []).find((i) => i.id === m.requestId); }
+
+  async function loadMonitors() {
+    if (!monitorsVisible) return;
+    try {
+      const res = await apiFetch("/api/monitors");
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Falha ao carregar monitores.");
+      renderMonitors(Array.isArray(data.monitors) ? data.monitors : []);
+    } catch { /* keep last render */ }
+  }
+  async function loadMonitorSettings() {
+    try {
+      const res = await apiFetch("/api/monitors/settings");
+      const d = await res.json();
+      if (res.ok) {
+        $("mon-retention").value = d.retentionDays; $("mon-concurrency").value = d.maxConcurrency; $("mon-tick").value = d.tickSeconds;
+      }
+    } catch { /* ignore */ }
+  }
+  function renderMonitors(list) {
+    const el = $("monitors-list");
+    $("monitors-empty").classList.toggle("hidden", list.length > 0);
+    el.innerHTML = "";
+    for (const m of list) {
+      const st = m.state || {}, stats = m.stats || {}, item = monitorItem(m);
+      const card = document.createElement("div");
+      card.className = "monitor-card" + (m.id === selectedMonitorId ? " selected" : "");
+      card.innerHTML = "";
+      const dot = document.createElement("span");
+      dot.className = "health-dot health-" + (st.health || "PENDING");
+      dot.title = st.health || "PENDING";
+      const grow = document.createElement("div");
+      grow.className = "grow";
+      const title = document.createElement("strong");
+      title.textContent = m.name;
+      grow.appendChild(title);
+      const sub = document.createElement("div");
+      sub.className = "muted tiny";
+      sub.textContent = item ? (item.method || "GET") + " " + (item.url || "") : "requisição removida";
+      grow.appendChild(sub);
+      const statsEl = document.createElement("div");
+      statsEl.className = "monitor-stats";
+      statsEl.innerHTML = [
+        "<span><b>" + (st.health || "PENDING") + "</b></span>",
+        "<span>Última: " + fmtTime(st.lastRunAt) + "</span>",
+        "<span>Próxima: " + fmtTime(st.nextRunAt) + "</span>",
+        "<span>Disponibilidade 24h: " + fmtPct(stats.availability24h) + "</span>",
+        "<span>Média: " + (stats.averageMs == null ? "—" : Math.round(stats.averageMs) + " ms") + "</span>",
+        "<span>P95: " + (stats.p95Ms == null ? "—" : Math.round(stats.p95Ms) + " ms") + "</span>",
+        "<span>Falhas seguidas: " + (st.consecutiveFailures || 0) + "</span>",
+      ].join("");
+      card.append(dot, grow, statsEl);
+      const mk = (label, fn) => {
+        const b = document.createElement("button");
+        b.type = "button"; b.className = "btn ghost sm"; b.textContent = label;
+        b.addEventListener("click", fn); return b;
+      };
+      card.append(
+        mk(m.running ? "Executando…" : "▶ Executar", () => monitorRun(m.id)),
+        mk(m.enabled ? "Pausar" : "Retomar", () => monitorToggle(m)),
+        mk("Detalhes", () => selectMonitor(m.id)),
+        mk("Editar", () => openMonitorForm(m)),
+        mk("Excluir", () => monitorDelete(m)),
+      );
+      el.appendChild(card);
+    }
+    if (selectedMonitorId) loadMonitorDetail(selectedMonitorId);
+  }
+  async function monitorRun(id) {
+    const res = await apiFetch("/api/monitors/" + encodeURIComponent(id) + "/run", { method: "POST" });
+    if (!res.ok) { const d = await res.json().catch(() => ({})); alert(d.error || "Não foi possível executar agora."); }
+    loadMonitors();
+  }
+  async function monitorToggle(m) {
+    const action = m.enabled ? "pause" : "resume";
+    const res = await apiFetch("/api/monitors/" + encodeURIComponent(m.id) + "/" + action, { method: "POST" });
+    if (res.ok) loadMonitors();
+  }
+  async function monitorDelete(m) {
+    if (!confirm('Excluir o monitor "' + m.name + '"? O histórico será apagado.')) return;
+    const res = await apiFetch("/api/monitors/" + encodeURIComponent(m.id), { method: "DELETE" });
+    if (res.ok) { if (selectedMonitorId === m.id) selectedMonitorId = null; loadMonitors(); }
+  }
+  async function selectMonitor(id) {
+    selectedMonitorId = id;
+    $("monitor-detail").classList.remove("hidden");
+    await loadMonitorDetail(id);
+    loadMonitors();
+  }
+  async function loadMonitorDetail(id) {
+    try {
+      const [res, monRes] = await Promise.all([
+        apiFetch("/api/monitors/" + encodeURIComponent(id) + "/history?limit=50"),
+        apiFetch("/api/monitors"),
+      ]);
+      const data = await res.json(); const runs = Array.isArray(data.runs) ? data.runs : [];
+      const all = await monRes.json(); const m = (all.monitors || []).find((x) => x.id === id);
+      if (m) $("monitor-detail-title").textContent = m.name;
+      const body = $("monitor-history-body"); body.innerHTML = "";
+      for (const r of runs) {
+        const tr = document.createElement("tr");
+        const cells = [fmtTime(r.executedAt), String(r.status || "—"), r.elapsedMs + " ms", r.outcome,
+          r.error || r.validationDetail || "—"];
+        for (const c of cells) { const td = document.createElement("td"); td.textContent = c; tr.appendChild(td); }
+        body.appendChild(tr);
+      }
+      drawLatencyChart(runs);
+      const inc = $("monitor-incidents"); inc.innerHTML = "";
+      for (const i of (m && m.stats && m.stats.incidents) || []) {
+        const li = document.createElement("li");
+        li.textContent = fmtTime(i.startedAt) + " → " + fmtTime(i.endedAt) + " · " + i.failures + " falha(s)" + (i.lastError ? " · " + i.lastError : "");
+        inc.appendChild(li);
+      }
+      if (!(m && m.stats && m.stats.incidents && m.stats.incidents.length)) {
+        inc.innerHTML = '<li class="muted">Sem incidentes.</li>';
+      }
+    } catch { /* ignore */ }
+  }
+  function drawLatencyChart(runs) {
+    const svg = $("monitor-chart");
+    const chrono = [...runs].reverse();
+    if (!chrono.length) { svg.innerHTML = ""; return; }
+    const max = Math.max(1, ...chrono.map((r) => r.elapsedMs || 0));
+    const pts = chrono.map((r, i) => (chrono.length === 1 ? 300 : (i / (chrono.length - 1)) * 600).toFixed(1)
+      + "," + (130 - ((r.elapsedMs || 0) / max) * 120).toFixed(1)).join(" ");
+    svg.innerHTML = '<polyline fill="none" stroke="#007aff" stroke-width="2" points="' + pts + '" />'
+      + chrono.map((r, i) => '<circle cx="' + (chrono.length === 1 ? 300 : (i / (chrono.length - 1)) * 600) + '" cy="' + (130 - ((r.elapsedMs || 0) / max) * 120) + '" r="3" fill="' + (r.outcome === "SUCCESS" ? "#248a3d" : r.outcome === "DEGRADED" ? "#b45309" : "#e41c15") + '" />').join("");
+  }
+  function openMonitorForm(m) {
+    const sel = $("mon-request"); sel.innerHTML = "";
+    for (const it of state.items || []) {
+      const o = document.createElement("option");
+      o.value = it.id; o.textContent = (it.name || (it.method || "GET") + " " + (it.url || "")); sel.appendChild(o);
+    }
+    const envSel = $("mon-environment");
+    envSel.innerHTML = '<option value="">(ativo da collection)</option>';
+    for (const e of state.environments || []) {
+      const o = document.createElement("option"); o.value = e.id; o.textContent = e.name; envSel.appendChild(o);
+    }
+    $("monitor-dialog-title").textContent = m ? "Editar monitor" : "Novo monitor";
+    $("mon-id").value = m ? m.id : "";
+    $("mon-name").value = m ? m.name : "";
+    sel.value = m ? m.requestId : (state.items[0] ? state.items[0].id : "");
+    envSel.value = m && m.environmentId ? m.environmentId : "";
+    $("mon-interval").value = m ? m.intervalSeconds : 60;
+    $("mon-timeout").value = m ? m.timeoutSeconds : 30;
+    $("mon-statuses").value = m ? (m.expectedStatuses || [200]).join(", ") : "200";
+    $("mon-max-ms").value = m ? m.maxResponseMs : 5000;
+    $("mon-threshold").value = m ? m.failureThreshold : 3;
+    $("mon-jsonpath").value = m && m.jsonPath ? m.jsonPath : "";
+    $("mon-expected").value = m && m.expectedValue ? m.expectedValue : "";
+    $("mon-enabled").checked = !m || m.enabled !== false;
+    $("monitor-dialog").showModal();
+  }
+  function showMonitors(on) {
+    monitorsVisible = on;
+    document.querySelector(".workspace").classList.toggle("hidden", on);
+    $("monitors-view").classList.toggle("hidden", !on);
+    if (on) { loadMonitorSettings(); loadMonitors(); monitorsTimer = setInterval(loadMonitors, 5000); }
+    else if (monitorsTimer) { clearInterval(monitorsTimer); monitorsTimer = null; }
+  }
+
+  $("btn-monitors") && $("btn-monitors").addEventListener("click", () => showMonitors(true));
+  $("btn-monitors-back") && $("btn-monitors-back").addEventListener("click", () => showMonitors(false));
+  $("btn-monitor-new") && $("btn-monitor-new").addEventListener("click", () => openMonitorForm(null));
+  $("btn-monitor-cancel") && $("btn-monitor-cancel").addEventListener("click", () => $("monitor-dialog").close());
+  $("monitor-form") && $("monitor-form").addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const id = $("mon-id").value;
+    const payload = {
+      name: $("mon-name").value.trim(), requestId: $("mon-request").value,
+      environmentId: $("mon-environment").value || null,
+      intervalSeconds: Number($("mon-interval").value), timeoutSeconds: Number($("mon-timeout").value),
+      expectedStatuses: $("mon-statuses").value.split(",").map((v) => Number(v.trim())).filter(Boolean),
+      maxResponseMs: Number($("mon-max-ms").value), failureThreshold: Number($("mon-threshold").value),
+      jsonPath: $("mon-jsonpath").value.trim() || null, expectedValue: $("mon-expected").value || null,
+      enabled: $("mon-enabled").checked,
+    };
+    const res = id
+      ? await apiFetch("/api/monitors/" + encodeURIComponent(id), { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) })
+      : await apiFetch("/api/monitors", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) { alert(data.error || "Falha ao salvar monitor."); return; }
+    $("monitor-dialog").close();
+    loadMonitors();
+  });
+  $("monitor-settings") && $("monitor-settings").addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const res = await apiFetch("/api/monitors/settings", { method: "PUT", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ retentionDays: Number($("mon-retention").value), maxConcurrency: Number($("mon-concurrency").value), tickSeconds: Number($("mon-tick").value) }) });
+    $("mon-settings-msg").textContent = res.ok ? "Salvo." : "Verifique os valores (retenção 1–90, concorrência 1–16, tick 1–30).";
+  });
+
+  paintMethod();
   }
 
   function paintMethod() {

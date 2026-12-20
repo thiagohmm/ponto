@@ -2,6 +2,7 @@ package ponto.tools.http.bootstrap;
 
 import ponto.tools.bootstrap.AwakeGuard;
 import ponto.tools.http.adapter.in.web.HttpRoutes;
+import ponto.tools.http.adapter.in.web.MonitorRoutes;
 import ponto.tools.http.adapter.out.http.HttpExecutor;
 import ponto.tools.http.adapter.out.http.RemoteSync;
 import ponto.tools.http.domain.HttpModels;
@@ -163,9 +164,14 @@ public final class HttpTool {
             });
         });
 
-        var routes = new HttpRoutes(new HttpToolApplication(collection, remote, windowsHost, keepScreenOn, maxBytes, null, null));
+        var application = new HttpToolApplication(collection, remote, windowsHost, keepScreenOn, maxBytes, null, null);
+        var routes = new HttpRoutes(application);
         routes.register(app);
         routes.registerCallback(app);
+        new MonitorRoutes(application).register(app);
+        // Graceful scheduler shutdown: stop the due-checker, let in-flight runs
+        // finish (bounded) and record their results before the JVM exits.
+        Runtime.getRuntime().addShutdownHook(new Thread(() -> application.manageMonitors().stop(), "monitor-shutdown"));
         app.get("/api/env", ctx -> ctx.json(env));
 
         // Serve the SPA shell with the per-process token embedded — the token is
