@@ -6,9 +6,12 @@ import ponto.tools.http.adapter.out.http.RemoteSync;
 import ponto.tools.http.adapter.out.os.KeepScreenOn;
 import ponto.tools.http.adapter.out.parser.OpenApiImporter;
 import ponto.tools.http.adapter.out.storage.CollectionStore;
+import ponto.tools.http.adapter.out.storage.MonitorStore;
 import ponto.tools.http.application.port.in.*;
 import ponto.tools.http.application.port.out.*;
 import ponto.tools.http.application.usecase.*;
+import ponto.tools.http.application.usecase.monitoring.MonitorRequestRunner;
+import ponto.tools.http.application.usecase.monitoring.MonitorSchedulerInteractor;
 import ponto.tools.shared.adapter.out.keychain.KeychainFactory;
 import ponto.tools.shared.application.port.out.SecretStorePort;
 
@@ -23,6 +26,9 @@ public final class HttpToolApplication implements HttpToolScope {
     private final ManageKeychainSecretUseCase manageKeychainSecret;
     private final ManageKeepScreenOnUseCase manageKeepScreenOn;
     private final RunCollectionUseCase runCollection;
+    private final MonitorSchedulerInteractor scheduler;
+    private final ManageMonitorsUseCase manageMonitors;
+    private final RunMonitorUseCase runMonitor;
 
     public HttpToolApplication(CollectionStorePort collectionStore, RemoteSyncPort remoteSync,
                                String windowsHost, SystemAwakePort keepScreenOn,
@@ -36,6 +42,13 @@ public final class HttpToolApplication implements HttpToolScope {
         this.importOpenApi = new ImportOpenApiInteractor(new OpenApiImporter());
         this.collection = new CollectionInteractor(collectionStore);
         this.runCollection = new CollectionRunnerInteractor(collectionStore, this.sendHttpRequest, manageKeychainSecret, json);
+        MonitorStore monitorStore = new MonitorStore(MonitorStore.defaultPath());
+        this.scheduler = new MonitorSchedulerInteractor(
+                monitorStore,
+                new MonitorRequestRunner(collectionStore, this.sendHttpRequest, json),
+                this.sendHttpRequest);
+        this.manageMonitors = this.scheduler;
+        this.runMonitor = this.scheduler;
         this.manageRemoteSync = new RemoteSyncInteractor(remoteSync);
         this.manageOAuth2 = new OAuth2Interactor(oa);
         this.manageKeepScreenOn = new KeepScreenOnInteractor(keepScreenOn);
@@ -51,4 +64,9 @@ public final class HttpToolApplication implements HttpToolScope {
     @Override public ManageKeychainSecretUseCase manageKeychainSecret() { return manageKeychainSecret; }
     @Override public ManageKeepScreenOnUseCase manageKeepScreenOn() { return manageKeepScreenOn; }
     @Override public RunCollectionUseCase runCollection() { return runCollection; }
+    @Override public ManageMonitorsUseCase manageMonitors() { return manageMonitors; }
+    @Override public RunMonitorUseCase runMonitor() { return runMonitor; }
+
+    /** Exposes the scheduler so the bootstrap can start/stop it with the server. */
+    public MonitorSchedulerInteractor scheduler() { return scheduler; }
 }

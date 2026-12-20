@@ -7,6 +7,7 @@
   <title>ponto-http</title>
   <link rel="icon" type="image/svg+xml" href="/icon.svg" />
   <link rel="stylesheet" href="/styles.css" />
+  <link rel="stylesheet" href="/monitors.css" />
 </head>
 <body>
   <div class="app">
@@ -30,6 +31,7 @@
           <button type="button" class="icon-btn" id="btn-environments" title="Environments e variáveis">⚡</button>
           <button type="button" class="icon-btn" id="btn-history" title="Histórico de respostas">🕐</button>
           <button type="button" class="icon-btn" id="btn-import-export" title="Importar / Exportar collection">⤴</button>
+          <button type="button" class="icon-btn" id="btn-monitors" title="Monitores (disponibilidade)">◉</button>
         </div>
       </div>
       <input id="collection-filter" class="side-search" type="search" placeholder="Buscar…" spellcheck="false" />
@@ -295,6 +297,89 @@
     </main>
   </div>
 
+
+  <!-- —— Monitores —— -->
+  <div id="monitors-view" class="monitors-view hidden" role="dialog" aria-label="Monitores">
+    <header class="monitors-head">
+      <div>
+        <h2>Monitores</h2>
+        <p class="muted">Disponibilidade de endpoints — executam no backend, mesmo com o navegador fechado.</p>
+      </div>
+      <div class="monitors-head-actions">
+        <button type="button" class="btn ghost sm" id="btn-monitor-refresh" title="Atualizar agora">↻ Atualizar</button>
+        <button type="button" class="btn ghost sm" id="btn-monitor-settings" title="Configurações">⚙ Config</button>
+        <button type="button" class="btn primary" id="btn-monitor-new">+ Novo monitor</button>
+        <button type="button" class="btn ghost" id="btn-monitors-close">Fechar</button>
+      </div>
+    </header>
+    <div id="monitors-summary" class="monitors-summary"></div>
+    <div id="monitors-list" class="monitors-list"></div>
+  </div>
+
+  <dialog id="monitor-form-dialog" class="mon-form-dialog">
+    <form method="dialog" class="curl-form wide" id="monitor-form">
+      <h2 id="monitor-form-title">Novo monitor</h2>
+      <p class="muted">Monitora uma requisição existente da collection. O resultado é salvo no backend.</p>
+      <label class="field"><span>Nome do monitor</span>
+        <input id="mon-name" type="text" required spellcheck="false" maxlength="120" placeholder="API principal" />
+      </label>
+      <label class="field"><span>Requisição (collection)</span>
+        <select id="mon-item" required></select>
+      </label>
+      <label class="field"><span>Environment (opcional)</span>
+        <select id="mon-env"></select>
+      </label>
+      <div class="mon-grid">
+        <label class="field"><span>Intervalo (s)</span>
+          <input id="mon-interval" type="number" min="5" max="86400" step="5" value="60" />
+        </label>
+        <label class="field"><span>Timeout (s)</span>
+          <input id="mon-timeout" type="number" min="1" max="300" value="30" />
+        </label>
+        <label class="field"><span>Status esperado</span>
+          <input id="mon-status" type="number" min="1" max="599" value="200" />
+        </label>
+        <label class="field"><span>Max. resposta (ms, 0 = sem limite)</span>
+          <input id="mon-max-ms" type="number" min="0" value="0" />
+        </label>
+        <label class="field"><span>Falhas consecutivas p/ DOWN</span>
+          <input id="mon-threshold" type="number" min="1" max="50" value="2" />
+        </label>
+      </div>
+      <label class="check"><input type="checkbox" id="mon-validation" /> Validar campo JSON da resposta</label>
+      <div id="mon-json-fields" class="hidden">
+        <label class="field"><span>Caminho JSON (ex.: data.status)</span>
+          <input id="mon-json-path" type="text" spellcheck="false" placeholder="data.status" />
+        </label>
+        <label class="field"><span>Valor esperado (opcional — vazio = apenas presença)</span>
+          <input id="mon-json-equals" type="text" spellcheck="false" placeholder="ok" />
+        </label>
+      </div>
+      <p id="mon-form-error" class="err hidden"></p>
+      <div class="row">
+        <button type="submit" class="btn primary">Salvar monitor</button>
+        <button type="button" class="btn" id="btn-mon-cancel">Cancelar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="monitor-settings-dialog" class="mon-form-dialog">
+    <form method="dialog" class="curl-form wide" id="monitor-settings-form">
+      <h2>Configurações de monitoramento</h2>
+      <p class="muted">Aplicam-se a todos os monitores, inclusive os já criados.</p>
+      <label class="field"><span>Limite global de execuções simultâneas (1–10)</span>
+        <input id="mon-set-max-concurrent" type="number" min="1" max="10" value="3" />
+      </label>
+      <label class="field"><span>Retenção de histórico (entradas por monitor, 50–5000)</span>
+        <input id="mon-set-history-limit" type="number" min="50" max="5000" step="50" value="500" />
+      </label>
+      <div class="row">
+        <button type="submit" class="btn primary">Salvar</button>
+        <button type="button" class="btn" id="btn-mon-settings-close">Fechar</button>
+      </div>
+    </form>
+  </dialog>
+
   <dialog id="folder-dialog">
     <form method="dialog" class="curl-form">
       <h2 id="folder-dialog-title">Onde colocar a requisição?</h2>
@@ -450,5 +535,6 @@
 
   <script>/*__PONTO_TOKEN__*/</script>
   <script src="/app.js"></script>
+  <script src="/monitors.js"></script>
 </body>
 </html>

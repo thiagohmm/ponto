@@ -187,9 +187,12 @@ public final class HttpExecutor implements HttpClientPort {
      */
     public boolean cancel(String requestId) {
         if (requestId == null || requestId.isBlank()) return false;
-        Socket s = socketsByRequest.get(requestId);
-        if (s == null) return false;
+        // Always record the cancellation: the request may not have registered
+        // its socket yet (DNS, connect, TLS). The request-start check below
+        // aborts it before any I/O.
         cancelled.add(requestId);
+        Socket s = socketsByRequest.get(requestId);
+        if (s == null) return true;
         try {
             s.close();
             return true;
@@ -249,6 +252,10 @@ public final class HttpExecutor implements HttpClientPort {
 
             if (req.requestId() != null && !req.requestId().isBlank()) {
                 currentRequest.set(req.requestId());
+                if (cancelled.contains(req.requestId())) {
+                    currentRequest.remove();
+                    return fail(t0, "Requisição cancelada.");
+                }
             }
             res = client.executeOpen(null, hreq, null);
 

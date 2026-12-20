@@ -2,6 +2,7 @@ package ponto.tools.http.bootstrap;
 
 import ponto.tools.bootstrap.AwakeGuard;
 import ponto.tools.http.adapter.in.web.HttpRoutes;
+import ponto.tools.http.adapter.in.web.MonitorRoutes;
 import ponto.tools.http.adapter.out.http.HttpExecutor;
 import ponto.tools.http.adapter.out.http.RemoteSync;
 import ponto.tools.http.domain.HttpModels;
@@ -163,10 +164,18 @@ public final class HttpTool {
             });
         });
 
-        var routes = new HttpRoutes(new HttpToolApplication(collection, remote, windowsHost, keepScreenOn, maxBytes, null, null));
+        var toolApp = new HttpToolApplication(collection, remote, windowsHost, keepScreenOn, maxBytes, null, null);
+        var routes = new HttpRoutes(toolApp);
         routes.register(app);
         routes.registerCallback(app);
+        var monitorRoutes = new MonitorRoutes(toolApp);
+        monitorRoutes.register(app);
         app.get("/api/env", ctx -> ctx.json(env));
+
+        // Backend availability scheduler — runs even with the browser closed.
+        // Starts before the server binds and stops gracefully on shutdown.
+        toolApp.scheduler().start();
+        app.events(events -> events.serverStopped(() -> toolApp.scheduler().stop()));
 
         // Serve the SPA shell with the per-process token embedded — the token is
         // never sent as a URL parameter or cookie, and is only available to a
