@@ -2,13 +2,13 @@
   "subagents": {
     "agentOverrides": {
       "reviewer": {
-        "model": "local/Inkling-2-Mini-oQ8e-mtp"
+        "model": "local/Qwen4-35B-A3B-oQ6h-mtp"
       }
     },
     "watchdog": {
       "enabled": true,
       "main": {
-        "model": "local/Inkling-2-Mini-oQ8e-mtp",
+        "model": "local/Qwen4-35B-A3B-oQ6h-mtp",
         "thinking": "high"
       }
     }
