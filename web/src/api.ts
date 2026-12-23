@@ -1,4 +1,4 @@
-import type { AlertSettings, AlertsView, AssistJust, AssistNoteTags, AssistStatus, Bank, Company, CompanyList, Config, DayDigest, DayInfo, Diario, DocFile, DocList, DocTag, Entry, EntryList, Folder, GraphView, Home, KanbanBoard, KanbanCard, KanbanCardFile, KanbanColumn, Note, NoteBacklinks, NoteFile, NoteList, NoteLinks, NoteRevision, NoteSearchResult, NoteTemplate, SearchHit, Snippet, SqlClientConnections, Sum, SupportTicket, SupportTicketList, SupportTicketStatus, Tag, VaultMeta, VaultRecord } from "./types";
+import type { Monitor, MonitorRun, MonitorSave, MonitorStats, AlertSettings, AlertsView, AssistJust, AssistNoteTags, AssistStatus, Bank, Company, CompanyList, Config, DayDigest, DayInfo, Diario, DocFile, DocList, DocTag, Entry, EntryList, Folder, GraphView, Home, KanbanBoard, KanbanCard, KanbanCardFile, KanbanColumn, Note, NoteBacklinks, NoteFile, NoteList, NoteLinks, NoteRevision, NoteSearchResult, NoteTemplate, SearchHit, Snippet, SqlClientConnections, Sum, SupportTicket, SupportTicketList, SupportTicketStatus, Tag, VaultMeta, VaultRecord } from "./types";
 import { ApiError } from "./types";
 
 export type EntrySave = { dia: string; tin: string; tout: string; just: string; closeOpen?: boolean; confirmMidnight?: boolean; confirmOverlap?: boolean };
@@ -258,6 +258,15 @@ export const api = {
   /** A new master password: the whole vault comes back re-sealed, in one request. */
   vaultRekey: (body: { kdf: string; salt: string; iterations: number; check: string; items: { id: number; blob: string; revision: number }[] }) =>
     req<VaultMeta>("/vault/rekey", { method: "POST", body: JSON.stringify(body) }),
+
+  monitors: () => req<{ monitors: Monitor[] }>("/monitors"),
+  createMonitor: (body: MonitorSave) => req<Monitor>("/monitors", { method: "POST", body: JSON.stringify(body) }),
+  updateMonitor: (id: number, body: MonitorSave) => req<Monitor>("/monitors/" + id, { method: "PUT", body: JSON.stringify(body) }),
+  deleteMonitor: (id: number) => req<void>("/monitors/" + id, { method: "DELETE" }),
+  pauseMonitor: (id: number) => req<Monitor>("/monitors/" + id + "/pause", { method: "POST" }),
+  resumeMonitor: (id: number) => req<Monitor>("/monitors/" + id + "/resume", { method: "POST" }),
+  runMonitor: (id: number) => req<{ ok: boolean }>("/monitors/" + id + "/run", { method: "POST" }),
+  monitorHistory: (id: number, hours = 24, limit = 100) => req<{ history: MonitorRun[]; stats: MonitorStats }>("/monitors/" + id + "/history?hours=" + hours + "&limit=" + limit),
 
   // ---- ponto-http collection (shared curls / requests) ---------------------
   httpClientCollection: () => req<Record<string, unknown>>("/http-client/collection"),

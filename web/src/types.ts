@@ -538,3 +538,9 @@ export class ApiError extends Error {
     this.need = need;
   }
 }
+
+export type MonitorStatus = "PENDING" | "HEALTHY" | "DEGRADED" | "DOWN" | "PAUSED";
+export type MonitorStats = { availabilityPercent: number; avgLatencyMs: number; p95LatencyMs: number; total: number; ok: number };
+export type MonitorRun = { id: number; monitorId: number; executedAt: string; httpStatus: number | null; latencyMs: number; ok: boolean; validationPassed: boolean; validationSkipped: boolean; error: string };
+export type Monitor = { id: number; companyId: number; name: string; requestId: string; environmentId: string; intervalSeconds: number; timeoutSeconds: number; expectedStatus: number; maxLatencyMs: number; failureThreshold: number; jsonPath: string; jsonExpected: string; status: MonitorStatus; consecutiveFailures: number; lastRunAt: string | null; nextRunAt: string | null; stats24h?: MonitorStats; recent?: MonitorRun[] };
+export type MonitorSave = { name: string; requestId: string; environmentId: string; intervalSeconds: number; timeoutSeconds: number; expectedStatus: number; maxLatencyMs: number; failureThreshold: number; jsonPath: string; jsonExpected: string };

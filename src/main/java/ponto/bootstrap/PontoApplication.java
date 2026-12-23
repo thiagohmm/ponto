@@ -12,6 +12,7 @@ import ponto.adapter.out.persistence.Diario;
 import ponto.adapter.out.persistence.Files;
 import ponto.adapter.out.persistence.GraphStore;
 import ponto.adapter.out.persistence.HttpClientStore;
+import ponto.adapter.out.persistence.MonitorStore;
 import ponto.adapter.out.persistence.KanbanStore;
 import ponto.adapter.out.persistence.NotesStore;
 import ponto.adapter.out.persistence.Repo;
@@ -80,6 +81,8 @@ public final class PontoApplication implements CompanyScope {
     private final SearchWiring search;
     private final AlertsWiring alerts;
     private final GraphWiring graph;
+    private final MonitorWiring monitors;
+    private final MonitorWiring.Runtime monitorRuntime;
 
     public PontoApplication(Db db) {
         this(db, Assist.env(), Embedder.env());
@@ -101,6 +104,11 @@ public final class PontoApplication implements CompanyScope {
                              Map<Integer, PontoApplication> scopedApps, LazyAttachments attachments,
                              AiAssistPort assist, EmbeddingPort embedder,
                              ReportExporterPort reportExporter, VaultBackupPort vaultBackup) {
+        this(db, companyCache, cache, scopedApps, attachments, assist, embedder, reportExporter, vaultBackup, new MonitorWiring.Runtime()); }
+    private PontoApplication(Db db, CompaniesStore.Cache companyCache, ReadCache cache,
+                             Map<Integer, PontoApplication> scopedApps, LazyAttachments attachments,
+                             AiAssistPort assist, EmbeddingPort embedder,
+                             ReportExporterPort reportExporter, VaultBackupPort vaultBackup, MonitorWiring.Runtime monitorRuntime) {
         this.db = db;
         this.lock = db.lock;
         this.companyCache = companyCache;
@@ -111,6 +119,7 @@ public final class PontoApplication implements CompanyScope {
         this.embedder = embedder;
         this.reportExporter = reportExporter;
         this.vaultBackup = vaultBackup;
+        this.monitorRuntime = monitorRuntime;
 
         // Driven adapters
         CompaniesStore companiesRepo = new CompaniesStore(db, lock, companyCache);
@@ -120,6 +129,7 @@ public final class PontoApplication implements CompanyScope {
         GraphStore graphRepo = new GraphStore(db, lock);
         VaultStore vaultRepo = new VaultStore(db, lock);
         HttpClientStore httpClientRepo = new HttpClientStore(db, lock);
+        MonitorStore monitorRepo = new MonitorStore(db);
         SqlClientStore sqlClientRepo = new SqlClientStore(db, lock);
         SupportTicketsStore ticketsRepo = new SupportTicketsStore(db, lock);
 
@@ -152,6 +162,7 @@ public final class PontoApplication implements CompanyScope {
         alerts = new AlertsWiring(db, attachments, new AlertSettingsStore(db), tickets.listTickets(),
                 kanban.getKanbanBoard(), timesheet.getHome(), files.getStorageStatus());
         graph = new GraphWiring(db, graphRepo);
+        monitors = new MonitorWiring(monitorRepo, monitorRuntime, db::company);
     }
 
     private Set<LocalDate> extraOffDays(CompaniesStore companiesRepo) {
@@ -181,7 +192,7 @@ public final class PontoApplication implements CompanyScope {
             if (hit != null) return hit;
             PontoApplication scoped = new PontoApplication(
                     db.forCompany(id), companyCache, cache, scopedApps,
-                    attachments, assist, embedder, reportExporter, vaultBackup);
+                    attachments, assist, embedder, reportExporter, vaultBackup, monitorRuntime);
             scopedApps.put(id, scoped);
             return scoped;
         }
@@ -189,8 +200,8 @@ public final class PontoApplication implements CompanyScope {
 
     @Override public int companyId() { return db.company(); }
     @Override public LocalDate today() { return Time.today(); }
-    @Override public void startBackgroundWorkers() { attachments.start(); }
-    @Override public void closeResources() { attachments.close(); }
+    @Override public void startBackgroundWorkers() { attachments.start(); if (!db.scoped()) monitors.start(new MonitorStore(db)); }
+    @Override public void closeResources() { if (!db.scoped()) monitors.stop(); attachments.close(); }
 
     @Override public ponto.application.port.in.timesheet.RegisterEntryUseCase registerEntry() { return timesheet.registerEntry(); }
     @Override public ponto.application.port.in.timesheet.UpdateEntryUseCase updateEntry() { return timesheet.updateEntry(); }
@@ -281,6 +292,12 @@ public final class PontoApplication implements CompanyScope {
     @Override public ponto.application.port.in.alerts.ListAlertsQuery listAlerts() { return alerts.listAlerts(); }
     @Override public ponto.application.port.in.alerts.UpdateAlertSettingsUseCase updateAlertSettings() { return alerts.updateAlertSettings(); }
     @Override public ponto.application.port.in.graph.GetGraphQuery getGraph() { return graph.getGraph(); }
+    @Override public ponto.application.port.in.monitor.ListMonitorsQuery listMonitors() { return monitors.listMonitors(); }
+    @Override public ponto.application.port.in.monitor.SaveMonitorUseCase saveMonitor() { return monitors.saveMonitor(); }
+    @Override public ponto.application.port.in.monitor.DeleteMonitorUseCase deleteMonitor() { return monitors.deleteMonitor(); }
+    @Override public ponto.application.port.in.monitor.SetMonitorPausedUseCase setMonitorPaused() { return monitors.setMonitorPaused(); }
+    @Override public ponto.application.port.in.monitor.RunMonitorUseCase runMonitor() { return monitors.runMonitor(); }
+    @Override public ponto.application.port.in.monitor.MonitorHistoryQuery monitorHistory() { return monitors.monitorHistory(); }
     @Override public ponto.application.port.in.SearchProvider search() { return search.search(); }
     @Override public ponto.application.port.in.tickets.CreateTicketUseCase createTicket() { return tickets.createTicket(); }
     @Override public ponto.application.port.in.tickets.UpdateTicketUseCase updateTicket() { return tickets.updateTicket(); }

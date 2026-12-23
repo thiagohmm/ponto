@@ -31,13 +31,14 @@ class MigrationsTest {
             assertEquals(15, db.migrationVersion());
         }
         try (Db db = Db.open(dir, url)) {
-            assertEquals(16, db.migrationVersion(), "a cadeia v15 -> v16 roda até o fim");
+            assertEquals(Migrations.VERSION, db.migrationVersion(), "a cadeia v15 -> v16 -> v17 roda até o fim");
+            assertTrue(db.hasTable("monitor")); assertTrue(db.hasTable("monitor_run"));
             assertTrue(columnExists(db, "due"));
             assertEquals("", cardDue(db, cardId), "cartão existente ganha due vazio (DEFAULT)");
             assertEquals("Cartão antigo", cardTitle(db, cardId), "dados preservados pela migração");
             // Idempotente: ADD COLUMN IF NOT EXISTS — reabrir não refaz nada.
             try (Db again = Db.open(dir, url)) {
-                assertEquals(16, again.migrationVersion());
+                assertEquals(Migrations.VERSION, again.migrationVersion());
                 assertTrue(columnExists(again, "due"));
             }
         }
@@ -55,7 +56,7 @@ class MigrationsTest {
             assertEquals(14, db.migrationVersion());
         }
         try (Db db = Db.open(dir, url)) {
-            assertEquals(16, db.migrationVersion(), "v14 -> v15 -> v16 sem pulos");
+            assertEquals(Migrations.VERSION, db.migrationVersion(), "v14 -> v15 -> v16 -> v17 sem pulos");
             assertTrue(db.hasTable("doc_file"));
             assertTrue(db.hasTable("doc_tag"));
             assertTrue(db.hasTable("doc_tag_link"));

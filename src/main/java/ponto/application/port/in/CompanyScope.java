@@ -10,6 +10,7 @@ import ponto.application.port.in.files.FilesScope;
 import ponto.application.port.in.graph.GraphScope;
 import ponto.application.port.in.httpclient.HttpClientScope;
 import ponto.application.port.in.kanban.KanbanScope;
+import ponto.application.port.in.monitor.MonitorScope;
 import ponto.application.port.in.notes.NotesScope;
 import ponto.application.port.in.sqlclient.SqlClientScope;
 import ponto.application.port.in.tickets.TicketsScope;
@@ -27,7 +28,7 @@ public interface CompanyScope extends
         TimesheetScope, CompanyRegistryScope, NotesScope, KanbanScope, FilesScope,
         DocumentsScope, DiarioScope, VaultScope, AssistScope, ConfigScope,
         HttpClientScope, SqlClientScope, TicketsScope, SearchScope, ExportScope, AlertsScope,
-        GraphScope {
+        GraphScope, MonitorScope {
 
     int companyId();
     LocalDate today();

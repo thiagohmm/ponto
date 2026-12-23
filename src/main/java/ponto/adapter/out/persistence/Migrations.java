@@ -13,7 +13,7 @@ import java.sql.Statement;
  * with the final version half-way through.
  */
 public final class Migrations {
-    public static final int VERSION = 16;
+    public static final int VERSION = 17;
 
     static void apply(Db db) {
         int version = 0;
@@ -118,8 +118,15 @@ public final class Migrations {
         }
         if (version == 15) {
             db.transaction(() -> {
-                // v16: vencimento opcional do cartão kanban (ISO yyyy-MM-dd ou vazio).
                 addCardDue(db);
+                db.exec("UPDATE schema_migrations SET version = 16");
+                return null;
+            });
+            version = 16;
+        }
+        if (version == 16) {
+            db.transaction(() -> {
+                createMonitors(db);
                 db.exec("UPDATE schema_migrations SET version = " + VERSION);
                 return null;
             });
@@ -229,6 +236,7 @@ public final class Migrations {
         createKnowledgeBase(db);
         createSupportTickets(db);
         createDocuments(db);
+        createMonitors(db);
 
         db.exec("CREATE INDEX ix_note_upd ON note(upd)");
         db.exec("CREATE INDEX ix_note_company ON note(company_id, upd)");
@@ -272,6 +280,30 @@ public final class Migrations {
     /** v10: day_digest stores a hash of the facts it was computed from. */
     static void addFactsHash(Db db) {
         db.exec("ALTER TABLE day_digest ADD COLUMN IF NOT EXISTS facts_hash TEXT NOT NULL DEFAULT ''");
+    }
+
+    static void createMonitors(Db db) {
+        String company = "company_id INTEGER NOT NULL REFERENCES company(id)";
+        db.exec("CREATE TABLE IF NOT EXISTS monitor ("
+                + "id BIGSERIAL PRIMARY KEY, " + company + ", "
+                + "name TEXT NOT NULL, request_id TEXT NOT NULL, environment_id TEXT NOT NULL DEFAULT '', "
+                + "interval_seconds INTEGER NOT NULL CHECK (interval_seconds BETWEEN 5 AND 86400), "
+                + "timeout_seconds INTEGER NOT NULL CHECK (timeout_seconds BETWEEN 1 AND 300), "
+                + "expected_status INTEGER NOT NULL CHECK (expected_status BETWEEN 100 AND 599), "
+                + "max_latency_ms BIGINT NOT NULL DEFAULT 0 CHECK (max_latency_ms >= 0), "
+                + "failure_threshold INTEGER NOT NULL CHECK (failure_threshold BETWEEN 1 AND 20), "
+                + "json_path TEXT NOT NULL DEFAULT '', json_expected TEXT NOT NULL DEFAULT '', "
+                + "status TEXT NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING','HEALTHY','DEGRADED','DOWN','PAUSED')), "
+                + "consecutive_failures INTEGER NOT NULL DEFAULT 0, last_run_at TIMESTAMPTZ, "
+                + "generation BIGINT NOT NULL DEFAULT 1, created_at TIMESTAMPTZ NOT NULL DEFAULT now(), updated_at TIMESTAMPTZ NOT NULL DEFAULT now())");
+        db.exec("CREATE INDEX IF NOT EXISTS ix_monitor_company ON monitor(company_id, id)");
+        db.exec("CREATE TABLE IF NOT EXISTS monitor_run ("
+                + "id BIGSERIAL PRIMARY KEY, monitor_id BIGINT NOT NULL REFERENCES monitor(id) ON DELETE CASCADE, " + company + ", "
+                + "executed_at TIMESTAMPTZ NOT NULL DEFAULT now(), http_status INTEGER, latency_ms BIGINT NOT NULL DEFAULT 0, "
+                + "ok BOOLEAN NOT NULL DEFAULT false, validation_passed BOOLEAN NOT NULL DEFAULT false, validation_skipped BOOLEAN NOT NULL DEFAULT true, "
+                + "error TEXT NOT NULL DEFAULT '')");
+        db.exec("CREATE INDEX IF NOT EXISTS ix_monitor_run_monitor ON monitor_run(monitor_id, executed_at DESC)");
+        db.exec("CREATE INDEX IF NOT EXISTS ix_monitor_run_company ON monitor_run(company_id, executed_at DESC)");
     }
 
     /** v16: optional kanban card due date (ISO yyyy-MM-dd, empty when unset). */

@@ -28,6 +28,7 @@ const LOADERS = {
   "/cofre": () => import("./pages/Cofre"),
   "/http": () => import("./pages/HttpClient"),
   "/sql": () => import("./pages/SqlClient"),
+  "/monitores": () => import("./pages/Monitors"),
 } as const;
 
 function prefetchRoute(path: string) {
@@ -54,6 +55,7 @@ const ConfigPage = lazy(() => LOADERS["/config"]().then((m) => ({ default: m.Con
 const CofrePage = lazy(() => LOADERS["/cofre"]().then((m) => ({ default: m.CofrePage })));
 const HttpClientPage = lazy(() => LOADERS["/http"]().then((m) => ({ default: m.HttpClientPage })));
 const SqlClientPage = lazy(() => LOADERS["/sql"]().then((m) => ({ default: m.SqlClientPage })));
+const MonitorsPage = lazy(() => LOADERS["/monitores"]().then((m) => ({ default: m.MonitorsPage })));
 
 function Ico({ path }: { path: string }) {
   return (
@@ -75,6 +77,7 @@ const TABS = [
   { to: "/chamados", label: "Chamados", path: "M4 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v3a2 2 0 0 0 0 4v3a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-3a2 2 0 0 0 0-4V7zM10 9h4M10 15h4" },
   { to: "/cofre", label: "Cofre", path: "M6 10h12v11H6zM9 10V7a3 3 0 0 1 6 0v3" },
   { to: "/http", label: "HTTP", path: "M4 8h16M4 16h16M8 4v16M16 4v16" },
+  { to: "/monitores", label: "Monitores", path: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 3" },
   { to: "/sql", label: "SQL", path: "M5 12h14M5 5h14M5 19h14M9 5v14M15 5v14" },
   { to: "/documentos", label: "Documentos", path: "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" },
   { to: "/grafo", label: "Grafo", path: "M12 5a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM5 16a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM19 16a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM11 9l-5 7M13 9l5 7" },
@@ -203,6 +206,7 @@ function Pages() {
         <Route path="/cofre" element={<CofrePage />} />
         <Route path="/http" element={<HttpClientPage />} />
         <Route path="/sql" element={<SqlClientPage />} />
+        <Route path="/monitores" element={<MonitorsPage />} />
       </Routes>
     </Suspense>
   );
