@@ -140,4 +140,60 @@ class MonitorRaceTest {
         assertTrue(repo.recorded.isEmpty(), "result of a deleted monitor must not be recorded");
         assertFalse(sch.isRunning(1));
     }
+
+    @Test void queuedTaskDoesNotFireAfterStop() throws Exception {
+        FakeRepo repo = new FakeRepo();
+        CountDownLatch blockA = new CountDownLatch(1);
+        CountDownLatch releaseA = new CountDownLatch(1);
+        List<String> urls = new CopyOnWriteArrayList<>();
+        MonitorHttpPort http = (req, to) -> {
+            urls.add(req.url());
+            if (req.url().equals("http://block/")) {
+                blockA.countDown();
+                try { releaseA.await(); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+            }
+            return new MonitorHttpPort.Result(200, "", 1, null);
+        };
+        MonitorExecutionService svc = new MonitorExecutionService(repo, cid -> Map.of("items", List.of(
+            Map.of("id", "r0", "method", "GET", "url", "http://block/"),
+            Map.of("id", "r1", "method", "GET", "url", "http://queued/"))), http);
+        MonitorScheduler sch = new MonitorScheduler(repo, svc, 1, 30, 0, 5);
+        repo.all.put(1L, monitor(1, "r0", MonitorStatus.PENDING, 1));
+        repo.all.put(2L, monitor(2, "r1", MonitorStatus.PENDING, 1));
+        assertTrue(sch.trySubmit(repo.all.get(1L)));
+        assertTrue(blockA.await(5, TimeUnit.SECONDS));
+        assertTrue(sch.trySubmit(repo.all.get(2L)));
+        Thread stopper = new Thread(sch::stop);
+        stopper.start();
+        long stoppedDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (!sch.isStopped() && System.nanoTime() < stoppedDeadline) Thread.yield();
+        assertTrue(sch.isStopped());
+        releaseA.countDown();
+        stopper.join(15000);
+        assertFalse(stopper.isAlive());
+        assertFalse(urls.contains("http://queued/"), "a task queued behind a running one must not fire after stop() began");
+        assertEquals(1, repo.recorded.size());
+    }
+
+    @Test void shutdownInterruptDoesNotRecordFailure() throws Exception {
+        FakeRepo repo = new FakeRepo();
+        CountDownLatch started = new CountDownLatch(1);
+        CountDownLatch never = new CountDownLatch(1);
+        MonitorHttpPort http = (req, to) -> {
+            started.countDown();
+            try { never.await(); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+            return new MonitorHttpPort.Result(0, "", 1, null);
+        };
+        MonitorExecutionService svc = new MonitorExecutionService(repo, coll(), http);
+        repo.all.put(1L, monitor(1, "r1", MonitorStatus.PENDING, 1));
+        MonitorScheduler sch = new MonitorScheduler(repo, svc, 1, 30, 0, 0);
+        assertTrue(sch.trySubmit(repo.all.get(1L)));
+        assertTrue(started.await(5, TimeUnit.SECONDS));
+        sch.stop();
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (sch.isRunning(1) && System.nanoTime() < deadline) Thread.yield();
+        assertTrue(repo.recorded.isEmpty(), "an execution interrupted by shutdown must not be recorded");
+        assertEquals(MonitorStatus.PENDING, repo.all.get(1L).status());
+        assertFalse(sch.isRunning(1));
+    }
 }

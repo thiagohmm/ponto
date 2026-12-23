@@ -6,9 +6,14 @@ public final class MonitorScheduler {
   private final MonitorRepository repo; private final MonitorExecutionService service;
   private final ThreadPoolExecutor workers; private final ScheduledExecutorService poller;
   private final Set<Long> running=ConcurrentHashMap.newKeySet(); private final int retentionDays;
+  private final long pollGraceSeconds; private final long workerGraceSeconds;
   private volatile boolean stopped; private volatile long lastPrune=0;
   public MonitorScheduler(MonitorRepository repo, MonitorExecutionService service, int maxConcurrent, int retentionDays){
+    this(repo, service, maxConcurrent, retentionDays, 5, 10);
+  }
+  MonitorScheduler(MonitorRepository repo, MonitorExecutionService service, int maxConcurrent, int retentionDays, long pollGraceSeconds, long workerGraceSeconds){
     this.repo=repo; this.service=service; this.retentionDays=retentionDays;
+    this.pollGraceSeconds=pollGraceSeconds; this.workerGraceSeconds=workerGraceSeconds;
     workers=new ThreadPoolExecutor(Math.max(1,maxConcurrent), Math.max(1,maxConcurrent), 60, TimeUnit.SECONDS, new LinkedBlockingQueue<>(), r->{ Thread t=new Thread(r,"monitor-worker"); t.setDaemon(true); return t; });
     poller=Executors.newSingleThreadScheduledExecutor(r->{ Thread t=new Thread(r,"monitor-poller"); t.setDaemon(true); return t; });
   }
@@ -22,6 +27,7 @@ public final class MonitorScheduler {
     try {
       workers.execute(()->{
         try {
+          if(stopped||Thread.currentThread().isInterrupted()) return;
           // Re-fetch at execution time: edits/pauses/deletes that landed while
           // this task waited in the queue must not fire a stale snapshot.
           Optional<Monitor> fresh = repo.findAny(id);
@@ -33,5 +39,6 @@ public final class MonitorScheduler {
     return true;
   }
   public boolean isRunning(long id){ return running.contains(id); }
-  public void stop(){ stopped=true; poller.shutdown(); try{ poller.awaitTermination(5,TimeUnit.SECONDS);}catch(InterruptedException e){ Thread.currentThread().interrupt(); } workers.shutdown(); try{ if(!workers.awaitTermination(10,TimeUnit.SECONDS)) workers.shutdownNow(); }catch(InterruptedException e){ Thread.currentThread().interrupt(); workers.shutdownNow(); } }
+  boolean isStopped(){ return stopped; }
+  public void stop(){ stopped=true; poller.shutdown(); try{ poller.awaitTermination(pollGraceSeconds,TimeUnit.SECONDS);}catch(InterruptedException e){ Thread.currentThread().interrupt(); } workers.shutdown(); try{ if(!workers.awaitTermination(workerGraceSeconds,TimeUnit.SECONDS)) workers.shutdownNow(); }catch(InterruptedException e){ Thread.currentThread().interrupt(); workers.shutdownNow(); } }
 }

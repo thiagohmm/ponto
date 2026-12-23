@@ -298,6 +298,7 @@ public final class PontoApplication implements CompanyScope {
     @Override public ponto.application.port.in.monitor.SetMonitorPausedUseCase setMonitorPaused() { return monitors.setMonitorPaused(); }
     @Override public ponto.application.port.in.monitor.RunMonitorUseCase runMonitor() { return monitors.runMonitor(); }
     @Override public ponto.application.port.in.monitor.MonitorHistoryQuery monitorHistory() { return monitors.monitorHistory(); }
+    @Override public ponto.application.port.in.monitor.MonitorHistoryBatchQuery monitorHistoryBatch() { return monitors.monitorHistoryBatch(); }
     @Override public ponto.application.port.in.SearchProvider search() { return search.search(); }
     @Override public ponto.application.port.in.tickets.CreateTicketUseCase createTicket() { return tickets.createTicket(); }
     @Override public ponto.application.port.in.tickets.UpdateTicketUseCase updateTicket() { return tickets.updateTicket(); }

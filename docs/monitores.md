@@ -24,8 +24,15 @@ da empresa: edições na collection passam a valer na próxima execução, e var
   (`SecretSanitizer`). Headers sensíveis nunca são persistidos/logados. Auth OAuth2,
   AWS SigV4, mTLS e proxy do cliente local não são reproduzidos no backend (dependem
   do keychain local); bearer/basic/apiKey são suportados.
+- **Corpo e timeout**: o deadline cobre headers + corpo (`sendAsync(...).get(timeout)`);
+  um corpo lento não segura o worker além do prazo. Respostas acima de 1 MiB são
+  truncadas: a execução não falha por isso, mas a validação JSON é pulada
+  (`validation_skipped`).
 - **Encerramento gracioso**: `stop()` encerra o polling, aguarda até 10 s pelas
-  execuções em voo e força shutdown após o prazo.
+  execuções em voo e força shutdown após o prazo. A interrupção é cancelamento,
+  não falha: a execução interrompida não é gravada no histórico nem altera a saúde
+  do monitor; tarefas já enfileiradas não disparam após `stop()`; o `HttpClient`
+  é fechado junto com o wiring.
 - Validado contra PostgreSQL real: `MonitorStoreTest` (CRUD, `recordRun`, geração
   obsoleta, pausa/retomada, delete em cascata) e `MigrationsTest` (cadeia até v17).
 
@@ -39,5 +46,11 @@ da empresa: edições na collection passam a valer na próxima execução, e var
   (antes, uma pausa entre a checagem e o UPDATE deixava histórico órfão).
 - **Claim vazado**: `RejectedExecutionException` ao submeter após shutdown libera
   o claim por monitor em vez de propagar exceção e travar o monitor.
-- Testes: `MonitorRaceTest` (latches, sem sleeps) e `MonitorStoreRaceTest`
+- **Listagem em lote**: `GET /api/monitors` busca o histórico de todos os monitores
+  em uma única query (`row_number() OVER (PARTITION BY monitor_id)`), sem N+1.
+- **Wiring sincronizado**: `start()`/`stop()` de `MonitorWiring` são sincronizados
+  (chamadas concorrentes de `start()` criam um único scheduler); execução manual
+  com o agendador inativo responde 409 próprio em vez de "já em andamento".
+- Testes: `MonitorRaceTest` (latches, sem sleeps), `MonitorExecutionServiceTest`,
+  `MonitorWiringTest` e `MonitorStoreRaceTest`
   (PostgreSQL real, invariante `recordRun==false ⇒ sem histórico`).

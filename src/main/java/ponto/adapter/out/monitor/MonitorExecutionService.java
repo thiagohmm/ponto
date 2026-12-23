@@ -6,15 +6,20 @@ public final class MonitorExecutionService {
   private final MonitorRepository repo; private final MonitorCollectionPort collections; private final MonitorHttpPort http;
   public MonitorExecutionService(MonitorRepository r, MonitorCollectionPort c, MonitorHttpPort h){ repo=r; collections=c; http=h; }
   public void run(Monitor monitor){
+    if(Thread.currentThread().isInterrupted()) return;
     Instant now=Instant.now(); MonitorConfig cfg=monitor.config();
     RequestResolver.Resolved resolved;
     try { resolved=RequestResolver.resolve(collections.loadCollection(monitor.companyId()), cfg.requestId(), cfg.environmentId()); }
     catch(Exception e){ record(monitor,now,0,0,false,null,true,SecretSanitizer.sanitize("falha ao carregar collection")); return; }
     if(resolved==null){ record(monitor,now,0,0,false,null,true,"requisição não encontrada na collection"); return; }
     var res=http.execute(resolved, cfg.timeoutSeconds());
+    if(Thread.currentThread().isInterrupted()) return;
     boolean transportOk=res.error()==null;
     Boolean validation=null; boolean skipped=!cfg.hasJsonCheck();
-    if(cfg.hasJsonCheck()&&transportOk){ validation=JsonFieldValidator.check(res.body(), cfg.jsonPath(), cfg.jsonExpected()); if(validation==null) validation=false; }
+    if(cfg.hasJsonCheck()&&transportOk){
+      if(res.bodyTruncated()) skipped=true;
+      else { validation=JsonFieldValidator.check(res.body(), cfg.jsonPath(), cfg.jsonExpected()); if(validation==null) validation=false; }
+    }
     var outcome=MonitorTransitions.evaluate(transportOk, res.status(), cfg.expectedStatus(), res.latencyMs(), cfg.maxLatencyMs(), validation);
     boolean ok=outcome==MonitorTransitions.Outcome.SUCCESS||outcome==MonitorTransitions.Outcome.SLOW;
     record(monitor,now,res.status(),res.latencyMs(),ok, validation, skipped, outcome, res.error());

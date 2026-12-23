@@ -1,3 +1,3 @@
 package ponto.application.port.out;
 import ponto.domain.model.monitor.RequestResolver;
-public interface MonitorHttpPort { Result execute(RequestResolver.Resolved req, int timeoutSeconds); record Result(int status, String body, long latencyMs, String error) {} }
+public interface MonitorHttpPort { Result execute(RequestResolver.Resolved req, int timeoutSeconds); record Result(int status, String body, long latencyMs, String error, boolean bodyTruncated) { public Result(int status, String body, long latencyMs, String error) { this(status, body, latencyMs, error, false); } } }

@@ -18,9 +18,11 @@ final class MonitorRoutes {
     app.post("/api/monitors/{id}/run", this::run);
     app.get("/api/monitors/{id}/history", this::history);
   }
-  private void list(Context ctx){ CompanyScope svc=scope.apply(ctx); List<Map<String,Object>> out=new ArrayList<>();
+  private void list(Context ctx){ CompanyScope svc=scope.apply(ctx);
+    var hist=svc.monitorHistoryBatch().execute(24,500);
+    List<Map<String,Object>> out=new ArrayList<>();
     for(Monitor m: svc.listMonitors().execute()){
-      var runs=svc.monitorHistory().execute(m.id(), 24, 500);
+      var runs=hist.getOrDefault(m.id(), List.of());
       out.add(view(m, MonitorStats.of(runs), runs.size()>20?runs.subList(0,20):runs)); }
     ctx.json(Map.of("monitors", out)); }
   private void create(Context ctx){ ctx.json(view(scope.apply(ctx).saveMonitor().execute(null, config(ctx.bodyAsClass(Req.class))), null, List.of())); }

@@ -1,0 +1,2 @@
+package ponto.application.port.in.monitor;
+import ponto.domain.model.monitor.MonitorRun; import java.util.List; import java.util.Map; public interface MonitorHistoryBatchQuery { Map<Long,List<MonitorRun>> execute(int hours, int perMonitorLimit); }

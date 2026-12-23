@@ -56,7 +56,7 @@ class MonitorSchedulerTest {
     setup((req,to)-> new MonitorHttpPort.Result(200,"",5,null), coll());
     repo.all.add(monitor(1,1,MonitorStatus.HEALTHY,Instant.now(),1)); // just ran, not due
     var sch=new MonitorScheduler(repo,svc,2,30); sch.start();
-    try{ Thread.sleep(2200); }catch(Exception ignored){}
+    sch.poll();
     sch.stop(); assertTrue(repo.recorded.isEmpty());
   }
   @Test void executorUsesLocalServerAndSanitizes(){

@@ -30,6 +30,7 @@ public final class MonitorStore implements MonitorRepository, MonitorCollectionP
       q.setString(1, paused?"PAUSED":"PENDING"); q.setLong(2,id); q.setInt(3,companyId);
       try(var rs=q.executeQuery()){ if(!rs.next()) throw new NotFound("Monitor não encontrado."); return map(rs);} } catch(SQLException e){ throw new Problema("monitor: "+Db.clean(e.getMessage())); } }); }
   public Optional<Monitor> find(int companyId,long id){ return db.transaction(() -> { try(var q=db.conn().prepareStatement("SELECT "+COLS+" FROM monitor WHERE id=? AND company_id=?")){ q.setLong(1,id); q.setInt(2,companyId); try(var rs=q.executeQuery()){ return rs.next()?Optional.of(map(rs)):Optional.empty(); } } catch(SQLException e){ throw new Problema("monitor: "+Db.clean(e.getMessage())); } }); }
+  public Optional<Monitor> findById(long id){ return db.transaction(() -> { try(var q=db.conn().prepareStatement("SELECT "+COLS+" FROM monitor WHERE id=?")){ q.setLong(1,id); try(var rs=q.executeQuery()){ return rs.next()?Optional.of(map(rs)):Optional.empty(); } } catch(SQLException e){ throw new Problema("monitor: "+Db.clean(e.getMessage())); } }); }
   public List<Monitor> list(int companyId){ return db.transaction(() -> { try(var q=db.conn().prepareStatement("SELECT "+COLS+" FROM monitor WHERE company_id=? ORDER BY id")){ q.setInt(1,companyId); return collect(q); } catch(SQLException e){ throw new Problema("monitor: "+Db.clean(e.getMessage())); } }); }
   public List<Monitor> listAll(){ return db.transaction(() -> { try(var q=db.conn().prepareStatement("SELECT "+COLS+" FROM monitor ORDER BY id")){ return collect(q); } catch(SQLException e){ throw new Problema("monitor: "+Db.clean(e.getMessage())); } }); }
   private static List<Monitor> collect(PreparedStatement q) throws SQLException { List<Monitor> out=new ArrayList<>(); try(var rs=q.executeQuery()){ while(rs.next()) out.add(map(rs)); } return out; }
@@ -51,8 +52,17 @@ public final class MonitorStore implements MonitorRepository, MonitorCollectionP
   public List<MonitorRun> history(int companyId,long monitorId,Instant since,int limit){ return db.transaction(() -> {
     try(var q=db.conn().prepareStatement("SELECT id,monitor_id,executed_at,http_status,latency_ms,ok,validation_passed,validation_skipped,error FROM monitor_run WHERE company_id=? AND monitor_id=? AND executed_at>=? ORDER BY executed_at DESC,id DESC LIMIT ?")){
       q.setInt(1,companyId); q.setLong(2,monitorId); q.setTimestamp(3,Timestamp.from(since)); q.setInt(4,limit); List<MonitorRun> out=new ArrayList<>();
-      try(var rs=q.executeQuery()){ while(rs.next()) out.add(new MonitorRun(rs.getLong(1),rs.getLong(2),ts(rs.getTimestamp(3)), rs.getObject(4)==null?null:rs.getInt(4), rs.getLong(5), rs.getBoolean(6), rs.getBoolean(7), rs.getBoolean(8), rs.getString(9))); } return out; }
+      try(var rs=q.executeQuery()){ while(rs.next()) out.add(mapRun(rs)); } return out; }
     catch(SQLException e){ throw new Problema("monitor: "+Db.clean(e.getMessage())); } }); }
+  public Map<Long,List<MonitorRun>> historyBatch(int companyId,Instant since,int perMonitorLimit){ return db.transaction(() -> {
+    try(var q=db.conn().prepareStatement("SELECT id,monitor_id,executed_at,http_status,latency_ms,ok,validation_passed,validation_skipped,error FROM (SELECT r.*, row_number() OVER (PARTITION BY r.monitor_id ORDER BY r.executed_at DESC, r.id DESC) rn FROM monitor_run r WHERE r.company_id=? AND r.executed_at>=?) x WHERE x.rn<=?")){
+      q.setInt(1,companyId); q.setTimestamp(2,Timestamp.from(since)); q.setInt(3,perMonitorLimit);
+      Map<Long,List<MonitorRun>> out=new LinkedHashMap<>();
+      try(var rs=q.executeQuery()){ while(rs.next()) out.computeIfAbsent(rs.getLong("monitor_id"), k->new ArrayList<>()).add(mapRun(rs)); }
+      return out; }
+    catch(SQLException e){ throw new Problema("monitor: "+Db.clean(e.getMessage())); } }); }
+  private static MonitorRun mapRun(ResultSet rs) throws SQLException {
+    return new MonitorRun(rs.getLong("id"),rs.getLong("monitor_id"),ts(rs.getTimestamp("executed_at")), rs.getObject("http_status")==null?null:rs.getInt("http_status"), rs.getLong("latency_ms"), rs.getBoolean("ok"), rs.getBoolean("validation_passed"), rs.getBoolean("validation_skipped"), rs.getString("error")); }
   public void prune(Instant before){ db.transaction(() -> { try(var q=db.conn().prepareStatement("DELETE FROM monitor_run WHERE executed_at<?")){ q.setTimestamp(1,Timestamp.from(before)); q.executeUpdate(); } catch(SQLException e){ throw new Problema("monitor: "+Db.clean(e.getMessage())); } }); }
   @SuppressWarnings("unchecked") public Map<String,Object> loadCollection(int companyId){
     return db.transaction(() -> { try(var q=db.conn().prepareStatement("SELECT blob FROM http_client_collection WHERE company_id=?")){ q.setInt(1,companyId); try(var rs=q.executeQuery()){ if(!rs.next()) return Map.of("items",List.of()); return new tools.jackson.databind.json.JsonMapper().readValue(rs.getString(1), Map.class); } } catch(SQLException e){ throw new Problema("monitor: "+Db.clean(e.getMessage())); } catch(Exception e){ return Map.of("items",List.of()); } }); }

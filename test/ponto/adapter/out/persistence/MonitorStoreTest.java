@@ -40,4 +40,23 @@ class MonitorStoreTest {
             assertTrue(store.history(company, m.id(), Instant.now().minusSeconds(3600), 10).isEmpty());
         }
     }
+
+    @Test void findByIdAndHistoryBatch() {
+        String url = TestDb.freshUrl();
+        try (Db db = Db.open(dir, url)) {
+            int company = db.company();
+            var store = new MonitorStore(db);
+            var m1 = store.create(company, MonitorConfig.of("api", "r1", "", 60, 30, 200, 0, 2, "", ""));
+            var m2 = store.create(company, MonitorConfig.of("other", "r2", "", 60, 30, 200, 0, 2, "", ""));
+            for (int i = 0; i < 3; i++)
+                assertTrue(store.recordRun(new MonitorRun(0, m1.id(), Instant.now(), 200, 10 + i, true, true, true, ""), MonitorStatus.HEALTHY, 0, m1.generation()));
+            assertTrue(store.recordRun(new MonitorRun(0, m2.id(), Instant.now(), 500, 10, false, true, true, "x"), MonitorStatus.DOWN, 1, m2.generation()));
+            assertTrue(store.findById(m1.id()).isPresent());
+            assertTrue(store.findById(999_999).isEmpty());
+            var batch = store.historyBatch(company, Instant.now().minusSeconds(3600), 2);
+            assertEquals(2, batch.get(m1.id()).size(), "the per-monitor limit must cap each monitor's history");
+            assertEquals(1, batch.get(m2.id()).size());
+            assertEquals(200, batch.get(m1.id()).get(0).httpStatus());
+        }
+    }
 }
