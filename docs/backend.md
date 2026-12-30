@@ -47,7 +47,7 @@ Requisitos: Java 25, PostgreSQL rodando. Maven só serve para compilar.
 | `GET /api/home` | Resumo do painel (dia atual, saldo, abertura) |
 | `GET/POST /api/entries`, `GET/PUT/DELETE /api/entries/{id}` | Registros de ponto; `GET ?q=` busca na justificativa (case/acento-insensitive, multitermo: todos os termos em qualquer ordem), `?from=`/`?to=` restringem ao período |
 | `DELETE /api/days/{dia}`, `PUT /api/days/{dia}/falta · /normal` | Dia inteiro (apagar, falta, "dia normal") |
-| `GET /api/day · /api/holiday · /api/bank · /api/sum` | Dia, feriado, banco de horas, resumo |
+| `GET /api/day · /api/holiday · /api/bank · /api/sum` | Dia, feriado, banco de horas, resumo. `/api/bank[?ym=]` devolve o saldo do período de acúmulo da empresa (`period`: `continuous\|monthly\|bimonthly\|quarterly\|semiannual\|annual`) com `periods` — o histórico de saldos por bloco (contínuo: um único período desde o primeiro registro) |
 | `GET /api/export/{kind}` | `pdf` / `xls` / `csv` (anexo) |
 | `GET/PUT /api/config` | Nome do usuário, dias de folga, jornada, vacuum |
 | `GET/POST/PUT/DELETE /api/companies(…)` | CRUD de empresas + ativação |
@@ -88,7 +88,7 @@ Requisitos: Java 25, PostgreSQL rodando. Maven só serve para compilar.
 ![Modelo de dados](diagramas/img/er-modelo-dados.svg)
 
 - **Uma conexão JDBC** aberta por `Db.open`; todas as empresas compartilham conexão e `lock`.
-- Migrações versionadas em `adapter/out/persistence/Migrations.java` (`VERSION = 16`): a new installation creates the full schema in one transaction; **each step advances exactly one version** (v11 → v12 adiciona `sql_client_connections`; v12 → v13 adiciona `support_ticket` com vínculos `ON DELETE SET NULL` para `note` e `kanban_card`; v13 → v14 aceita chamados `arquivados`; v14 → v15 adiciona a seção Documentos — `doc_file`, `doc_tag`, `doc_tag_link`; v15 → v16 adiciona o vencimento opcional `kanban_card.due`). Cada passo é idempotente (`ADD COLUMN/TABLE IF NOT EXISTS`), então re-rodar preserva os dados.
+- Migrações versionadas em `adapter/out/persistence/Migrations.java` (`VERSION = 17`): a new installation creates the full schema in one transaction; **each step advances exactly one version** (v11 → v12 adiciona `sql_client_connections`; v12 → v13 adiciona `support_ticket` com vínculos `ON DELETE SET NULL` para `note` e `kanban_card`; v13 → v14 aceita chamados `arquivados`; v14 → v15 adiciona a seção Documentos — `doc_file`, `doc_tag`, `doc_tag_link`; v15 → v16 adiciona o vencimento opcional `kanban_card.due`; v16 → v17 adiciona `company.bank_period`, o período de acúmulo do banco de horas). Cada passo é idempotente (`ADD COLUMN/TABLE IF NOT EXISTS`), então re-rodar preserva os dados.
 - Tables: `company`, `ponto`, `dia_flag`, `cfg`, `folder`, `note`, `tag`, `note_tag`, `note_file`, `note_revision`, `note_template`, `note_link`, `note_embedding`, `kanban_column`, `kanban_card`, `kanban_block`, `kanban_card_file`, `kanban_activity`, `support_ticket`, `doc_file`, `doc_tag`, `doc_tag_link`, `http_client_collection`, `sql_client_connections`, `object_job`, `day_digest`, `vault_meta`, `vault_item`, `schema_migrations`.
 - The vault is **not** partitioned by company: one master password opens every company's records, and `vault_item.company_id` is a tag the server may filter and orphan-check — never a secret. A trigger stops a credential from moving between companies, and deleting a company that still holds credentials is refused (409) until its rows are wiped.
 - No column of `vault_meta`/`vault_item` ever holds plaintext: `salt`, `iterations` and `kdf` are public KDF parameters, `check_blob` and `blob` are AES-GCM envelopes (`iv ‖ ciphertext ‖ tag`) produced by the client. Nothing in the backend can open them — there is no key and no password here.
@@ -101,10 +101,11 @@ Requisitos: Java 25, PostgreSQL rodando. Maven só serve para compilar.
 |---|---|
 | Datas `dd/mm/yyyy`, horas `NN:NN`, decimais `0.75` | `domain/model/common/Parse`, `Str`, `Dur` |
 | Feriados Brasil + SP (estado e cidade) | `domain/model/timesheet/Holidays.java` (código, sem internet) |
-| Saldo do mês, plano diário, tolerância | `domain/model/timesheet/BankRules` + `application/usecase/timesheet/*` |
+| Saldo do período de acúmulo, plano diário, tolerância | `domain/model/timesheet/BankRules` + `application/usecase/timesheet/*` (`BankPeriod`, `TimesheetCalculations.computeBank`/`computePeriods`) |
 | Avisos de par sobreposto, virada de meia-noite | `application/usecase/timesheet/InspectEntryUseCase` → `NeedConfirm` |
 | Relatórios e totais | `domain/model/timesheet/Report` + `adapter/out/export/Csv|Xls|Pdf` |
 | Dias de folga por empresa, jornada diária | `company.off`, `company.daily` (parse em `TimesheetRules.offDates`/`parseDailyMins`) |
+| Período de acúmulo do banco de horas por empresa | `company.bank_period` (`continuous\|monthly\|bimonthly\|quarterly\|semiannual\|annual`; parse em `BankPeriod.parse`, vazio = contínuo) |
 
 ## Anexos (Files + Minio)
 
@@ -254,6 +255,6 @@ never chosen by accident. Everything else refuses an unsealed vault with `v c cr
 
 - **registro (entry)** — um par entrada/saída de um dia (`ponto`).
 - **falta / dia normal** — flags do dia inteiro (`dia_flag`).
-- **saldo** — diferença entre o trabalhado e o plano (`bank`).
+- **saldo** — diferença entre o trabalhado e o plano (`bank`), no período de acúmulo da empresa (`company.bank_period`): contínuo (um saldo único desde o primeiro registro) ou blocos de calendário (mensal, bimestral, trimestral, semestral, anual) que zeram a cada bloco.
 - **empresa (company)** — partição dos dados; web exige `companyId`.
 - **diário (day_digest)** — resumo do dia (ponto + notas + kanban, com IA opcional).

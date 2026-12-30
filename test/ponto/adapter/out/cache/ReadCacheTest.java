@@ -62,7 +62,7 @@ class ReadCacheTest {
         try (Db db = TestDb.open(dir); var ignored = Time.using(may20)) {
             var root = new PontoApplication(db);
             int a = root.companyId();
-            int b = root.createCompany().execute("B", "20/05/2026", "6").id();
+            int b = root.createCompany().execute("B", "20/05/2026", "6", "").id();
             PontoApplication sa = root.forCompany(a);
             PontoApplication sb = root.forCompany(b);
             // Scoped service is reused from cache
@@ -78,12 +78,12 @@ class ReadCacheTest {
             assertEquals(1, sa.getHome().execute().records());
             assertEquals(60, sa.getHome().execute().saldoMins());
 
-            // bankSnapshot matches individual bank / bankDays / history calls exactly
+            // bankSnapshot matches individual bank / bankDays / periods calls exactly
             var ym = YearMonth.of(2026, 5);
             var snap = sa.getBankSnapshot().snapshot(ym, 12);
             assertEquals(sa.getBankSnapshot().bank(ym), snap.bank());
             assertEquals(sa.getBankSnapshot().bankDays(ym), snap.days());
-            assertEquals(sa.getBankSnapshot().history(ym, 12), snap.months());
+            assertEquals(sa.getBankSnapshot().periods(ym, 12), snap.periods());
 
             // entriesRange matches count/totals/overtime
             var page = sa.listEntries().entriesRange(LocalDate.of(2026, 5, 1), LocalDate.of(2026, 5, 31), null, 50, 0);
@@ -92,7 +92,7 @@ class ReadCacheTest {
             assertEquals(60, page.overtime());
 
             // Company update invalidates cached off days and daily minutes
-            root.updateCompany().execute(b, "B2", "", "8");
+            root.updateCompany().execute(b, "B2", "", "8", null);
             assertEquals("B2", sb.getCompany().active().name());
             assertEquals("", sb.getDayDetails().holiday(LocalDate.of(2026, 5, 20)));
             assertEquals(480, sb.getBankSnapshot().dailyMinutes());

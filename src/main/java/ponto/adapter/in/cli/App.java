@@ -107,7 +107,9 @@ public final class App {
         String openNote = h.open() == 0 ? "abertos 0"
                 : "abertos " + h.open() + (h.openSince().isEmpty() ? "" : "   desde " + h.openSince());
         String plan = h.planLabel();
-        String saldoNote = (h.saldoMins() < 0 ? "! banco negativo " : "saldo do mês ") + h.saldo()
+        String saldoNote = (h.saldoMins() < 0 ? "! banco negativo "
+                : h.bankBlockLabel().isEmpty() ? "saldo do banco " : "saldo do bloco " + h.bankBlockLabel() + " ")
+                + h.saldo()
                 + (plan.isEmpty() ? "" : "   ·   plano " + plan);
         String who = h.who();
         String company = h.company();
@@ -569,7 +571,7 @@ public final class App {
                 out.ok("empresa #" + pick);
             } else {
                 String name = pick.startsWith("+") ? pick.substring(1) : pick;
-                var made = svc.createCompany().execute(name, "", "");
+                var made = svc.createCompany().execute(name, "", "", "");
                 svc.activateCompany().execute(made.id());
                 out.ok("empresa #" + made.id() + "  " + made.name());
             }

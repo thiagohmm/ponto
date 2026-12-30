@@ -119,11 +119,12 @@ public final class ListAlertsInteractor implements ListAlertsQuery {
             }
         }
 
-        // 3. Negative month balance.
+        // 3. Negative balance in the current accumulation period.
         HomeView h = home.execute();
         if (AlertRules.balanceNegative(h)) {
+            String where = h.bankBlockLabel().isEmpty() ? "no banco" : "no bloco " + h.bankBlockLabel();
             alerts.add(new Alert("balance-negative", AlertKind.BALANCE_NEGATIVE, "Saldo de horas negativo",
-                    h.saldo() + " no mês", "/soma", ""));
+                    h.saldo() + " " + where, "/soma", ""));
         }
 
         // 4. Storage down (configured but unreachable).

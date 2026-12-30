@@ -34,7 +34,7 @@ public final class UpdateConfigInteractor implements UpdateConfigUseCase {
             if (who != null) cfg.set("who", who.equals("-") ? "" : who);
             Company cur = companies.active();
             String nextOff = off == null ? null : (off.equals("-") ? "" : off);
-            if (nextOff != null || daily != null) companies.update(cur.id(), cur.name(), nextOff, daily);
+            if (nextOff != null || daily != null) companies.update(cur.id(), cur.name(), nextOff, daily, null);
             if (nextOff != null) TimesheetRules.offDates(nextOff, bad);
             cfg.set("asked", "1");
         });

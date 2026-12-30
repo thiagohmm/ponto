@@ -38,7 +38,7 @@ class DocumentRoutesTest {
             PontoApplication root = new PontoApplication(db);
             root.filesForTest(fakeStore);
             int a = root.companyId();
-            int b = root.createCompany().execute("Empresa B", "", "").id();
+            int b = root.createCompany().execute("Empresa B", "", "", "").id();
             // Sem bucket: upload não configurado — mas listagem e isolamento funcionam.
             var app = new Web(root, 0).application().start("127.0.0.1", 0);
             base = "http://127.0.0.1:" + app.port();

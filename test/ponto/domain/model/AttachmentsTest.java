@@ -124,7 +124,7 @@ class AttachmentCompanyScopeTest {
     @Test void facadeEnforcesCompanyIsolation() {
         try (Db db = TestDb.open(dir); Files files = new Files(db, db.lock, new Store())) {
             PontoApplication s = new PontoApplication(db);
-            var b = s.createCompany().execute("Outra empresa", "", "8");
+            var b = s.createCompany().execute("Outra empresa", "", "8", "");
             var scopedB = s.forCompany(b.id());
             var noteB = scopedB.createNote().execute("nota B", "");
             var f = files.add(b.id(), noteB.id(), "segredo.txt", "text/plain", "segredo".getBytes());

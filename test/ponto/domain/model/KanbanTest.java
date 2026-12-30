@@ -44,7 +44,7 @@ class KanbanTest {
         try (Db db = TestDb.open(dir)) {
             PontoApplication root = new PontoApplication(db);
             int a = root.companyId();
-            int b = root.createCompany().execute("Outra", "", "").id();
+            int b = root.createCompany().execute("Outra", "", "", "").id();
             PontoApplication sa = root.forCompany(a);
             PontoApplication sb = root.forCompany(b);
 
@@ -241,7 +241,7 @@ class KanbanTest {
         try (Db db = TestDb.open(dir)) {
             PontoApplication root = new PontoApplication(db);
             int a = root.companyId();
-            int b = root.createCompany().execute("Outra", "", "").id();
+            int b = root.createCompany().execute("Outra", "", "", "").id();
             PontoApplication sa = root.forCompany(a);
             PontoApplication sb = root.forCompany(b);
             LocalDate today = Time.today();

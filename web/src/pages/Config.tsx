@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api } from "../api";
 import { useCompany } from "../Company";
 import { savedTema, setTema, type Tema } from "../theme";
+import { BANK_PERIODS } from "../types";
 import type { Company, Config } from "../types";
 import { useConfirm } from "../ui/Confirm";
 
@@ -11,12 +12,12 @@ const TEMAS: { id: Tema; label: string }[] = [
   { id: "escuro", label: "Escuro" },
 ];
 
-type Draft = { name: string; off: string; daily: string };
+type Draft = { name: string; off: string; daily: string; bankPeriod: string };
 
 type AlertDraft = { ticketDays: string; cardStuckDays: string; blockDays: string };
 
 function draftOf(c: Company): Draft {
-  return { name: c.name, off: c.off, daily: c.daily };
+  return { name: c.name, off: c.off, daily: c.daily, bankPeriod: c.bankPeriod };
 }
 
 export function ConfigPage() {
@@ -25,7 +26,7 @@ export function ConfigPage() {
   const [cfg, setCfg] = useState<Config | null>(null);
   const [who, setWho] = useState("");
   const [drafts, setDrafts] = useState<Record<number, Draft>>({});
-  const [fresh, setFresh] = useState<Draft>({ name: "", off: "", daily: "" });
+  const [fresh, setFresh] = useState<Draft>({ name: "", off: "", daily: "", bankPeriod: "continuous" });
   const [tema, setTemaState] = useState<Tema>(() => savedTema());
   const [alertDraft, setAlertDraft] = useState<AlertDraft>({ ticketDays: "7", cardStuckDays: "14", blockDays: "3" });
   const [alertMsg, setAlertMsg] = useState("");
@@ -136,7 +137,7 @@ export function ConfigPage() {
     setMsg("");
     try {
       const c = await api.createCompany(fresh);
-      setFresh({ name: "", off: "", daily: "" });
+      setFresh({ name: "", off: "", daily: "", bankPeriod: "continuous" });
       await reload();
       await select(c.id);
       setMsg("empresa criada");
@@ -203,6 +204,12 @@ export function ConfigPage() {
                     <input type="number" min={0.5} max={24} step={0.25} value={d.daily}
                       onChange={(e) => setDraft(c.id, { daily: e.target.value })} placeholder="8" />
                   </label>
+                  <label className="span2">Período do banco de horas
+                    <select value={d.bankPeriod} onChange={(e) => setDraft(c.id, { bankPeriod: e.target.value })}>
+                      {BANK_PERIODS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
+                    </select>
+                    <span className="muted">{BANK_PERIODS.find((p) => p.id === d.bankPeriod)?.help}</span>
+                  </label>
                   <label className="span2">Folgas próprias (espaço, vírgula ou ;)
                     <input value={d.off} onChange={(e) => setDraft(c.id, { off: e.target.value })}
                       placeholder="27/10/2026 31/12" />
@@ -226,6 +233,12 @@ export function ConfigPage() {
               <label>Horas por dia
                 <input type="number" min={0.5} max={24} step={0.25} value={fresh.daily}
                   onChange={(e) => setFresh({ ...fresh, daily: e.target.value })} placeholder="8" />
+              </label>
+              <label className="span2">Período do banco de horas
+                <select value={fresh.bankPeriod} onChange={(e) => setFresh({ ...fresh, bankPeriod: e.target.value })}>
+                  {BANK_PERIODS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
+                </select>
+                <span className="muted">{BANK_PERIODS.find((p) => p.id === fresh.bankPeriod)?.help}</span>
               </label>
               <label className="span2">Folgas próprias
                 <input value={fresh.off} onChange={(e) => setFresh({ ...fresh, off: e.target.value })}

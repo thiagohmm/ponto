@@ -34,6 +34,7 @@ export type Company = {
   name: string;
   off: string;
   daily: string;
+  bankPeriod: string;
   crea: string;
 };
 
@@ -61,6 +62,11 @@ export type Home = {
   max: string;
   from: string;
   to: string;
+  bankPeriod: string;
+  bankPeriodLabel: string;
+  bankBlockLabel: string;
+  bankFrom: string;
+  bankTo: string;
 };
 
 export type DayInfo = {
@@ -113,8 +119,26 @@ export type BankDay = {
   kind: string;
 };
 
-export type MonthSaldo = {
-  ym: string;
+/** Como o banco de horas da empresa acumula (mesma tabela do backend). */
+export type BankPeriodId = "continuous" | "monthly" | "bimonthly" | "quarterly" | "semiannual" | "annual";
+
+export const BANK_PERIODS: readonly { id: BankPeriodId; label: string; help: string }[] = [
+  { id: "continuous", label: "Contínuo", help: "Um saldo único desde o primeiro registro — nunca zera." },
+  { id: "monthly", label: "Mensal", help: "O saldo zera no começo de cada mês." },
+  { id: "bimonthly", label: "Bimestral", help: "Blocos jan–fev, mar–abr… — o saldo zera a cada bloco." },
+  { id: "quarterly", label: "Trimestral", help: "Blocos jan–mar, abr–jun… — o saldo zera a cada bloco." },
+  { id: "semiannual", label: "Semestral", help: "Blocos jan–jun e jul–dez — o saldo zera a cada semestre." },
+  { id: "annual", label: "Anual", help: "O saldo zera a cada ano civil." },
+] as const;
+
+/** Saldo de um período de acúmulo do banco (um bloco do calendário, ou tudo). */
+export type PeriodSaldo = {
+  key: string;
+  label: string;
+  from: string;
+  to: string;
+  fromYm: string;
+  toYm: string;
   saldo: string;
   saldoMins: number;
 };
@@ -128,8 +152,13 @@ export type Bank = {
   planMins: number;
   planLabel: string;
   neg: boolean;
+  period: BankPeriodId;
+  periodLabel: string;
+  blockLabel: string;
+  from: string;
+  to: string;
   days: BankDay[];
-  months: MonthSaldo[];
+  periods: PeriodSaldo[];
 };
 
 export type Config = {

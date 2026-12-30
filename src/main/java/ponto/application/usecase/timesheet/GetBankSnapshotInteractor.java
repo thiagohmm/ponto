@@ -8,11 +8,12 @@ import ponto.domain.model.common.CacheDomain;
 import ponto.domain.model.common.Time;
 import ponto.domain.model.company.Company;
 import ponto.domain.model.timesheet.BankDay;
+import ponto.domain.model.timesheet.BankPeriod;
 import ponto.domain.model.timesheet.BankSnapshot;
 import ponto.domain.model.timesheet.BankSummary;
 import ponto.domain.model.timesheet.DayFlags;
 import ponto.domain.model.timesheet.Holidays;
-import ponto.domain.model.timesheet.MonthSaldo;
+import ponto.domain.model.timesheet.PeriodSaldo;
 import ponto.domain.model.timesheet.TimesheetRules;
 
 import java.time.LocalDate;
@@ -53,10 +54,21 @@ public final class GetBankSnapshotInteractor implements GetBankSnapshotQuery {
     public BankSummary bank(YearMonth ym) {
         return tx.execute(() -> {
             LocalDate today = Time.today();
-            LocalDate from = ym.atDay(1), end = ym.atEndOfMonth().isAfter(today) ? today : ym.atEndOfMonth();
+            Company c = activeCompany.get();
+            BankPeriod period = BankPeriod.parse(c.bankPeriod());
+            LocalDate first = period == BankPeriod.CONTINUOUS ? repo.min() : null;
+            LocalDate from, to;
+            if (period == BankPeriod.CONTINUOUS) {
+                from = first == null ? today : first;
+                to = today;
+            } else {
+                from = period.blockStart(ym).atDay(1);
+                to = period.blockEnd(ym).atEndOfMonth();
+            }
+            LocalDate end = to.isAfter(today) ? today : to;
             Map<LocalDate, Long> mins = from.isAfter(end) ? Map.of() : TimesheetCalculations.dayMins(repo.between(from, end));
             DayFlags flags = repo.allFlags();
-            return TimesheetCalculations.computeBank(ym, today, TimesheetRules.dailyMinutes(activeCompany.get()), mins,
+            return TimesheetCalculations.computeBank(period, ym, first, today, TimesheetRules.dailyMinutes(c), mins,
                     new HashSet<>(flags.faltas()), new HashSet<>(flags.normais()), calendar, calendar.extraDays());
         });
     }
@@ -75,14 +87,23 @@ public final class GetBankSnapshotInteractor implements GetBankSnapshotQuery {
     }
 
     @Override
-    public List<MonthSaldo> history(YearMonth ym, int n) {
+    public List<PeriodSaldo> periods(YearMonth ym, int n) {
         return tx.execute(() -> {
             LocalDate today = Time.today();
-            LocalDate start = ym.minusMonths(Math.max(0, n - 1)).atDay(1);
-            LocalDate end = ym.atEndOfMonth().isAfter(today) ? today : ym.atEndOfMonth();
+            Company c = activeCompany.get();
+            BankPeriod period = BankPeriod.parse(c.bankPeriod());
+            LocalDate first = period == BankPeriod.CONTINUOUS ? repo.min() : null;
+            LocalDate start, end;
+            if (period == BankPeriod.CONTINUOUS) {
+                start = first == null ? today : first;
+                end = today;
+            } else {
+                start = period.blockStart(ym).minusMonths((long) Math.max(0, n - 1) * period.months()).atDay(1);
+                end = period.blockEnd(ym).atEndOfMonth();
+            }
             Map<LocalDate, Long> mins = start.isAfter(end) ? Map.of() : TimesheetCalculations.dayMins(repo.between(start, end));
             DayFlags flags = repo.allFlags();
-            return TimesheetCalculations.computeHistory(ym, n, today, TimesheetRules.dailyMinutes(activeCompany.get()), mins,
+            return TimesheetCalculations.computePeriods(period, ym, n, first, today, TimesheetRules.dailyMinutes(c), mins,
                     new HashSet<>(flags.faltas()), new HashSet<>(flags.normais()), calendar, calendar.extraDays());
         });
     }
@@ -92,18 +113,28 @@ public final class GetBankSnapshotInteractor implements GetBankSnapshotQuery {
         String key = "bank:" + Time.today() + ":" + ym + ":" + historyMonths;
         return cache.get(companyId.getAsInt(), CacheDomain.TIMESHEET, key, () -> tx.execute(() -> {
             LocalDate today = Time.today();
-            LocalDate start = ym.minusMonths(Math.max(0, historyMonths - 1)).atDay(1);
-            LocalDate to = ym.atEndOfMonth();
-            Map<LocalDate, Long> mins = TimesheetCalculations.dayMins(repo.between(start, to));
+            Company c = activeCompany.get();
+            BankPeriod period = BankPeriod.parse(c.bankPeriod());
+            LocalDate first = period == BankPeriod.CONTINUOUS ? repo.min() : null;
+            LocalDate start, to;
+            if (period == BankPeriod.CONTINUOUS) {
+                start = first == null ? today : first;
+                to = today.isAfter(ym.atEndOfMonth()) ? today : ym.atEndOfMonth();
+            } else {
+                start = period.blockStart(ym).minusMonths((long) Math.max(0, historyMonths - 1) * period.months()).atDay(1);
+                to = period.blockEnd(ym).atEndOfMonth();
+            }
+            Map<LocalDate, Long> mins = start.isAfter(to) ? Map.of() : TimesheetCalculations.dayMins(repo.between(start, to));
             DayFlags flags = repo.allFlags();
             Set<LocalDate> fl = new HashSet<>(flags.faltas());
             Set<LocalDate> nm = new HashSet<>(flags.normais());
             Set<LocalDate> extraOff = calendar.extraDays();
-            int daily = TimesheetRules.dailyMinutes(activeCompany.get());
-            BankSummary b = TimesheetCalculations.computeBank(ym, today, daily, mins, fl, nm, calendar, extraOff);
+            int daily = TimesheetRules.dailyMinutes(c);
+            BankSummary b = TimesheetCalculations.computeBank(period, ym, first, today, daily, mins, fl, nm, calendar, extraOff);
             List<BankDay> days = TimesheetCalculations.computeBankDays(ym, today, mins, fl, nm, calendar, extraOff);
-            List<MonthSaldo> months = TimesheetCalculations.computeHistory(ym, historyMonths, today, daily, mins, fl, nm, calendar, extraOff);
-            return new BankSnapshot(b, days, months);
+            List<PeriodSaldo> periods = TimesheetCalculations.computePeriods(period, ym, historyMonths, first, today,
+                    daily, mins, fl, nm, calendar, extraOff);
+            return new BankSnapshot(b, days, periods);
         }));
     }
 

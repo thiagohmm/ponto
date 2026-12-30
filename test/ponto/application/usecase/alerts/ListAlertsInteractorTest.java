@@ -201,7 +201,8 @@ class ListAlertsInteractorTest {
 
     private static HomeView home(boolean bankNeg) {
         return new HomeView("alice", "Empresa A", 1, 0, 0, "dezembro", "0h", "0h", 0,
-                "Horista", bankNeg, 0, "", "0", "0", "0", "0", "0");
+                "Horista", bankNeg, 0, "", "0", "0", "0", "0", "0",
+                "continuous", "contínuo", "", "", "");
     }
 
     private record FakeTickets(List<SupportTicket> all) implements ListTicketsQuery {

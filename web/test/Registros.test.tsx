@@ -43,11 +43,14 @@ const home = (): Home => ({
   monthLabel: "março", monthHours: "8.00", saldo: "0:00", saldoMins: 0,
   planLabel: "", bankNeg: false, open: 0, openSince: "", db: "ponto",
   min: "", max: "", from: "", to: "",
+  bankPeriod: "continuous", bankPeriodLabel: "Contínuo", bankBlockLabel: "",
+  bankFrom: "", bankTo: "",
 });
 
 const bank = (): Bank => ({
   ym: "2026-03", saldo: "0:00", saldoMins: 0, dailyMins: 0, remaining: 0,
-  planMins: 0, planLabel: "", neg: false, days: [], months: [],
+  planMins: 0, planLabel: "", neg: false, days: [], periods: [],
+  period: "continuous", periodLabel: "Contínuo", blockLabel: "", from: "", to: "",
 });
 
 const dayInfo = (): DayInfo => ({

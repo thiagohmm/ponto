@@ -108,9 +108,9 @@ export const api = {
   saveConfig: (body: ConfigSave) =>
     req<Config>("/config", { method: "PUT", body: JSON.stringify(body) }),
   companies: () => req<CompanyList>("/companies", undefined, true),
-  createCompany: (body: { name: string; off?: string; daily?: string }) =>
+  createCompany: (body: { name: string; off?: string; daily?: string; bankPeriod?: string }) =>
     req<Company>("/companies", { method: "POST", body: JSON.stringify(body) }),
-  updateCompany: (id: number, body: { name?: string; off?: string; daily?: string }) =>
+  updateCompany: (id: number, body: { name?: string; off?: string; daily?: string; bankPeriod?: string }) =>
     req<Company>("/companies/" + id, { method: "PUT", body: JSON.stringify(body) }),
   removeCompany: (id: number) =>
     req<{ ok: boolean }>("/companies/" + id, { method: "DELETE" }),

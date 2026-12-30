@@ -152,7 +152,7 @@ final class VaultStoreTest {
             var a = s.companyId();
             s.sealVault().execute(VaultCrypto.KDF, SALT, ITERS, VaultCrypto.checkBlob(key()));
             s.createVaultItem().execute(a, sealed(a, "Gmail", "ana", "aa"));
-            var b = s.createCompany().execute("Outra", "", "8").id();
+            var b = s.createCompany().execute("Outra", "", "8", "").id();
             s.activateCompany().execute(b);
             s.createVaultItem().execute(b, sealed(b, "Netflix", "ana", "bb"));
 
@@ -199,7 +199,7 @@ final class VaultStoreTest {
             var s = new PontoApplication(db);
             s.sealVault().execute(VaultCrypto.KDF, SALT, ITERS, VaultCrypto.checkBlob(key()));
             var item = s.createVaultItem().execute(s.companyId(), sealed(s.companyId(), "Gmail", "ana", "aa"));
-            var other = s.createCompany().execute("Outra", "", "8").id();
+            var other = s.createCompany().execute("Outra", "", "8", "").id();
             // The trigger is the last wall: the AAD already refuses to open the blob
             // under another company, and this refuses even to relabel the row.
             var blocked = assertThrows(Problema.class, () -> db.exec(
@@ -287,7 +287,7 @@ final class VaultStoreTest {
             s.deleteVaultItem().execute(s.listVaultItems().execute(null).getFirst().id());
             assertEquals(1, s.getVaultMeta().count());
             // Wiping one company's tag leaves the other's untouched.
-            var other = s.createCompany().execute("Outra", "", "8").id();
+            var other = s.createCompany().execute("Outra", "", "8", "").id();
             s.activateCompany().execute(other);
             s.createVaultItem().execute(other, sealed(other, "Disney", "ana", "cc"));
             s.activateCompany().execute(c);
@@ -330,7 +330,7 @@ final class VaultStoreTest {
             assertTrue(sealedVault.sealed(), "the upgrade left the vault impossible to seal");
             // The trigger arrives with the upgrade, not only with a fresh install.
             var stored = s.createVaultItem().execute(s.companyId(), sealed(s.companyId(), "Gmail", "ana", "aa"));
-            var other = s.createCompany().execute("Outra", "", "8").id();
+            var other = s.createCompany().execute("Outra", "", "8", "").id();
             var blocked = assertThrows(Problema.class, () -> db.exec(
                     "UPDATE vault_item SET company_id = " + other + " WHERE id = " + stored.id()),
                     "the upgraded database accepted a relabelled credential");

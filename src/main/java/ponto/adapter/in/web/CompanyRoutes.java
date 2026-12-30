@@ -38,7 +38,7 @@ final class CompanyRoutes {
     private void companyCreate(Context ctx) {
         CompanyScope svc = service.apply(ctx);
         CompanyReq r = ctx.bodyAsClass(CompanyReq.class);
-        Company c = svc.createCompany().execute(nz(r.name()), r.off(), r.daily());
+        Company c = svc.createCompany().execute(nz(r.name()), r.off(), r.daily(), r.bankPeriod());
         ctx.status(HttpStatus.CREATED).json(Json.json(c));
     }
 
@@ -46,7 +46,7 @@ final class CompanyRoutes {
         CompanyScope svc = service.apply(ctx);
         int id = ctx.pathParamAsClass("id", Integer.class).get();
         CompanyReq r = ctx.bodyAsClass(CompanyReq.class);
-        ctx.json(Json.json(svc.updateCompany().execute(id, r.name(), r.off(), r.daily())));
+        ctx.json(Json.json(svc.updateCompany().execute(id, r.name(), r.off(), r.daily(), r.bankPeriod())));
     }
 
     private void companyDelete(Context ctx) {
@@ -67,5 +67,5 @@ final class CompanyRoutes {
     }
 
 
-    record CompanyReq(Integer id, String name, String off, String daily) { }
+    record CompanyReq(Integer id, String name, String off, String daily, String bankPeriod) { }
 }

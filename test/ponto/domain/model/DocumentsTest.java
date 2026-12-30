@@ -72,7 +72,7 @@ class DocumentsTest {
             assertEquals(0, s.listDocuments().list("inexistente", null).size());
 
             // Empresa segunda não enxerga nem remove os documentos da primeira.
-            int other = s.createCompany().execute("Outra", "", "").id();
+            int other = s.createCompany().execute("Outra", "", "", "").id();
             var root2 = s.forCompany(other);
             assertEquals(0, root2.listDocuments().list(null, null).size());
             assertThrows(Problema.class, () -> root2.downloadDocument().download(doc.id()));

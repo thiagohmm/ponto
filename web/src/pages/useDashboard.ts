@@ -185,12 +185,20 @@ export function useDashboard(home: Home | null, bank: Bank | null): DashboardDat
     })();
     if (bank) {
       saldoAtual = bank.saldoMins;
-      let cum = 0;
+      // Carry-over at the start of the month: the balance may include days
+      // before the 1st (continuous bank, or a fixed block that started in an
+      // earlier month), so the curve starts from that carry-over and ends at
+      // the current balance.
+      let past = 0;
+      for (const d of bank.days) {
+        if (d.diaIso > todayIso) break;
+        past += daySaldo(d, daily);
+      }
+      let cum = saldoAtual - past;
       const byWeek = new Map<number, number>();
       for (const d of bank.days) {
         if (d.diaIso > todayIso) break;
-        const contribution = daySaldo(d, daily);
-        cum += contribution;
+        cum += daySaldo(d, daily);
         cumulative.push({ label: d.diaIso.slice(8, 10), saldo: cum });
         const firstDay = bank.days[0];
         const week = firstDay ? Math.floor((Number(d.diaIso.slice(8, 10)) - 1) / 7) + 1 : 1;
@@ -198,7 +206,11 @@ export function useDashboard(home: Home | null, bank: Bank | null): DashboardDat
       }
       weeksMap = byWeek;
     }
-    const remainingWorkdays = bank?.remaining ?? 0;
+    // The continuous bank has no block end (remaining = 0): project to the end
+    // of the current month using the days the calendar still holds.
+    const remainingWorkdays = bank && bank.period === "continuous"
+      ? bank.days.filter((d) => d.diaIso > todayIso && d.kind === "work").length
+      : bank?.remaining ?? 0;
     const workDaysWorked = (bank?.days ?? []).filter((d) => d.kind === "work" && d.diaIso <= todayIso && d.mins > 0).length;
     const pace = workDaysWorked > 0 ? saldoAtual / workDaysWorked : 0;
     const forecastMins = Math.round(saldoAtual + pace * remainingWorkdays);

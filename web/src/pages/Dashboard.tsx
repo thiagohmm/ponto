@@ -94,14 +94,29 @@ export function Dashboard({ home, bank }: { home: Home | null; bank: Bank | null
   const saldoTone = saldoMins > 0 ? "pos" : saldoMins < 0 ? "neg" : undefined;
   const forecastTone = d.forecastMins > 0 ? "pos" : d.forecastMins < 0 ? "neg" : undefined;
 
+  // Bank accumulation period: the continuous bank never resets ("saldo do
+  // banco"); fixed periods reset per calendar block ("saldo do bloco set/26").
+  const periodId = bank?.period ?? home?.bankPeriod ?? "";
+  const blockLabel = bank?.blockLabel ?? home?.bankBlockLabel ?? "";
+  const continuous = periodId === "continuous";
+  const saldoLabel = continuous ? "Saldo do banco"
+    : blockLabel ? "Saldo do bloco " + blockLabel
+    : "Saldo do mês";
+  const cumTitle = continuous ? "Saldo acumulado do banco"
+    : blockLabel ? "Saldo acumulado do bloco " + blockLabel
+    : "Saldo acumulado do mês";
+
   return (
     <section className="dash" aria-label="Dashboard unificado">
       <div className="dash-kpis">
         <Kpi label="Horas trabalhadas" value={home ? home.monthHours + " h" : "—"} sub={home?.monthLabel ?? "neste mês"} />
-        <Kpi label="Saldo do mês" value={otVal(saldoMins)} sub={home?.planLabel ? "plano " + home.planLabel : "sem plano"} tone={saldoTone} />
+        <Kpi label={saldoLabel} value={otVal(saldoMins)}
+          sub={continuous ? "acúmulo contínuo" : home?.planLabel ? "plano " + home.planLabel : "sem plano"}
+          tone={saldoTone} />
         <Kpi label="Tarefas pendentes" value={String(d.pendingCount)} sub="não estão em «feito»" to="/kanban" />
         <Kpi label="Bloqueios ativos" value={String(d.blockCount)} sub={d.blockedCardCount + " cartão(ões)"} tone={d.blockCount > 0 ? "warn" : undefined} to="/kanban" />
-        <Kpi label="Previsão fechamento" value={d.forecastLabel} sub={"ritmo " + d.pacePerDay + "/dia · " + d.remainingWorkdays + " dias úteis restantes"} tone={forecastTone} />
+        <Kpi label={continuous ? "Previsão fim do mês" : "Previsão fechamento"} value={d.forecastLabel}
+          sub={"ritmo " + d.pacePerDay + "/dia · " + d.remainingWorkdays + " dias úteis restantes"} tone={forecastTone} />
         <Kpi label="Hoje" value={hm(todayMins)} sub={dailyMins ? "jornada " + hm(dailyMins) : "sem jornada"} />
       </div>
 
@@ -109,9 +124,9 @@ export function Dashboard({ home, bank }: { home: Home | null; bank: Bank | null
 
       <div className="dash-charts">
         <div className="card dash-card dash-wide">
-          <p className="muted">Saldo acumulado do mês · {hm(saldoMins)} atual · {hm(d.forecastMins)} previsto p/ fim</p>
+          <p className="muted">{cumTitle} · {hm(saldoMins)} atual · {hm(d.forecastMins)} previsto p/ fim</p>
           {d.cumulative.length > 1 ? (
-            <Bars height={180} yWidth={48} zero label="Saldo acumulado do mês"
+            <Bars height={180} yWidth={48} zero label={cumTitle}
               format={(v) => Math.round(v / 60) + "h"} snap={60} bars={cumulativeBars} />
           ) : (
             <p className="muted">Poucos dias de dados ainda.</p>

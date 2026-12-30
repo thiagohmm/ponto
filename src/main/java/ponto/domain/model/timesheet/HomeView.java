@@ -19,5 +19,10 @@ public record HomeView(
         String min,
         String max,
         String from,
-        String to
+        String to,
+        String bankPeriod,
+        String bankPeriodLabel,
+        String bankBlockLabel,
+        String bankFrom,
+        String bankTo
 ) { }

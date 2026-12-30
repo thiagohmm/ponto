@@ -19,7 +19,7 @@ import ponto.domain.model.timesheet.Report;
 import ponto.domain.model.timesheet.BankDay;
 import ponto.domain.model.timesheet.BankSummary;
 import ponto.domain.model.common.Cols;
-import ponto.domain.model.timesheet.MonthSaldo;
+import ponto.domain.model.timesheet.PeriodSaldo;
 import ponto.domain.model.timesheet.TimesheetRules;
 import ponto.domain.model.common.Str;
 import ponto.domain.model.tickets.SupportTicket;
@@ -169,6 +169,7 @@ public final class Json {
         m.put("name", c.name());
         m.put("off", c.off());
         m.put("daily", c.daily());
+        m.put("bankPeriod", c.bankPeriod());
         m.put("crea", c.crea());
         return m;
     }
@@ -232,7 +233,7 @@ public final class Json {
         return m;
     }
 
-    /** The month bank: saldo, jornada, days left and the plan (Web adds days + months). */
+    /** The bank balance: saldo, jornada, days left and the plan (Web adds days + periods). */
     public static Map<String, Object> jsonBank(BankSummary b) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("ym", b.ym().toString());
@@ -243,6 +244,11 @@ public final class Json {
         m.put("planMins", b.planMins());
         m.put("planLabel", b.planLabel());
         m.put("neg", b.neg());
+        m.put("period", b.period().wire());
+        m.put("periodLabel", b.period().label());
+        m.put("blockLabel", b.blockLabel());
+        m.put("from", Str.iso(b.from()));
+        m.put("to", Str.iso(b.to()));
         return m;
     }
 
@@ -260,11 +266,16 @@ public final class Json {
         return m;
     }
 
-    public static Map<String, Object> jsonMonthSaldo(MonthSaldo m0) {
+    public static Map<String, Object> jsonPeriodSaldo(PeriodSaldo p) {
         Map<String, Object> m = new LinkedHashMap<>();
-        m.put("ym", m0.ym().toString());
-        m.put("saldo", Dur.signed(m0.saldoMins()));
-        m.put("saldoMins", m0.saldoMins());
+        m.put("key", p.key());
+        m.put("label", p.label());
+        m.put("from", Str.iso(p.from()));
+        m.put("to", Str.iso(p.to()));
+        m.put("fromYm", p.fromYm().toString());
+        m.put("toYm", p.toYm().toString());
+        m.put("saldo", Dur.signed(p.saldoMins()));
+        m.put("saldoMins", p.saldoMins());
         return m;
     }
 }

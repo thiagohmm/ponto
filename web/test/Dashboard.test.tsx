@@ -34,6 +34,8 @@ function homeFixture(saldoMins = 60): Home {
     monthMins: 3600, monthLabel: "dezembro/2026", monthHours: "60.00",
     saldo: "+1:00", saldoMins, planLabel: "30 min a menos/dia", bankNeg: false,
     open: 0, openSince: "", db: "", min: "", max: "", from: "", to: "",
+    bankPeriod: "monthly", bankPeriodLabel: "Mensal", bankBlockLabel: "dez/26",
+    bankFrom: "2026-12-01", bankTo: "2026-12-31",
   };
 }
 
@@ -46,7 +48,9 @@ function bankFixture(): Bank {
   return {
     ym: iso(today).slice(0, 7), saldo: "+1:00", saldoMins: 60, dailyMins: 480,
     remaining: 10, planMins: -6, planLabel: "30 min a menos/dia", neg: false,
-    days, months: [],
+    days, periods: [],
+    period: "monthly", periodLabel: "Mensal", blockLabel: "dez/26",
+    from: "2026-12-01", to: "2026-12-31",
   };
 }
 

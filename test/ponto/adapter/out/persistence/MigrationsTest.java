@@ -11,9 +11,10 @@ import java.nio.file.Path;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * Migration chain around v16: the kanban card gains the optional {@code due}
- * column without touching anything else, and the chain keeps walking instead
- * of stamping the final version halfway through.
+ * Migration chain around v16/v17: the kanban card gains the optional {@code due}
+ * column and the company gains {@code bank_period}, without touching anything
+ * else, and the chain keeps walking instead of stamping the final version
+ * halfway through.
  */
 class MigrationsTest {
     @TempDir Path dir;
@@ -25,20 +26,22 @@ class MigrationsTest {
         try (Db db = Db.open(dir, url)) {
             assertEquals(Migrations.VERSION, db.migrationVersion());
             db.exec("ALTER TABLE kanban_card DROP COLUMN due");
-            assertFalse(columnExists(db, "due"));
+            assertFalse(columnExists(db, "kanban_card", "due"));
             cardId = insertCard(db, "Cartão antigo");
             db.exec("UPDATE schema_migrations SET version = 15");
             assertEquals(15, db.migrationVersion());
         }
         try (Db db = Db.open(dir, url)) {
-            assertEquals(16, db.migrationVersion(), "a cadeia v15 -> v16 roda até o fim");
-            assertTrue(columnExists(db, "due"));
+            assertEquals(Migrations.VERSION, db.migrationVersion(), "a cadeia v15 -> ... roda até o fim");
+            assertTrue(columnExists(db, "kanban_card", "due"));
+            assertTrue(columnExists(db, "company", "bank_period"), "empresa ganha o período do banco");
+            assertEquals("continuous", bankPeriod(db), "empresas existentes ficam contínuas (DEFAULT)");
             assertEquals("", cardDue(db, cardId), "cartão existente ganha due vazio (DEFAULT)");
             assertEquals("Cartão antigo", cardTitle(db, cardId), "dados preservados pela migração");
             // Idempotente: ADD COLUMN IF NOT EXISTS — reabrir não refaz nada.
             try (Db again = Db.open(dir, url)) {
-                assertEquals(16, again.migrationVersion());
-                assertTrue(columnExists(again, "due"));
+                assertEquals(Migrations.VERSION, again.migrationVersion());
+                assertTrue(columnExists(again, "kanban_card", "due"));
             }
         }
     }
@@ -55,21 +58,31 @@ class MigrationsTest {
             assertEquals(14, db.migrationVersion());
         }
         try (Db db = Db.open(dir, url)) {
-            assertEquals(16, db.migrationVersion(), "v14 -> v15 -> v16 sem pulos");
+            assertEquals(Migrations.VERSION, db.migrationVersion(), "v14 -> ... -> v17 sem pulos");
             assertTrue(db.hasTable("doc_file"));
             assertTrue(db.hasTable("doc_tag"));
             assertTrue(db.hasTable("doc_tag_link"));
-            assertTrue(columnExists(db, "due"));
+            assertTrue(columnExists(db, "kanban_card", "due"));
+            assertTrue(columnExists(db, "company", "bank_period"));
         }
     }
 
-    private static boolean columnExists(Db db, String column) {
+    private static boolean columnExists(Db db, String table, String column) {
         return db.transaction(() -> {
             try (var q = db.conn().prepareStatement(
                     "SELECT 1 FROM information_schema.columns "
-                            + "WHERE table_schema = current_schema() AND table_name = 'kanban_card' AND column_name = ?")) {
-                q.setString(1, column);
+                            + "WHERE table_schema = current_schema() AND table_name = ? AND column_name = ?")) {
+                q.setString(1, table);
+                q.setString(2, column);
                 try (var rs = q.executeQuery()) { return rs.next(); }
+            } catch (java.sql.SQLException e) { throw new RuntimeException(e); }
+        });
+    }
+
+    private static String bankPeriod(Db db) {
+        return db.transaction(() -> {
+            try (var q = db.conn().prepareStatement("SELECT bank_period FROM company ORDER BY id LIMIT 1")) {
+                try (var rs = q.executeQuery()) { return rs.next() ? rs.getString(1) : null; }
             } catch (java.sql.SQLException e) { throw new RuntimeException(e); }
         });
     }

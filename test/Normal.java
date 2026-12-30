@@ -76,7 +76,10 @@ public final class Normal {
             check("falta: sem tolerância (batido - jornada)", s.getBankSnapshot().monthSaldo(YearMonth.of(2015, 1)) == 1 - 4);
             check("overtime() seguiu a mesma regra", s.listEntries().overtime(null, "01/2015") == 1 - 4);
 
-            // the plan counts a flagged day off as a workday again
+            // the plan counts a flagged day off as a workday again —
+            // remaining/plan only exist for fixed periods, so switch to monthly
+            var comp = s.getCompany().active();
+            s.updateCompany().execute(comp.id(), comp.name(), comp.off(), comp.daily(), "monthly");
             YearMonth ym = YearMonth.now();
             long before = s.getBankSnapshot().bank(ym).remaining();
             int flagged = 0;

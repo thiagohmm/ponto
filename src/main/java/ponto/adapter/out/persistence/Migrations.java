@@ -13,7 +13,7 @@ import java.sql.Statement;
  * with the final version half-way through.
  */
 public final class Migrations {
-    public static final int VERSION = 16;
+    public static final int VERSION = 17;
 
     static void apply(Db db) {
         int version = 0;
@@ -120,6 +120,15 @@ public final class Migrations {
             db.transaction(() -> {
                 // v16: vencimento opcional do cartão kanban (ISO yyyy-MM-dd ou vazio).
                 addCardDue(db);
+                db.exec("UPDATE schema_migrations SET version = 16");
+                return null;
+            });
+            version = 16;
+        }
+        if (version == 16) {
+            db.transaction(() -> {
+                // v17: período de acúmulo do banco de horas por empresa.
+                addBankPeriod(db);
                 db.exec("UPDATE schema_migrations SET version = " + VERSION);
                 return null;
             });
@@ -150,7 +159,8 @@ public final class Migrations {
 
         db.exec("CREATE TABLE company ("
                 + "id BIGSERIAL PRIMARY KEY, name TEXT NOT NULL DEFAULT '', "
-                + "off TEXT NOT NULL DEFAULT '', daily TEXT NOT NULL DEFAULT '', " + created + ")");
+                + "off TEXT NOT NULL DEFAULT '', daily TEXT NOT NULL DEFAULT '', "
+                + "bank_period TEXT NOT NULL DEFAULT 'continuous', " + created + ")");
 
         db.exec("CREATE TABLE ponto ("
                 + "id BIGSERIAL PRIMARY KEY, dia TEXT NOT NULL, tin TEXT, tout TEXT, "
@@ -277,6 +287,14 @@ public final class Migrations {
     /** v16: optional kanban card due date (ISO yyyy-MM-dd, empty when unset). */
     static void addCardDue(Db db) {
         db.exec("ALTER TABLE kanban_card ADD COLUMN IF NOT EXISTS due TEXT NOT NULL DEFAULT ''");
+    }
+
+    /**
+     * v17: how the hours bank accumulates per company — a BankPeriod wire
+     * value; existing companies keep the continuous (never-resetting) bank.
+     */
+    static void addBankPeriod(Db db) {
+        db.exec("ALTER TABLE company ADD COLUMN IF NOT EXISTS bank_period TEXT NOT NULL DEFAULT 'continuous'");
     }
 
     /**

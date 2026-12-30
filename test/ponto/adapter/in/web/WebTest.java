@@ -34,7 +34,7 @@ class WebTest {
     @Test void contextsErrorsRevisionAndExports()throws Exception {
         try(Db db=TestDb.open(dir)) {
             var service=new PontoApplication(db);
-            int a=service.companyId(),b=service.createCompany().execute("B","","8").id();
+            int a=service.companyId(),b=service.createCompany().execute("B","","8", "").id();
             PontoApplication sa=service.forCompany(a),sb=service.forCompany(b);
             var day=LocalDate.of(2026,5,20);
             var entry=sa.registerEntry().execute(new RegisterEntryUseCase.Command(day,LocalTime.of(8,0),LocalTime.of(16,0),"web-A",false,false,false));

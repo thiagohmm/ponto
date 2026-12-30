@@ -78,7 +78,7 @@ class EntrySearchTest {
         try (Db db = TestDb.open(dir)) {
             PontoApplication root = new PontoApplication(db);
             int a = root.companyId();
-            int b = root.createCompany().execute("Outra", "", "8").id();
+            int b = root.createCompany().execute("Outra", "", "8", "").id();
             PontoApplication sa = root.forCompany(a);
             PontoApplication sb = root.forCompany(b);
             punch(sa, LocalDate.of(2026, 3, 2), "GMUD da empresa A");

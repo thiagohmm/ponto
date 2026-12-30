@@ -10,6 +10,7 @@ import ponto.domain.model.common.Dur;
 import ponto.domain.model.common.Str;
 import ponto.domain.model.common.Time;
 import ponto.domain.model.company.Company;
+import ponto.domain.model.timesheet.BankPeriod;
 import ponto.domain.model.timesheet.BankSummary;
 import ponto.domain.model.timesheet.DayFlags;
 import ponto.domain.model.timesheet.Entry;
@@ -52,23 +53,34 @@ public final class GetHomeInteractor implements GetHomeQuery {
                 tx.execute(() -> {
                     LocalDate today = Time.today();
                     LocalDate from = today.withDayOfMonth(1);
-                    List<Entry> monthRows = repo.between(from, today);
+                    Company c = activeCompany.get();
+                    BankPeriod period = BankPeriod.parse(c.bankPeriod());
+                    LocalDate first = period == BankPeriod.CONTINUOUS ? repo.min() : null;
+                    LocalDate bankFrom, bankTo;
+                    if (period == BankPeriod.CONTINUOUS) {
+                        bankFrom = first == null ? today : first;
+                        bankTo = today;
+                    } else {
+                        YearMonth ym = YearMonth.from(today);
+                        bankFrom = period.blockStart(ym).atDay(1);
+                        bankTo = period.blockEnd(ym).atEndOfMonth();
+                    }
+                    LocalDate bankEnd = bankTo.isAfter(today) ? today : bankTo;
+                    List<Entry> bankRows = bankFrom.isAfter(bankEnd) ? List.of() : repo.between(bankFrom, bankEnd);
                     long mins = 0;
-                    for (Entry e : monthRows) if (e.min() > 0) mins += e.min();
+                    for (Entry e : bankRows) if (e.min() > 0 && !e.dia().isBefore(from)) mins += e.min();
                     List<Entry> half = repo.openAll().stream().filter(Entry::open).toList();
                     String since = "";
                     if (!half.isEmpty() && half.getFirst().dia().isBefore(from))
                         since = Str.d(half.getFirst().dia());
                     TimesheetStats st = repo.stats();
-                    Company c = activeCompany.get();
                     int daily = TimesheetRules.dailyMinutes(c);
                     DayFlags flags = repo.allFlags();
                     Set<LocalDate> fl = new HashSet<>(flags.faltas());
                     Set<LocalDate> nm = new HashSet<>(flags.normais());
                     Set<LocalDate> extraOff = calendar.extraDays();
-                    BankSummary b = TimesheetCalculations.computeBank(
-                            YearMonth.from(today), today, daily, TimesheetCalculations.dayMins(monthRows),
-                            fl, nm, calendar, extraOff);
+                    BankSummary b = TimesheetCalculations.computeBank(period, YearMonth.from(today), first, today,
+                            daily, TimesheetCalculations.dayMins(bankRows), fl, nm, calendar, extraOff);
                     return new HomeView(
                             who.get(), c.name(), c.id(), st.count(),
                             mins, Dur.hm(mins), Str.n(mins / 60.0),
@@ -76,7 +88,8 @@ public final class GetHomeInteractor implements GetHomeQuery {
                             half.size(), since, TimesheetRules.maskDbUrl(dbInfo.url()),
                             st.min() == null ? "" : Str.iso(st.min()),
                             st.max() == null ? "" : Str.iso(st.max()),
-                            Str.d(st.min()), Str.d(st.max()));
+                            Str.d(st.min()), Str.d(st.max()),
+                            period.wire(), period.label(), b.blockLabel(), Str.iso(b.from()), Str.iso(b.to()));
                 }));
     }
 }

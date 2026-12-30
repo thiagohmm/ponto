@@ -5,11 +5,25 @@ import { api } from "../api";
 import { JUST_CATEGORIES, loadJustCategories, matchesJustCategory, type JustCategoryCode } from "../justTaxonomy";
 import { useConfirm } from "../ui/Confirm";
 import { isEscuro, toggleTema } from "../theme";
-import type { BankDay, Entry } from "../types";
+import type { Bank, BankDay, Entry, PeriodSaldo } from "../types";
 import { ApiError } from "../types";
 import { highlightMatches } from "./noteSearch";
 import { useRegistrosData } from "./useRegistrosData";
 import { useQuickPunch } from "./useQuickPunch";
+
+/** Plural of each fixed bank period, for the history chart title. */
+const PERIOD_PLURAL: Record<string, string> = {
+  monthly: "meses",
+  bimonthly: "bimestres",
+  quarterly: "trimestres",
+  semiannual: "semestres",
+  annual: "anos",
+};
+
+/** "banco de horas" for the continuous bank, "banco set–out/26" for a block. */
+function bankSumLabel(bank: Bank): string {
+  return bank.period === "continuous" ? "banco de horas" : "banco " + bank.blockLabel;
+}
 
 /** "YYYY-MM-DD" do relógio local — dia da batida rápida. */
 function todayIso(): string {
@@ -182,12 +196,12 @@ export function RegistrosPage() {
     tip: d.dia + " · " + hm(d.mins),
   })), [bank?.days]);
 
-  const monthBars = useMemo(() => (bank?.months ?? []).map((m) => ({
-    value: m.saldoMins,
-    label: m.ym.slice(5) + "/" + m.ym.slice(2, 4),
-    color: m.saldoMins < 0 ? "#ff3b30" : "#34c759",
-    tip: m.ym.slice(5) + "/" + m.ym.slice(2, 4) + " · " + otVal(m.saldoMins),
-  })), [bank?.months]);
+  const periodBars = useMemo(() => (bank?.periods ?? []).map((p) => ({
+    value: p.saldoMins,
+    label: p.label,
+    color: p.saldoMins < 0 ? "#ff3b30" : "#34c759",
+    tip: p.label + " · " + otVal(p.saldoMins),
+  })), [bank?.periods]);
 
   /** Clique numa barra do gráfico diário: filtra a lista por esse dia. */
   function onChartDayClick(d: BankDay) {
@@ -197,14 +211,14 @@ export function RegistrosPage() {
     void load(q, d.diaIso, de, ate, "filter");
   }
 
-  /** Clique numa barra do gráfico de banco de horas (mês): filtra a lista por esse mês. */
-  function onChartMonthClick(ym: string) {
+  /** Clique numa barra do gráfico do banco: filtra a lista por esse período. */
+  function onChartPeriodClick(p: PeriodSaldo) {
     setDia("");
-    setDe(ym);
-    setAte(ym);
+    setDe(p.fromYm);
+    setAte(p.toYm);
     setSel("");
     setRestrictPeriod(true);
-    void load(q, "", ym, ym, "filter", true);
+    void load(q, "", p.fromYm, p.toYm, "filter", true);
   }
 
   async function del(id: number) {
@@ -389,7 +403,7 @@ export function RegistrosPage() {
       )}
       {loading && <p role="status" className="muted">Carregando registros…</p>}
       <h2 className="section-title">Resultado do filtro</h2>
-      <div className="filter-sum" title="total do filtro · horas extras do período · banco do mês">
+      <div className="filter-sum" title="total do filtro · horas extras do período · banco de horas">
         <div className="fs-item">
           <b>{filterDur}</b>
           <span>{filterHours} h no total</span>
@@ -402,11 +416,11 @@ export function RegistrosPage() {
           <b>{otVal(filterOt)}</b>
           <span>{otCap(filterOt)}</span>
         </div>
-        {home && (
-          <div className={"fs-item" + (home.saldoMins > 0 ? " pos" : home.saldoMins < 0 ? " neg" : "")}>
-            <b>{otVal(home.saldoMins)}</b>
-            <span title={home.planLabel ? "plano para zerar o mês" : ""}>
-              banco do mês{home.planLabel ? " · " + home.planLabel : ""}
+        {bank && (
+          <div className={"fs-item" + (bank.saldoMins > 0 ? " pos" : bank.saldoMins < 0 ? " neg" : "")}>
+            <b>{otVal(bank.saldoMins)}</b>
+            <span title={bank.planLabel ? "plano para zerar o saldo do período" : ""}>
+              {bankSumLabel(bank)}{bank.planLabel ? " · " + bank.planLabel : ""}
             </span>
           </div>
         )}
@@ -499,7 +513,7 @@ export function RegistrosPage() {
 
       {bank && (
         <>
-          <p className="muted chart-hint">Clique numa barra para filtrar a lista por esse dia ou mês.</p>
+          <p className="muted chart-hint">Clique numa barra para filtrar a lista por esse dia ou período.</p>
           <div className="charts">
           <div className="card">
             <p className="muted">
@@ -546,15 +560,23 @@ export function RegistrosPage() {
             )}
           </div>
           <div className="card">
-            <p className="muted">banco de horas · últimos 12 meses</p>
-            <Bars height={220} yWidth={CHART_Y_WIDTH} label="banco de horas, últimos 12 meses" zero
+            <p className="muted">
+              banco de horas · {bank.period === "continuous"
+                ? "saldo acumulado desde o primeiro registro"
+                : "últimos 12 " + (PERIOD_PLURAL[bank.period] ?? "períodos")}
+            </p>
+            <Bars height={220} yWidth={CHART_Y_WIDTH}
+              label={"banco de horas, " + (bank.period === "continuous"
+                ? "saldo acumulado"
+                : "últimos 12 " + (PERIOD_PLURAL[bank.period] ?? "períodos"))}
+              zero
               format={formatHours}
               snap={60}
               onPick={(i) => {
-                const m = bank.months[i];
-                if (m) onChartMonthClick(m.ym);
+                const p = bank.periods[i];
+                if (p) onChartPeriodClick(p);
               }}
-              bars={monthBars} />
+              bars={periodBars} />
           </div>
           </div>
         </>

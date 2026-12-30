@@ -30,7 +30,7 @@ class CompanyDeleteTest {
             s.generateDailyDigest().execute(dia, off);
             assertNotNull(((java.util.Map<?, ?>) s.getDailySnapshot().execute(dia).get("digest")));
 
-            var b = s.createCompany().execute("Excluível", "", "8");
+            var b = s.createCompany().execute("Excluível", "", "8", "");
             s.activateCompany().execute(b.id());
             s.generateDailyDigest().execute(LocalDate.of(2026, 1, 2), off);
             // Company B has no entries, notes or cards — deletion should go ahead.
@@ -44,7 +44,7 @@ class CompanyDeleteTest {
     @Test void deletingCompanyWithHttpCollectionIsBlocked() {
         try (Db db = TestDb.open(dir)) {
             PontoApplication s = new PontoApplication(db);
-            var b = s.createCompany().execute("Comcoleções", "", "8");
+            var b = s.createCompany().execute("Comcoleções", "", "8", "");
             s.activateCompany().execute(b.id());
             s.saveHttpClientCollection().execute("{\"collections\":[{\"id\":1,\"name\":\"x\",\"requests\":[]}]}");
             assertThrows(ponto.domain.exception.Bad.class, () -> s.deleteCompany().execute(b.id()));

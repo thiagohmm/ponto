@@ -6,7 +6,7 @@ import ponto.domain.exception.Bad;
 import ponto.domain.exception.Problema;
 
 import ponto.domain.model.company.Company;
-import ponto.domain.model.timesheet.TimesheetRules;
+import ponto.domain.model.timesheet.BankPeriod;
 import ponto.domain.model.timesheet.TimesheetRules;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -31,7 +31,7 @@ public final class CompaniesStore implements CompanyRepository {
         void clear() { list = null; byId = null; }
     }
 
-    private static final String COLS = "id, name, off, daily, crea";
+    private static final String COLS = "id, name, off, daily, crea, bank_period";
 
     private final Db db;
     private final Object lock;
@@ -59,25 +59,27 @@ public final class CompaniesStore implements CompanyRepository {
         return db.transaction(() -> { return must(db.company()); });
     }
 
-    public Company create(String name, String off, String daily) {
+    public Company create(String name, String off, String daily, String bankPeriod) {
         return db.transaction(() -> {
             String n = trimName(name);
             String o = nzOff(off);
             String d = nzDaily(daily);
-            int id = insert("INSERT INTO company(name, off, daily) VALUES(?,?,?)", n, o, d);
+            String p = nzBankPeriod(bankPeriod);
+            int id = insert("INSERT INTO company(name, off, daily, bank_period) VALUES(?,?,?,?)", n, o, d, p);
             Migrations.seedKanbanColumns(db, id);
             cache.clear();
             return must(id);
         });
     }
 
-    public Company update(int id, String name, String off, String daily) {
+    public Company update(int id, String name, String off, String daily, String bankPeriod) {
         return db.transaction(() -> {
             Company cur = must(id);
             String n = name == null ? cur.name() : trimName(name);
             String o = off == null ? cur.off() : nzOff(off);
             String d = daily == null ? cur.daily() : nzDaily(daily);
-            write("UPDATE company SET name=?, off=?, daily=? WHERE id=?", n, o, d, id);
+            String p = bankPeriod == null ? cur.bankPeriod() : nzBankPeriod(bankPeriod);
+            write("UPDATE company SET name=?, off=?, daily=?, bank_period=? WHERE id=?", n, o, d, p, id);
             cache.clear();
             return must(id);
         });
@@ -168,6 +170,11 @@ public final class CompaniesStore implements CompanyRepository {
         return TimesheetRules.dailyLabel(TimesheetRules.parseDailyMins(daily));
     }
 
+    /** Normalizes the hours bank period; blank means the continuous bank. */
+    private static String nzBankPeriod(String bankPeriod) {
+        return BankPeriod.parse(bankPeriod).wire();
+    }
+
     private List<Company> rows(String sql, Object... args) {
         try (var q = prepQuery(sql)) {
             bind(q, args);
@@ -213,8 +220,10 @@ public final class CompaniesStore implements CompanyRepository {
     }
 
     private static Company map(ResultSet rs) throws SQLException {
+        String bp = rs.getString("bank_period");
         return new Company(rs.getInt("id"), nz(rs.getString("name")), nz(rs.getString("off")),
-                           nz(rs.getString("daily")), nz(rs.getString("crea")));
+                           nz(rs.getString("daily")), nz(rs.getString("crea")),
+                           bp == null || bp.isBlank() ? BankPeriod.CONTINUOUS.wire() : bp);
     }
 
     private static String nz(String s) { return s == null ? "" : s; }

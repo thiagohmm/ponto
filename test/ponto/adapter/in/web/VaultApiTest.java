@@ -254,7 +254,7 @@ final class VaultApiTest {
             var app = new Web(service, 0).application().start("127.0.0.1", 0);
             String base = "http://127.0.0.1:" + app.port();
             int a = service.companyId();
-            int b = service.createCompany().execute("Outra", "", "8").id();
+            int b = service.createCompany().execute("Outra", "", "8", "").id();
             try {
                 seal(base, a);
                 call(base, "POST", "/api/vault/items?companyId=" + a,
@@ -313,7 +313,7 @@ final class VaultApiTest {
             var app = new Web(service, 0).application().start("127.0.0.1", 0);
             String base = "http://127.0.0.1:" + app.port();
             int a = service.companyId();
-            int b = service.createCompany().execute("Importada", "", "8").id();
+            int b = service.createCompany().execute("Importada", "", "8", "").id();
             try {
                 seal(base, a);
                 var empty = call(base, "POST", "/api/vault/items/bulk?companyId=" + a, "{\"items\":[]}");

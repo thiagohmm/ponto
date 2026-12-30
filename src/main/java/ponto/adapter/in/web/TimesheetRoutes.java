@@ -193,7 +193,7 @@ final class TimesheetRoutes {
         ctx.json(out);
     }
 
-    /** Month bank: saldo + plan, the days of the month chart, the 12-month history. */
+    /** Bank: saldo + plan, the day chart of the month, the accumulation-period history. */
     private void bank(Context ctx) {
         CompanyScope svc = service.apply(ctx);
         String raw = ctx.queryParam("ym");
@@ -206,7 +206,7 @@ final class TimesheetRoutes {
         var snap = svc.getBankSnapshot().snapshot(ym, 12);
         Map<String, Object> out = new LinkedHashMap<>(Json.jsonBank(snap.bank()));
         out.put("days", snap.days().stream().map(Json::jsonBankDay).toList());
-        out.put("months", snap.months().stream().map(Json::jsonMonthSaldo).toList());
+        out.put("periods", snap.periods().stream().map(Json::jsonPeriodSaldo).toList());
         ctx.json(out);
     }
 
