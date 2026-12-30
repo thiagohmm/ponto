@@ -1,15 +1,18 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { FormPage } from "../src/pages/Form";
 import { api } from "../src/api";
 import { ApiError, type DayInfo } from "../src/types";
-vi.mock("../src/api", () => ({ api: { day: vi.fn(), create: vi.fn(), kanbanActivity: vi.fn() } }));
+vi.mock("../src/api", () => ({ api: { day: vi.fn(), entry: vi.fn(), create: vi.fn(), setFalta: vi.fn(), kanbanActivity: vi.fn() } }));
 beforeEach(() => {
   vi.mocked(api.kanbanActivity).mockResolvedValue({ dia: "", titles: [] });
+  vi.mocked(api.setFalta).mockImplementation(async (diaIso: string, falta: boolean) =>
+    ({ ok: true, dia: diaIso, diaIso, falta, warn: "" }));
 });
 afterEach(cleanup);
-const day = (dia: string, holiday: string, lastOut = "") => ({ dia, holiday, lastOut, open: [], entries: [] }) as unknown as DayInfo;
+const day = (dia: string, holiday: string, lastOut = "", opts: { falta?: boolean; entries?: unknown[] } = {}) =>
+  ({ dia, diaIso: dia, holiday, lastOut, falta: opts.falta ?? false, open: [], entries: opts.entries ?? [] }) as unknown as DayInfo;
 it("ignores an old date response after the date changes", async () => {
   let old!: (value: DayInfo) => void;
   vi.mocked(api.day).mockImplementationOnce(() => new Promise(resolve => { old = resolve; }))
@@ -88,4 +91,45 @@ it("requires a new midnight confirmation when the times change", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Salvar registro" }));
   await waitFor(() => expect(api.create).toHaveBeenCalledTimes(2));
   expect(vi.mocked(api.create).mock.calls[1][0].confirmMidnight).toBe(false);
+});
+
+it("marks the day as falta immediately in /novo", async () => {
+  vi.mocked(api.day).mockResolvedValue(day("2026-05-20", ""));
+  render(<MemoryRouter><FormPage /></MemoryRouter>);
+  fireEvent.change(screen.getByLabelText("Dia"), { target: { value: "2026-05-20" } });
+  const btn = await screen.findByRole("button", { name: "falta" }) as HTMLButtonElement;
+  expect(btn.disabled).toBe(false);
+  fireEvent.click(btn);
+  await waitFor(() => expect(api.setFalta).toHaveBeenCalledWith("2026-05-20", true));
+  expect(await screen.findByRole("button", { name: "falta ✓" })).toBeTruthy();
+});
+
+it("shows the active falta state from the day and clears it", async () => {
+  vi.mocked(api.day).mockResolvedValue(day("2026-05-20", "", "", { falta: true }));
+  render(<MemoryRouter><FormPage /></MemoryRouter>);
+  fireEvent.change(screen.getByLabelText("Dia"), { target: { value: "2026-05-20" } });
+  const btn = await screen.findByRole("button", { name: "falta ✓" }) as HTMLButtonElement;
+  fireEvent.click(btn);
+  await waitFor(() => expect(api.setFalta).toHaveBeenCalledWith("2026-05-20", false));
+  expect(await screen.findByRole("button", { name: "falta" })).toBeTruthy();
+});
+
+it("disables marking falta when the day already has a closed punch", async () => {
+  vi.mocked(api.day).mockResolvedValue(day("2026-05-20", "", "", {
+    entries: [{ id: 1, dia: "20/05/2026", diaIso: "2026-05-20", tin: "07:30", tout: "12:00", closed: true }],
+  }));
+  render(<MemoryRouter><FormPage /></MemoryRouter>);
+  fireEvent.change(screen.getByLabelText("Dia"), { target: { value: "2026-05-20" } });
+  const btn = await screen.findByRole("button", { name: "falta" }) as HTMLButtonElement;
+  expect(btn.disabled).toBe(true);
+  fireEvent.click(btn);
+  expect(api.setFalta).not.toHaveBeenCalled();
+});
+
+it("does not show the falta option when editing", async () => {
+  vi.mocked(api.entry).mockResolvedValue({ id: 1, dia: "20/05/2026", diaIso: "2026-05-20", tin: "07:30", tout: "12:00", just: "" } as never);
+  vi.mocked(api.day).mockResolvedValue(day("2026-05-20", ""));
+  render(<MemoryRouter initialEntries={["/edit/1"]}><Routes><Route path="/edit/:id" element={<FormPage />} /></Routes></MemoryRouter>);
+  await screen.findByText(/Editar #1/);
+  expect(screen.queryByRole("button", { name: /^falta/ })).toBeNull();
 });

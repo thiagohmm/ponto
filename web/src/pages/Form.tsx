@@ -5,6 +5,7 @@ import { api } from "../api";
 import { justCategory, loadJustCategories } from "../justTaxonomy";
 import { maskTime, nowHm, plusHour, timeOk } from "../mask";
 import { useAssist } from "../useAssist";
+import { useConfirm } from "../ui/Confirm";
 import { useCompany } from "../Company";
 import { readKanbanTitles, writeKanbanTitles } from "../kanbanCache";
 import type { DayInfo, Entry } from "../types";
@@ -38,6 +39,9 @@ export function FormPage() {
   const [need, setNeed] = useState("");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
+  const [faltaBusy, setFaltaBusy] = useState(false);
+  const [faltaMsg, setFaltaMsg] = useState("");
+  const confirm = useConfirm();
   const [loaded, setLoaded] = useState(!editing);
   const [justCat, setJustCat] = useState("");
   const [justPhrases, setJustPhrases] = useState<string[]>([]);
@@ -74,6 +78,7 @@ export function FormPage() {
     if (!dia) return;
     let cancelled = false;
     setDay(null);
+    setFaltaMsg("");
     api.day(dia).then((d) => {
       if (cancelled) return;
       setDay(d);
@@ -133,6 +138,32 @@ export function FormPage() {
     }, 400);
     return () => { window.clearTimeout(t); };
   }, [just, assistOn]);
+
+  async function toggleFalta() {
+    if (!day || faltaBusy) return;
+    const on = !day.falta;
+    if (on && day.entries.some((e) => e.closed)) return;
+    if (!(await confirm({
+      title: "Falta",
+      message: on
+        ? "Marcar a falta de " + day.dia + " — desconta a jornada do banco de horas."
+        : "Retirar a falta de " + day.dia + " — o dia volta à regra normal.",
+      ok: on ? "Marcar falta" : "Retirar falta",
+      tone: on ? "stamp" : "accent",
+    }))) return;
+    setFaltaBusy(true);
+    setErr("");
+    setFaltaMsg("");
+    try {
+      const r = await api.setFalta(dia, on);
+      setDay((d) => (d && d.diaIso === dia ? { ...d, falta: r.falta } : d));
+      setFaltaMsg(r.warn);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "não marcou a falta");
+    } finally {
+      setFaltaBusy(false);
+    }
+  }
 
   async function save(outro = false) {
     if (busy || !loaded) return;
@@ -255,6 +286,25 @@ export function FormPage() {
           Fechar o aberto #{open.id} (entrada {open.tin})
         </label>
       )}
+
+      {!editing && day && (
+        <div className="row" style={{ marginTop: 12 }}>
+          <button className={"btn" + (day.falta ? " falta-on" : "")} type="button"
+            disabled={faltaBusy || (!day.falta && day.entries.some((e) => e.closed))}
+            title={day.falta
+              ? "falta marcada: desconta a jornada do banco de horas"
+              : day.entries.some((e) => e.closed)
+                ? "o dia já tem batidas fechadas"
+                : "falta: desconta a jornada do banco de horas"}
+            onClick={() => void toggleFalta()}>
+            {faltaBusy ? "Salvando…" : day.falta ? "falta ✓" : "falta"}
+          </button>
+          {!day.falta && day.entries.some((e) => e.closed) && (
+            <span className="muted">o dia já tem batidas fechadas — falta só pode ser marcada em dia sem batidas fechadas</span>
+          )}
+        </div>
+      )}
+      {faltaMsg && <p className="warn">{faltaMsg}</p>}
 
       {(need === "midnight" || confirmMidnight) && (
         <label className="row"><input type="checkbox" checked={confirmMidnight} onChange={(e) => setConfirmMidnight(e.target.checked)} /> Confirmar virada de meia-noite</label>
