@@ -38,7 +38,7 @@ class GraphRoutesTest {
             PontoApplication root = new PontoApplication(db);
             root.filesForTest(fakeStore);
             int a = root.companyId();
-            int b = root.createCompany().execute("Empresa B", "", "", "").id();
+            int b = root.createCompany().execute("Empresa B", "", "", "", "").id();
             var appA = root.forCompany(a);
 
             // Nota A linka para Nota B via wikilink.

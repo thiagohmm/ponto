@@ -90,7 +90,7 @@ class IntegrityTest {
     @Test void independentContextsAndCalendarsSurviveConcurrentAccess() throws Exception {
         try (Db db = open("scope")) {
             PontoApplication root = new PontoApplication(db);
-            int a = root.companyId(), b = root.createCompany().execute("B", "", "8", "").id();
+            int a = root.companyId(), b = root.createCompany().execute("B", "", "8", "", "").id();
             PontoApplication sa = root.forCompany(a), sb = root.forCompany(b);
             sa.updateConfig().execute(null, "20/05/2026", "6", false, x -> {});
             var day = LocalDate.of(2026, 5, 20);

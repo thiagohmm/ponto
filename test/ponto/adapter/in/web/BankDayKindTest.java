@@ -88,7 +88,7 @@ class BankDayKindTest {
             var service = new PontoApplication(db);
             String ym = "2026-10";
             // Personal off on Wednesday 2026-10-07 (a work day)
-            service.updateCompany().execute(service.companyId(), "default", "2026-10-07", "8", null);
+            service.updateCompany().execute(service.companyId(), "default", "2026-10-07", "8", null, null);
             // Normal mark on a weekend
             service.setDayFlag().setNormal(LocalDate.of(2026, 10, 4), true);
 

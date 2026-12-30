@@ -48,7 +48,7 @@ class SupportTicketsTest {
         try (Db db = TestDb.open(dir)) {
             PontoApplication root = new PontoApplication(db);
             int a = root.companyId();
-            int b = root.createCompany().execute("Outra", "", "", "").id();
+            int b = root.createCompany().execute("Outra", "", "", "", "").id();
             PontoApplication sa = root.forCompany(a);
             PontoApplication sb = root.forCompany(b);
 
@@ -176,7 +176,7 @@ class SupportTicketsTest {
         try (Db db = TestDb.open(dir)) {
             PontoApplication root = new PontoApplication(db);
             int a = root.companyId();
-            int b = root.createCompany().execute("Outra", "", "", "").id();
+            int b = root.createCompany().execute("Outra", "", "", "", "").id();
             PontoApplication sa = root.forCompany(a);
             PontoApplication sb = root.forCompany(b);
 
@@ -219,7 +219,7 @@ class SupportTicketsTest {
     @Test void companyWithTicketsCannotBeDeleted() {
         try (Db db = TestDb.open(dir)) {
             PontoApplication root = new PontoApplication(db);
-            int b = root.createCompany().execute("Temporaria", "", "", "").id();
+            int b = root.createCompany().execute("Temporaria", "", "", "", "").id();
             PontoApplication sb = root.forCompany(b);
 
             SupportTicket t = sb.createTicket().execute(

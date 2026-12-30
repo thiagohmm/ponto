@@ -30,7 +30,7 @@ class AlertRoutesTest {
         try (Db db = TestDb.open(dir)) {
             PontoApplication root = new PontoApplication(db);
             int a = root.companyId();
-            int b = root.createCompany().execute("Empresa B", "", "", "").id();
+            int b = root.createCompany().execute("Empresa B", "", "", "", "").id();
             var app = new Web(root, 0).application().start("127.0.0.1", 0);
             base = "http://127.0.0.1:" + app.port();
             try {

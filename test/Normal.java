@@ -79,7 +79,7 @@ public final class Normal {
             // the plan counts a flagged day off as a workday again —
             // remaining/plan only exist for fixed periods, so switch to monthly
             var comp = s.getCompany().active();
-            s.updateCompany().execute(comp.id(), comp.name(), comp.off(), comp.daily(), "monthly");
+            s.updateCompany().execute(comp.id(), comp.name(), comp.off(), comp.daily(), "monthly", null);
             YearMonth ym = YearMonth.now();
             long before = s.getBankSnapshot().bank(ym).remaining();
             int flagged = 0;

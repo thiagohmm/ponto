@@ -50,7 +50,7 @@ public final class CofreCli {
         try (Db db = Db.open(java.nio.file.Path.of(System.getProperty("java.io.tmpdir") + "/ponto-cofre-cli"), url)) {
             PontoApplication s = new PontoApplication(db);
             int company = s.getCompany().active().id();
-            int other = s.createCompany().execute("Another", "", "8", "").id();
+            int other = s.createCompany().execute("Another", "", "8", "", "").id();
 
             var meta = s.getVaultMeta().execute();
             if (meta.sealed()) die("a fresh schema's cofre is already sealed");

@@ -24,7 +24,7 @@ public final class CompaniesIso {
             s.registerEntry().execute(new RegisterEntryUseCase.Command(LocalDate.of(2026, 5, 20), LocalTime.of(8, 0), LocalTime.of(12, 0), "a", false, true, true));
             s.createNote().execute("nota A", "corpo A");
             s.updateConfig().execute(null, "01/01/2026", "6", false, x -> {});
-            var b = s.createCompany().execute("Outra", "", "8", "");
+            var b = s.createCompany().execute("Outra", "", "8", "", "");
             s.activateCompany().execute(b.id());
             s.registerEntry().execute(new RegisterEntryUseCase.Command(LocalDate.of(2026, 6, 1), LocalTime.of(9, 0), LocalTime.of(10, 0), "b", false, true, true));
             s.createNote().execute("nota B", "corpo B");
