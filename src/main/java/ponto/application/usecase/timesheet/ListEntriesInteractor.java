@@ -54,6 +54,7 @@ public final class ListEntriesInteractor implements ListEntriesQuery {
     }
 
     private int dailyMinutes() { return TimesheetRules.dailyMinutes(activeCompany.get()); }
+    private int toleranceMinutes() { return TimesheetRules.toleranceMinutes(activeCompany.get()); }
 
     @Override public Entry byId(int id) { return tx.execute(() -> repo.byId(id)); }
     @Override public List<Entry> on(LocalDate dia) { return tx.execute(() -> repo.on(dia)); }
@@ -108,11 +109,12 @@ public final class ListEntriesInteractor implements ListEntriesQuery {
             Set<LocalDate> nm = new HashSet<>(flags.normais());
             Set<LocalDate> extraOff = calendar.extraDays();
             long daily = dailyMinutes();
+            int tol = toleranceMinutes();
             LocalDate today = Time.today();
             long overtime = 0;
             for (var day : TimesheetCalculations.dayMins(matches).entrySet()) {
                 if (!day.getKey().isAfter(today))
-                    overtime += BankRules.day(day.getValue(), daily, fl.contains(day.getKey()),
+                    overtime += BankRules.day(day.getValue(), daily, tol, fl.contains(day.getKey()),
                             nm.contains(day.getKey()), !calendar.off(day.getKey(), extraOff).isEmpty(), true);
             }
             return new FilteredRange(TimesheetCalculations.slice(matches, n, skip), tot, matches.size(), overtime);
@@ -128,6 +130,7 @@ public final class ListEntriesInteractor implements ListEntriesQuery {
             Set<LocalDate> nm = new HashSet<>(flags.normais());
             Set<LocalDate> extraOff = calendar.extraDays();
             long daily = dailyMinutes();
+            int tol = toleranceMinutes();
             LocalDate today = Time.today();
             if (query != null && !query.isBlank()) {
                 var matches = repo.search(query).stream()
@@ -136,14 +139,14 @@ public final class ListEntriesInteractor implements ListEntriesQuery {
                 long overtime = 0;
                 for (var day : TimesheetCalculations.dayMins(matches).entrySet()) {
                     if (!day.getKey().isAfter(today))
-                        overtime += BankRules.day(day.getValue(), daily, fl.contains(day.getKey()),
+                        overtime += BankRules.day(day.getValue(), daily, tol, fl.contains(day.getKey()),
                                 nm.contains(day.getKey()), !calendar.off(day.getKey(), extraOff).isEmpty(), true);
                 }
                 return new EntriesPage(TimesheetCalculations.slice(matches, n, skip), tot, matches.size(), overtime, flags.faltas(), flags.normais());
             }
             List<Entry> all = repo.between(from, to);
             EntryTotals tot = TimesheetCalculations.computeTotals(all);
-            long overtime = TimesheetCalculations.computeSaldoBetween(from, to, today, daily,
+            long overtime = TimesheetCalculations.computeSaldoBetween(from, to, today, daily, tol,
                     TimesheetCalculations.dayMins(all), fl, nm, calendar, extraOff);
             return new EntriesPage(TimesheetCalculations.slice(all, n, skip), tot, all.size(), overtime, flags.faltas(), flags.normais());
         }));
@@ -158,10 +161,11 @@ public final class ListEntriesInteractor implements ListEntriesQuery {
             Set<LocalDate> nm = new HashSet<>(flags.normais());
             Set<LocalDate> extraOff = calendar.extraDays();
             long daily = dailyMinutes();
+            int tol = toleranceMinutes();
             LocalDate today = Time.today();
             List<Entry> all = rows(q, filter);
             EntryTotals tot = TimesheetCalculations.computeTotals(all);
-            long ot = TimesheetCalculations.computeOvertime(q, filter, all, today, daily, fl, nm, calendar, extraOff);
+            long ot = TimesheetCalculations.computeOvertime(q, filter, all, today, daily, tol, fl, nm, calendar, extraOff);
             List<Entry> page = (q != null && !q.isBlank()) ? all : TimesheetCalculations.slice(all, n, skip);
             return new EntriesPage(page, tot, all.size(), ot, flags.faltas(), flags.normais());
         }));
@@ -177,7 +181,7 @@ public final class ListEntriesInteractor implements ListEntriesQuery {
             LocalDate end = to.isAfter(today) ? today : to;
             if (from.isAfter(end)) return 0L;
             DayFlags flags = repo.allFlags();
-            return TimesheetCalculations.computeSaldoBetween(from, to, today, dailyMinutes(),
+            return TimesheetCalculations.computeSaldoBetween(from, to, today, dailyMinutes(), toleranceMinutes(),
                     TimesheetCalculations.dayMins(repo.between(from, end)),
                     new HashSet<>(flags.faltas()), new HashSet<>(flags.normais()), calendar, calendar.extraDays());
         });
@@ -187,7 +191,7 @@ public final class ListEntriesInteractor implements ListEntriesQuery {
     public long overtime(String q, String filter) {
         return tx.execute(() -> {
             DayFlags flags = repo.allFlags();
-            return TimesheetCalculations.computeOvertime(q, filter, rows(q, filter), Time.today(), dailyMinutes(),
+            return TimesheetCalculations.computeOvertime(q, filter, rows(q, filter), Time.today(), dailyMinutes(), toleranceMinutes(),
                     new HashSet<>(flags.faltas()), new HashSet<>(flags.normais()), calendar, calendar.extraDays());
         });
     }

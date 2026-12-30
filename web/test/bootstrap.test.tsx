@@ -23,8 +23,8 @@ it("bootstraps CompanyProvider directly from /api/me without an extra /api/compa
         user: "ana",
         activeId: 2,
         companies: [
-          { id: 1, name: "Alpha", off: "", daily: "8", bankPeriod: "continuous", crea: "" },
-          { id: 2, name: "Beta", off: "", daily: "8", bankPeriod: "monthly", crea: "" },
+          { id: 1, name: "Alpha", off: "", daily: "8", bankPeriod: "continuous", tolerance: "", crea: "" },
+          { id: 2, name: "Beta", off: "", daily: "8", bankPeriod: "monthly", tolerance: "", crea: "" },
         ],
       }), { status: 200 }));
     }

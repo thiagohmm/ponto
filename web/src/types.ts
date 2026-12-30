@@ -35,6 +35,7 @@ export type Company = {
   off: string;
   daily: string;
   bankPeriod: string;
+  tolerance: string;
   crea: string;
 };
 
@@ -148,6 +149,7 @@ export type Bank = {
   saldo: string;
   saldoMins: number;
   dailyMins: number;
+  toleranceMins: number;
   remaining: number;
   planMins: number;
   planLabel: string;

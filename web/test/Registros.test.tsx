@@ -48,7 +48,7 @@ const home = (): Home => ({
 });
 
 const bank = (): Bank => ({
-  ym: "2026-03", saldo: "0:00", saldoMins: 0, dailyMins: 0, remaining: 0,
+  ym: "2026-03", saldo: "0:00", saldoMins: 0, dailyMins: 0, toleranceMins: 5, remaining: 0,
   planMins: 0, planLabel: "", neg: false, days: [], periods: [],
   period: "continuous", periodLabel: "Contínuo", blockLabel: "", from: "", to: "",
 });

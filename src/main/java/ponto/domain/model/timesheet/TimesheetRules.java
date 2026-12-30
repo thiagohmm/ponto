@@ -23,6 +23,12 @@ public final class TimesheetRules {
         catch (Bad e) { return DEFAULT_DAILY_MINS; }
     }
 
+    /** The company's lateness tolerance, in minutes; blank or invalid falls back to the default. */
+    public static int toleranceMinutes(Company c) {
+        try { return parseToleranceMins(c.tolerance()); }
+        catch (Bad e) { return TOLERANCE_MINS; }
+    }
+
     public static String dailyLabel(int mins) {
         String v = String.format(Locale.ROOT, "%.2f", mins / 60.0);
         if (v.endsWith("00")) v = v.substring(0, v.length() - 3);
@@ -62,6 +68,16 @@ public final class TimesheetRules {
             mins = (int) Math.round(v * 60.0);
         }
         if (mins < 30 || mins > 24 * 60) throw new Bad("jornada: '" + raw + "'");
+        return mins;
+    }
+
+    /** Tolerance is whole minutes; blank or "-" keeps the default. */
+    public static int parseToleranceMins(String raw) {
+        if (raw == null || raw.isBlank() || raw.equals("-")) return TOLERANCE_MINS;
+        int mins;
+        try { mins = Integer.parseInt(raw.trim()); }
+        catch (NumberFormatException e) { throw new Bad("tolerância: '" + raw + "'"); }
+        if (mins < 0 || mins > 24 * 60) throw new Bad("tolerância: '" + raw + "'");
         return mins;
     }
 

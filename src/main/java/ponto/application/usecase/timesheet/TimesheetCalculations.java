@@ -92,7 +92,7 @@ final class TimesheetCalculations {
         return iso.equals(p);
     }
 
-    static long computeSaldoBetween(LocalDate from, LocalDate to, LocalDate today, long daily,
+    static long computeSaldoBetween(LocalDate from, LocalDate to, LocalDate today, long daily, int tolerance,
                                     Map<LocalDate, Long> mins, Set<LocalDate> fl, Set<LocalDate> nm,
                                     Holidays calendar, Set<LocalDate> extraOff) {
         LocalDate end = to.isAfter(today) ? today : to;
@@ -100,13 +100,13 @@ final class TimesheetCalculations {
         long sum = 0;
         for (LocalDate d = from; !d.isAfter(end); d = d.plusDays(1)) {
             long m = mins.getOrDefault(d, 0L);
-            sum += BankRules.day(m, daily, fl.contains(d), nm.contains(d),
+            sum += BankRules.day(m, daily, tolerance, fl.contains(d), nm.contains(d),
                     !calendar.off(d, extraOff).isEmpty(), mins.containsKey(d));
         }
         return sum;
     }
 
-    static long computeOvertime(String q, String filter, List<Entry> rows, LocalDate today, long daily,
+    static long computeOvertime(String q, String filter, List<Entry> rows, LocalDate today, long daily, int tolerance,
                                 Set<LocalDate> fl, Set<LocalDate> nm, Holidays calendar, Set<LocalDate> extraOff) {
         Map<LocalDate, Long> mins = dayMins(rows);
         Set<LocalDate> days = new HashSet<>();
@@ -118,7 +118,7 @@ final class TimesheetCalculations {
         long sum = 0;
         for (LocalDate d : days) {
             long m = mins.getOrDefault(d, 0L);
-            sum += BankRules.day(m, daily, fl.contains(d), nm.contains(d),
+            sum += BankRules.day(m, daily, tolerance, fl.contains(d), nm.contains(d),
                     !calendar.off(d, extraOff).isEmpty(), mins.containsKey(d));
         }
         return sum;
@@ -130,7 +130,7 @@ final class TimesheetCalculations {
      * continuous bank. The continuous bank never resets, so it has no days left
      * and no plan.
      */
-    static BankSummary computeBank(BankPeriod period, YearMonth ym, LocalDate first, LocalDate today, int daily,
+    static BankSummary computeBank(BankPeriod period, YearMonth ym, LocalDate first, LocalDate today, int daily, int tolerance,
                                    Map<LocalDate, Long> mins, Set<LocalDate> fl, Set<LocalDate> nm,
                                    Holidays calendar, Set<LocalDate> extraOff) {
         LocalDate from, to;
@@ -141,7 +141,7 @@ final class TimesheetCalculations {
             from = period.blockStart(ym).atDay(1);
             to = period.blockEnd(ym).atEndOfMonth();
         }
-        long saldo = computeSaldoBetween(from, to, today, daily, mins, fl, nm, calendar, extraOff);
+        long saldo = computeSaldoBetween(from, to, today, daily, tolerance, mins, fl, nm, calendar, extraOff);
         int remaining = 0;
         if (period != BankPeriod.CONTINUOUS && !to.isBefore(today)) {
             LocalDate start = from.isAfter(today) ? from : today;
@@ -159,7 +159,7 @@ final class TimesheetCalculations {
             long a = Math.abs(planMins);
             planLabel = a + (planMins < 0 ? " min a menos/dia" : " min a mais/dia");
         }
-        return new BankSummary(ym, saldo, Dur.signed(saldo), daily, remaining, planMins, planLabel,
+        return new BankSummary(ym, saldo, Dur.signed(saldo), daily, tolerance, remaining, planMins, planLabel,
                 saldo < 0, period, period.blockLabel(ym), from, to);
     }
 
@@ -184,11 +184,11 @@ final class TimesheetCalculations {
      * today). Oldest first.
      */
     static List<PeriodSaldo> computePeriods(BankPeriod period, YearMonth ym, int n, LocalDate first, LocalDate today,
-                                            int daily, Map<LocalDate, Long> mins, Set<LocalDate> fl, Set<LocalDate> nm,
+                                            int daily, int tolerance, Map<LocalDate, Long> mins, Set<LocalDate> fl, Set<LocalDate> nm,
                                             Holidays calendar, Set<LocalDate> extraOff) {
         if (period == BankPeriod.CONTINUOUS) {
             LocalDate from = first == null ? today : first;
-            long saldo = computeSaldoBetween(from, today, today, daily, mins, fl, nm, calendar, extraOff);
+            long saldo = computeSaldoBetween(from, today, today, daily, tolerance, mins, fl, nm, calendar, extraOff);
             return List.of(new PeriodSaldo(Str.iso(from), period.label(), from, today,
                     YearMonth.from(from), YearMonth.from(today), saldo));
         }
@@ -197,7 +197,7 @@ final class TimesheetCalculations {
         for (int i = n - 1; i >= 0; i--) {
             YearMonth start = base.minusMonths((long) i * period.months());
             YearMonth end = start.plusMonths(period.months() - 1L);
-            long saldo = computeSaldoBetween(start.atDay(1), end.atEndOfMonth(), today, daily,
+            long saldo = computeSaldoBetween(start.atDay(1), end.atEndOfMonth(), today, daily, tolerance,
                     mins, fl, nm, calendar, extraOff);
             out.add(new PeriodSaldo(Str.iso(start.atDay(1)), period.blockLabel(start), start.atDay(1),
                     end.atEndOfMonth(), start, end, saldo));

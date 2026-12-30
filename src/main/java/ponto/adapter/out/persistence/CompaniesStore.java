@@ -31,7 +31,7 @@ public final class CompaniesStore implements CompanyRepository {
         void clear() { list = null; byId = null; }
     }
 
-    private static final String COLS = "id, name, off, daily, crea, bank_period";
+    private static final String COLS = "id, name, off, daily, crea, bank_period, tolerance";
 
     private final Db db;
     private final Object lock;
@@ -59,27 +59,29 @@ public final class CompaniesStore implements CompanyRepository {
         return db.transaction(() -> { return must(db.company()); });
     }
 
-    public Company create(String name, String off, String daily, String bankPeriod) {
+    public Company create(String name, String off, String daily, String bankPeriod, String tolerance) {
         return db.transaction(() -> {
             String n = trimName(name);
             String o = nzOff(off);
             String d = nzDaily(daily);
             String p = nzBankPeriod(bankPeriod);
-            int id = insert("INSERT INTO company(name, off, daily, bank_period) VALUES(?,?,?,?)", n, o, d, p);
+            String t = nzTolerance(tolerance);
+            int id = insert("INSERT INTO company(name, off, daily, bank_period, tolerance) VALUES(?,?,?,?,?)", n, o, d, p, t);
             Migrations.seedKanbanColumns(db, id);
             cache.clear();
             return must(id);
         });
     }
 
-    public Company update(int id, String name, String off, String daily, String bankPeriod) {
+    public Company update(int id, String name, String off, String daily, String bankPeriod, String tolerance) {
         return db.transaction(() -> {
             Company cur = must(id);
             String n = name == null ? cur.name() : trimName(name);
             String o = off == null ? cur.off() : nzOff(off);
             String d = daily == null ? cur.daily() : nzDaily(daily);
             String p = bankPeriod == null ? cur.bankPeriod() : nzBankPeriod(bankPeriod);
-            write("UPDATE company SET name=?, off=?, daily=?, bank_period=? WHERE id=?", n, o, d, p, id);
+            String t = tolerance == null ? cur.tolerance() : nzTolerance(tolerance);
+            write("UPDATE company SET name=?, off=?, daily=?, bank_period=?, tolerance=? WHERE id=?", n, o, d, p, t, id);
             cache.clear();
             return must(id);
         });
@@ -175,6 +177,12 @@ public final class CompaniesStore implements CompanyRepository {
         return BankPeriod.parse(bankPeriod).wire();
     }
 
+    /** Normalizes the lateness tolerance to whole minutes; blank keeps the default. */
+    private static String nzTolerance(String tolerance) {
+        if (tolerance == null || tolerance.isBlank() || tolerance.equals("-")) return "";
+        return String.valueOf(TimesheetRules.parseToleranceMins(tolerance));
+    }
+
     private List<Company> rows(String sql, Object... args) {
         try (var q = prepQuery(sql)) {
             bind(q, args);
@@ -223,7 +231,8 @@ public final class CompaniesStore implements CompanyRepository {
         String bp = rs.getString("bank_period");
         return new Company(rs.getInt("id"), nz(rs.getString("name")), nz(rs.getString("off")),
                            nz(rs.getString("daily")), nz(rs.getString("crea")),
-                           bp == null || bp.isBlank() ? BankPeriod.CONTINUOUS.wire() : bp);
+                           bp == null || bp.isBlank() ? BankPeriod.CONTINUOUS.wire() : bp,
+                           nz(rs.getString("tolerance")));
     }
 
     private static String nz(String s) { return s == null ? "" : s; }

@@ -46,7 +46,7 @@ function bankFixture(): Bank {
     { dia: "", diaIso: iso(today), d3: "", mins: 240, dur: "4:00", hours: "4.00", falta: false, normal: false, kind: "work" },
   ];
   return {
-    ym: iso(today).slice(0, 7), saldo: "+1:00", saldoMins: 60, dailyMins: 480,
+    ym: iso(today).slice(0, 7), saldo: "+1:00", saldoMins: 60, dailyMins: 480, toleranceMins: 5,
     remaining: 10, planMins: -6, planLabel: "30 min a menos/dia", neg: false,
     days, periods: [],
     period: "monthly", periodLabel: "Mensal", blockLabel: "dez/26",

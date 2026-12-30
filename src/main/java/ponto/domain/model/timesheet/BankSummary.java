@@ -10,5 +10,5 @@ import java.time.YearMonth;
  * until today for the continuous bank.
  */
 public record BankSummary(YearMonth ym, long saldoMins, String saldoLabel, int dailyMins,
-                          int remaining, int planMins, String planLabel, boolean neg,
+                          int toleranceMins, int remaining, int planMins, String planLabel, boolean neg,
                           BankPeriod period, String blockLabel, LocalDate from, LocalDate to) { }

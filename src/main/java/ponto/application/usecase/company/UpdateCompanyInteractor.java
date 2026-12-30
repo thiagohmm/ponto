@@ -16,8 +16,8 @@ public final class UpdateCompanyInteractor implements UpdateCompanyUseCase {
     }
 
     @Override
-    public Company execute(int id, String name, String off, String daily, String bankPeriod) {
-        Company c = repo.update(id, name, off, daily, bankPeriod);
+    public Company execute(int id, String name, String off, String daily, String bankPeriod, String tolerance) {
+        Company c = repo.update(id, name, off, daily, bankPeriod, tolerance);
         cache.invalidate(id, CacheDomain.TIMESHEET, CacheDomain.DIARIO);
         cache.invalidateDomain(CacheDomain.COMPANY);
         return c;

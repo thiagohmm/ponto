@@ -75,12 +75,13 @@ public final class GetHomeInteractor implements GetHomeQuery {
                         since = Str.d(half.getFirst().dia());
                     TimesheetStats st = repo.stats();
                     int daily = TimesheetRules.dailyMinutes(c);
+                    int tol = TimesheetRules.toleranceMinutes(c);
                     DayFlags flags = repo.allFlags();
                     Set<LocalDate> fl = new HashSet<>(flags.faltas());
                     Set<LocalDate> nm = new HashSet<>(flags.normais());
                     Set<LocalDate> extraOff = calendar.extraDays();
                     BankSummary b = TimesheetCalculations.computeBank(period, YearMonth.from(today), first, today,
-                            daily, TimesheetCalculations.dayMins(bankRows), fl, nm, calendar, extraOff);
+                            daily, tol, TimesheetCalculations.dayMins(bankRows), fl, nm, calendar, extraOff);
                     return new HomeView(
                             who.get(), c.name(), c.id(), st.count(),
                             mins, Dur.hm(mins), Str.n(mins / 60.0),

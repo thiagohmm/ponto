@@ -12,12 +12,12 @@ const TEMAS: { id: Tema; label: string }[] = [
   { id: "escuro", label: "Escuro" },
 ];
 
-type Draft = { name: string; off: string; daily: string; bankPeriod: string };
+type Draft = { name: string; off: string; daily: string; bankPeriod: string; tolerance: string };
 
 type AlertDraft = { ticketDays: string; cardStuckDays: string; blockDays: string };
 
 function draftOf(c: Company): Draft {
-  return { name: c.name, off: c.off, daily: c.daily, bankPeriod: c.bankPeriod };
+  return { name: c.name, off: c.off, daily: c.daily, bankPeriod: c.bankPeriod, tolerance: c.tolerance };
 }
 
 export function ConfigPage() {
@@ -26,7 +26,7 @@ export function ConfigPage() {
   const [cfg, setCfg] = useState<Config | null>(null);
   const [who, setWho] = useState("");
   const [drafts, setDrafts] = useState<Record<number, Draft>>({});
-  const [fresh, setFresh] = useState<Draft>({ name: "", off: "", daily: "", bankPeriod: "continuous" });
+  const [fresh, setFresh] = useState<Draft>({ name: "", off: "", daily: "", bankPeriod: "continuous", tolerance: "" });
   const [tema, setTemaState] = useState<Tema>(() => savedTema());
   const [alertDraft, setAlertDraft] = useState<AlertDraft>({ ticketDays: "7", cardStuckDays: "14", blockDays: "3" });
   const [alertMsg, setAlertMsg] = useState("");
@@ -137,7 +137,7 @@ export function ConfigPage() {
     setMsg("");
     try {
       const c = await api.createCompany(fresh);
-      setFresh({ name: "", off: "", daily: "", bankPeriod: "continuous" });
+      setFresh({ name: "", off: "", daily: "", bankPeriod: "continuous", tolerance: "" });
       await reload();
       await select(c.id);
       setMsg("empresa criada");
@@ -210,6 +210,10 @@ export function ConfigPage() {
                     </select>
                     <span className="muted">{BANK_PERIODS.find((p) => p.id === d.bankPeriod)?.help}</span>
                   </label>
+                  <label>Tolerância (min)
+                    <input type="number" min={0} max={1440} step={1} value={d.tolerance}
+                      onChange={(e) => setDraft(c.id, { tolerance: e.target.value })} placeholder="5" />
+                  </label>
                   <label className="span2">Folgas próprias (espaço, vírgula ou ;)
                     <input value={d.off} onChange={(e) => setDraft(c.id, { off: e.target.value })}
                       placeholder="27/10/2026 31/12" />
@@ -239,6 +243,10 @@ export function ConfigPage() {
                   {BANK_PERIODS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
                 </select>
                 <span className="muted">{BANK_PERIODS.find((p) => p.id === fresh.bankPeriod)?.help}</span>
+              </label>
+              <label>Tolerância (min)
+                <input type="number" min={0} max={1440} step={1} value={fresh.tolerance}
+                  onChange={(e) => setFresh({ ...fresh, tolerance: e.target.value })} placeholder="5" />
               </label>
               <label className="span2">Folgas próprias
                 <input value={fresh.off} onChange={(e) => setFresh({ ...fresh, off: e.target.value })}

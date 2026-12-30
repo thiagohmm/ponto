@@ -49,7 +49,7 @@ public final class GenerateReportInteractor implements GenerateReportQuery {
             if (!from.isAfter(end)) {
                 DayFlags flags = repo.allFlags();
                 balance = TimesheetCalculations.computeSaldoBetween(from, to, today,
-                        TimesheetRules.dailyMinutes(activeCompany.get()),
+                        TimesheetRules.dailyMinutes(activeCompany.get()), TimesheetRules.toleranceMinutes(activeCompany.get()),
                         TimesheetCalculations.dayMins(repo.between(from, end)),
                         new HashSet<>(flags.faltas()), new HashSet<>(flags.normais()),
                         calendar, calendar.extraDays());

@@ -68,7 +68,8 @@ public final class GetBankSnapshotInteractor implements GetBankSnapshotQuery {
             LocalDate end = to.isAfter(today) ? today : to;
             Map<LocalDate, Long> mins = from.isAfter(end) ? Map.of() : TimesheetCalculations.dayMins(repo.between(from, end));
             DayFlags flags = repo.allFlags();
-            return TimesheetCalculations.computeBank(period, ym, first, today, TimesheetRules.dailyMinutes(c), mins,
+            return TimesheetCalculations.computeBank(period, ym, first, today, TimesheetRules.dailyMinutes(c),
+                    TimesheetRules.toleranceMinutes(c), mins,
                     new HashSet<>(flags.faltas()), new HashSet<>(flags.normais()), calendar, calendar.extraDays());
         });
     }
@@ -103,7 +104,8 @@ public final class GetBankSnapshotInteractor implements GetBankSnapshotQuery {
             }
             Map<LocalDate, Long> mins = start.isAfter(end) ? Map.of() : TimesheetCalculations.dayMins(repo.between(start, end));
             DayFlags flags = repo.allFlags();
-            return TimesheetCalculations.computePeriods(period, ym, n, first, today, TimesheetRules.dailyMinutes(c), mins,
+            return TimesheetCalculations.computePeriods(period, ym, n, first, today, TimesheetRules.dailyMinutes(c),
+                    TimesheetRules.toleranceMinutes(c), mins,
                     new HashSet<>(flags.faltas()), new HashSet<>(flags.normais()), calendar, calendar.extraDays());
         });
     }
@@ -130,10 +132,11 @@ public final class GetBankSnapshotInteractor implements GetBankSnapshotQuery {
             Set<LocalDate> nm = new HashSet<>(flags.normais());
             Set<LocalDate> extraOff = calendar.extraDays();
             int daily = TimesheetRules.dailyMinutes(c);
-            BankSummary b = TimesheetCalculations.computeBank(period, ym, first, today, daily, mins, fl, nm, calendar, extraOff);
+            int tol = TimesheetRules.toleranceMinutes(c);
+            BankSummary b = TimesheetCalculations.computeBank(period, ym, first, today, daily, tol, mins, fl, nm, calendar, extraOff);
             List<BankDay> days = TimesheetCalculations.computeBankDays(ym, today, mins, fl, nm, calendar, extraOff);
             List<PeriodSaldo> periods = TimesheetCalculations.computePeriods(period, ym, historyMonths, first, today,
-                    daily, mins, fl, nm, calendar, extraOff);
+                    daily, tol, mins, fl, nm, calendar, extraOff);
             return new BankSnapshot(b, days, periods);
         }));
     }
@@ -146,8 +149,9 @@ public final class GetBankSnapshotInteractor implements GetBankSnapshotQuery {
             LocalDate end = to.isAfter(today) ? today : to;
             if (from.isAfter(end)) return 0L;
             DayFlags flags = repo.allFlags();
-            return TimesheetCalculations.computeSaldoBetween(from, to, today, TimesheetRules.dailyMinutes(activeCompany.get()),
-                    TimesheetCalculations.dayMins(repo.between(from, end)),
+            Company c = activeCompany.get();
+            return TimesheetCalculations.computeSaldoBetween(from, to, today, TimesheetRules.dailyMinutes(c),
+                    TimesheetRules.toleranceMinutes(c), TimesheetCalculations.dayMins(repo.between(from, end)),
                     new HashSet<>(flags.faltas()), new HashSet<>(flags.normais()), calendar, calendar.extraDays());
         });
     }

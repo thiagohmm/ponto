@@ -571,7 +571,7 @@ public final class App {
                 out.ok("empresa #" + pick);
             } else {
                 String name = pick.startsWith("+") ? pick.substring(1) : pick;
-                var made = svc.createCompany().execute(name, "", "", "");
+                var made = svc.createCompany().execute(name, "", "", "", "");
                 svc.activateCompany().execute(made.id());
                 out.ok("empresa #" + made.id() + "  " + made.name());
             }

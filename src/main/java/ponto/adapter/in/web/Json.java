@@ -170,6 +170,7 @@ public final class Json {
         m.put("off", c.off());
         m.put("daily", c.daily());
         m.put("bankPeriod", c.bankPeriod());
+        m.put("tolerance", c.tolerance());
         m.put("crea", c.crea());
         return m;
     }
@@ -240,6 +241,7 @@ public final class Json {
         m.put("saldo", b.saldoLabel());
         m.put("saldoMins", b.saldoMins());
         m.put("dailyMins", b.dailyMins());
+        m.put("toleranceMins", b.toleranceMins());
         m.put("remaining", b.remaining());
         m.put("planMins", b.planMins());
         m.put("planLabel", b.planLabel());

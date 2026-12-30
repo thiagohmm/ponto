@@ -16,8 +16,8 @@ public final class CreateCompanyInteractor implements CreateCompanyUseCase {
     }
 
     @Override
-    public Company execute(String name, String off, String daily, String bankPeriod) {
-        Company c = repo.create(name, off, daily, bankPeriod);
+    public Company execute(String name, String off, String daily, String bankPeriod, String tolerance) {
+        Company c = repo.create(name, off, daily, bankPeriod, tolerance);
         cache.invalidateDomain(CacheDomain.COMPANY);
         return c;
     }

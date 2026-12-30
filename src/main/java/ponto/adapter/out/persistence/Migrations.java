@@ -13,7 +13,7 @@ import java.sql.Statement;
  * with the final version half-way through.
  */
 public final class Migrations {
-    public static final int VERSION = 17;
+    public static final int VERSION = 18;
 
     static void apply(Db db) {
         int version = 0;
@@ -129,6 +129,16 @@ public final class Migrations {
             db.transaction(() -> {
                 // v17: período de acúmulo do banco de horas por empresa.
                 addBankPeriod(db);
+                // Record 17, not 18: the next step still has to run.
+                db.exec("UPDATE schema_migrations SET version = 17");
+                return null;
+            });
+            version = 17;
+        }
+        if (version == 17) {
+            db.transaction(() -> {
+                // v18: tolerância de atraso por empresa, em minutos (vazio = padrão 5).
+                addTolerance(db);
                 db.exec("UPDATE schema_migrations SET version = " + VERSION);
                 return null;
             });
@@ -160,7 +170,8 @@ public final class Migrations {
         db.exec("CREATE TABLE company ("
                 + "id BIGSERIAL PRIMARY KEY, name TEXT NOT NULL DEFAULT '', "
                 + "off TEXT NOT NULL DEFAULT '', daily TEXT NOT NULL DEFAULT '', "
-                + "bank_period TEXT NOT NULL DEFAULT 'continuous', " + created + ")");
+                + "bank_period TEXT NOT NULL DEFAULT 'continuous', "
+                + "tolerance TEXT NOT NULL DEFAULT '', " + created + ")");
 
         db.exec("CREATE TABLE ponto ("
                 + "id BIGSERIAL PRIMARY KEY, dia TEXT NOT NULL, tin TEXT, tout TEXT, "
@@ -295,6 +306,14 @@ public final class Migrations {
      */
     static void addBankPeriod(Db db) {
         db.exec("ALTER TABLE company ADD COLUMN IF NOT EXISTS bank_period TEXT NOT NULL DEFAULT 'continuous'");
+    }
+
+    /**
+     * v18: per-company lateness tolerance, in whole minutes. Blank keeps the
+     * 5-minute default; existing companies are unaffected until one sets it.
+     */
+    static void addTolerance(Db db) {
+        db.exec("ALTER TABLE company ADD COLUMN IF NOT EXISTS tolerance TEXT NOT NULL DEFAULT ''");
     }
 
     /**

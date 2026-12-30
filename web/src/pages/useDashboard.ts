@@ -65,17 +65,17 @@ export type DashboardData = {
   cumulative: { label: string; saldo: number }[];
 };
 
-/** Tolerância de 5 min por dia — a mesma do backend (BankRules). */
+/** Tolerância padrão de atraso (min) quando a empresa não define uma — mesma do backend (BankRules). */
 const TOLERANCE_MINS = 5;
 
 /** Contributo diário de um dia ao saldo, replicando BankRules.day. */
-function daySaldo(d: { mins: number; falta: boolean; normal: boolean; kind: string }, daily: number): number {
+function daySaldo(d: { mins: number; falta: boolean; normal: boolean; kind: string }, daily: number, tolerance: number): number {
   if (d.falta) return d.mins - daily;
   const off = d.kind !== "work" && d.kind !== "falta";
   if (!d.normal && off) return d.mins;
   if (d.mins <= 0 && !d.falta) return 0;
   const raw = d.mins - daily;
-  return Math.abs(raw) <= TOLERANCE_MINS ? 0 : raw;
+  return Math.abs(raw) <= tolerance ? 0 : raw;
 }
 
 export function useDashboard(home: Home | null, bank: Bank | null): DashboardData {
@@ -176,6 +176,7 @@ export function useDashboard(home: Home | null, bank: Bank | null): DashboardDat
 
     // Previsão de fechamento: saldo atual + ritmo médio dos dias já trabalhados.
     const daily = bank?.dailyMins ?? 0;
+    const tol = bank?.toleranceMins ?? TOLERANCE_MINS;
     let saldoAtual = home?.saldoMins ?? bank?.saldoMins ?? 0;
     let cumulative: { label: string; saldo: number }[] = [];
     let weeksMap = new Map<number, number>();
@@ -192,13 +193,13 @@ export function useDashboard(home: Home | null, bank: Bank | null): DashboardDat
       let past = 0;
       for (const d of bank.days) {
         if (d.diaIso > todayIso) break;
-        past += daySaldo(d, daily);
+        past += daySaldo(d, daily, tol);
       }
       let cum = saldoAtual - past;
       const byWeek = new Map<number, number>();
       for (const d of bank.days) {
         if (d.diaIso > todayIso) break;
-        cum += daySaldo(d, daily);
+        cum += daySaldo(d, daily, tol);
         cumulative.push({ label: d.diaIso.slice(8, 10), saldo: cum });
         const firstDay = bank.days[0];
         const week = firstDay ? Math.floor((Number(d.diaIso.slice(8, 10)) - 1) / 7) + 1 : 1;
