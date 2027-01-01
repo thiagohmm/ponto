@@ -121,7 +121,7 @@ export const NoteNavigation = memo(function NoteNavigation({ notes, folders, tag
     return (
       <>
         {list.map((f) => {
-          const expanded = open[f.id] !== false;
+          const expanded = open[f.id] === true;
           const count = folderCounts.get(f.id) ?? 0;
           return (
             <div key={"f" + f.id} className="vault-branch">
