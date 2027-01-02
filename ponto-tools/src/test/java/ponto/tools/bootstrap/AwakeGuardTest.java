@@ -35,7 +35,10 @@ class AwakeGuardTest {
                 true, true, 50);
 
         guard.start();
-        awaitTrue(() -> k.alive && m.alive);
+        // Os fakes nascem vivos, então k.alive/m.alive não provam que o helper
+        // subiu: o sinal real de pronto é o handshake concluído (isActive). Sem
+        // isso o stop() corre antes do spawn e não há processo a matar (flaky).
+        awaitTrue(() -> guard.keepScreenOn().isActive() && guard.idleMouse().isActive());
         assertTrue(k.alive, "keep-screen-on deveria estar ativo");
         assertTrue(m.alive, "idle-mouse deveria estar ativo");
 
@@ -86,6 +89,7 @@ class AwakeGuardTest {
         while (!cond.getAsBoolean() && System.currentTimeMillis() < deadline) {
             sleep(25);
         }
+        assertTrue(cond.getAsBoolean(), "condição não se cumpriu em 5s");
     }
 
     private static void sleep(long ms) {
