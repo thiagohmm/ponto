@@ -13,7 +13,7 @@ import java.sql.Statement;
  * with the final version half-way through.
  */
 public final class Migrations {
-    public static final int VERSION = 18;
+    public static final int VERSION = 19;
 
     static void apply(Db db) {
         int version = 0;
@@ -139,6 +139,17 @@ public final class Migrations {
             db.transaction(() -> {
                 // v18: tolerância de atraso por empresa, em minutos (vazio = padrão 5).
                 addTolerance(db);
+                // Record 18, not 19: the next step still has to run.
+                db.exec("UPDATE schema_migrations SET version = 18");
+                return null;
+            });
+            version = 18;
+        }
+        if (version == 18) {
+            db.transaction(() -> {
+                // v19: projeto livre no cartão kanban; cartões legados herdam
+                // raptor/tradenxt do título.
+                addCardProject(db);
                 db.exec("UPDATE schema_migrations SET version = " + VERSION);
                 return null;
             });
@@ -219,7 +230,8 @@ public final class Migrations {
         db.exec("CREATE TABLE kanban_card ("
                 + "id BIGSERIAL PRIMARY KEY, column_id INTEGER NOT NULL, "
                 + "title TEXT NOT NULL DEFAULT '', body TEXT NOT NULL DEFAULT '', "
-                + "done TEXT NOT NULL DEFAULT '', due TEXT NOT NULL DEFAULT '', position INTEGER NOT NULL DEFAULT 0, "
+                + "done TEXT NOT NULL DEFAULT '', due TEXT NOT NULL DEFAULT '', "
+                + "project TEXT NOT NULL DEFAULT '', position INTEGER NOT NULL DEFAULT 0, "
                 + "revision INTEGER NOT NULL DEFAULT 1 CHECK(revision > 0), "
                 + created + ", upd TEXT NOT NULL DEFAULT to_char(now(), 'YYYY-MM-DD HH24:MI'), "
                 + company + ", UNIQUE(id, company_id), "
@@ -298,6 +310,18 @@ public final class Migrations {
     /** v16: optional kanban card due date (ISO yyyy-MM-dd, empty when unset). */
     static void addCardDue(Db db) {
         db.exec("ALTER TABLE kanban_card ADD COLUMN IF NOT EXISTS due TEXT NOT NULL DEFAULT ''");
+    }
+
+    /**
+     * v19: free-text project on kanban cards. Legacy cards keep their title as
+     * the source of truth: anything mentioning "raptor" (any case) belongs to
+     * the raptor project, the rest to tradenxt. The WHERE guard keeps the
+     * backfill idempotent and never reclassifies cards edited after the upgrade.
+     */
+    static void addCardProject(Db db) {
+        db.exec("ALTER TABLE kanban_card ADD COLUMN IF NOT EXISTS project TEXT NOT NULL DEFAULT ''");
+        db.exec("UPDATE kanban_card SET project = CASE WHEN lower(title) LIKE '%raptor%' THEN 'raptor' ELSE 'tradenxt' END "
+                + "WHERE project = ''");
     }
 
     /**

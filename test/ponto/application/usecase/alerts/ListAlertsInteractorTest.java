@@ -195,7 +195,7 @@ class ListAlertsInteractorTest {
     }
 
     private static KanbanCard card(int id, int columnId, String due, String upd, List<KanbanBlock> blocks) {
-        return new KanbanCard(id, columnId, "Card " + id, "", "", due, 0, 1,
+        return new KanbanCard(id, columnId, "Card " + id, "", "", due, "", 0, 1,
                 "2026-01-01 00:00:00.000", upd, blocks);
     }
 

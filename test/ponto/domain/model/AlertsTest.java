@@ -75,7 +75,7 @@ class AlertsTest {
         KanbanCard stuck = card(1, "", "2026-12-01 09:00:00.000");
         assertTrue(AlertRules.cardStuck(stuck, false, TODAY, 14)); // upd <= today-14
         assertFalse(AlertRules.cardStuck(card(2, "", "2026-12-06 09:00:00.000"), false, TODAY, 14)); // one day short
-        KanbanCard blocked = new KanbanCard(3, 1, "t", "", "", "", 0, 1,
+        KanbanCard blocked = new KanbanCard(3, 1, "t", "", "", "", "", 0, 1,
                 "2026-01-01 00:00:00.000", "2026-12-01 09:00:00.000",
                 List.of(new KanbanBlock(1, 3, "dep", "Dependência", "waiting", "2026-12-01 00:00:00.000", null)));
         assertTrue(blocked.blocked());
@@ -127,7 +127,7 @@ class AlertsTest {
     private static KanbanCard card(int id, String due) { return card(id, due, "2026-12-19 08:00:00.000"); }
 
     private static KanbanCard card(int id, String due, String upd) {
-        return new KanbanCard(id, 1, "Card " + id, "", "", due, 0, 1, "2026-01-01 00:00:00.000", upd, List.of());
+        return new KanbanCard(id, 1, "Card " + id, "", "", due, "", 0, 1, "2026-01-01 00:00:00.000", upd, List.of());
     }
 
     private static HomeView home(boolean bankNeg) {

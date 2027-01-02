@@ -201,6 +201,7 @@ public final class Json {
         m.put("body", c.body());
         m.put("done", c.done());
         m.put("due", c.due());
+        m.put("project", c.project());
         m.put("position", c.position());
         m.put("revision", c.revision());
         m.put("crea", c.crea());

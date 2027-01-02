@@ -2401,7 +2401,20 @@ td { padding: 14px 12px; }
 .skip-link:focus { top: 12px; left: 12px; }
 
 .kanban-workspace .page-heading { margin-bottom: 12px; }
-.kanban-toolbar { display: flex; gap: 8px; margin-bottom: 12px; }
+.kanban-toolbar { display: flex; gap: 8px; margin-bottom: 12px; align-items: center; }
+.kanban-toolbar .push { margin-left: auto; }
+.kanban-view { display: flex; gap: 6px; }
+.kanban-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.kanban-projects { display: flex; flex-direction: column; gap: 20px; }
+.kanban-project-section { min-width: 0; }
+.kanban-project-title {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--muted);
+}
+.kanban-project-section .kanban-board { min-height: 0; }
 .kanban-board {
   display: flex;
   gap: 12px;
@@ -2557,6 +2570,19 @@ td { padding: 14px 12px; }
   background: var(--stamp-soft);
   color: var(--stamp);
   border-color: var(--stamp);
+}
+.kanban-project {
+  display: inline-block;
+  margin-top: 6px;
+  margin-right: 6px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.5;
+  background: var(--card);
+  color: var(--accent);
+  border: 1px solid var(--line);
 }
 
 /* ---- central de alertas: sino no header, painel e tags -------------------- */

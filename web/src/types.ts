@@ -291,6 +291,7 @@ export type KanbanCard = {
   body: string;
   done: string;
   due: string;
+  project: string;
   position: number;
   revision: number;
   crea: string;

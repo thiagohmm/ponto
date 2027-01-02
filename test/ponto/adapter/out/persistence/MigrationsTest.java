@@ -46,6 +46,39 @@ class MigrationsTest {
         }
     }
 
+    @Test void schemaUpgradeFromV18AddsCardProjectWithBackfill() throws Exception {
+        String url = TestDb.freshUrl();
+        // Banco na forma v18: sem a coluna project, cartões já gravados, versão 18.
+        int raptorId;
+        int upperId;
+        int otherId;
+        try (Db db = Db.open(dir, url)) {
+            assertEquals(Migrations.VERSION, db.migrationVersion());
+            db.exec("ALTER TABLE kanban_card DROP COLUMN project");
+            assertFalse(columnExists(db, "kanban_card", "project"));
+            raptorId = insertCard(db, "Deploy Raptor");
+            upperId = insertCard(db, "corrigir RAPTOR no api");
+            otherId = insertCard(db, "Cartão antigo");
+            db.exec("UPDATE schema_migrations SET version = 18");
+            assertEquals(18, db.migrationVersion());
+        }
+        try (Db db = Db.open(dir, url)) {
+            assertEquals(Migrations.VERSION, db.migrationVersion(), "a cadeia v18 -> v19 roda");
+            assertTrue(columnExists(db, "kanban_card", "project"));
+            assertEquals("raptor", cardProject(db, raptorId), "título com raptor (qualquer caixa) -> raptor");
+            assertEquals("raptor", cardProject(db, upperId), "backfill é case-insensitive");
+            assertEquals("tradenxt", cardProject(db, otherId), "demais cartões vão para tradenxt");
+            assertEquals("Cartão antigo", cardTitle(db, otherId), "dados preservados pela migração");
+            // Idempotente: reabrir não refaz nada e não reclassifica o que já foi editado.
+            db.exec("UPDATE kanban_card SET project = 'meu-projeto' WHERE id = " + otherId);
+            try (Db again = Db.open(dir, url)) {
+                assertEquals(Migrations.VERSION, again.migrationVersion());
+                assertTrue(columnExists(again, "kanban_card", "project"));
+                assertEquals("meu-projeto", cardProject(again, otherId), "cartão já editado não é reclassificado");
+            }
+        }
+    }
+
     @Test void schemaUpgradeFromV14WalksThroughDocumentsAndDue() throws Exception {
         String url = TestDb.freshUrl();
         // Banco na forma v14: sem as tabelas de documentos e sem a coluna due.
@@ -117,6 +150,15 @@ class MigrationsTest {
             try (var q = db.conn().prepareStatement("SELECT title FROM kanban_card WHERE id=?")) {
                 q.setInt(1, cardId);
                 try (var rs = q.executeQuery()) { return rs.next() ? rs.getString("title") : null; }
+            } catch (java.sql.SQLException e) { throw new RuntimeException(e); }
+        });
+    }
+
+    private static String cardProject(Db db, int cardId) {
+        return db.transaction(() -> {
+            try (var q = db.conn().prepareStatement("SELECT project FROM kanban_card WHERE id=?")) {
+                q.setInt(1, cardId);
+                try (var rs = q.executeQuery()) { return rs.next() ? rs.getString("project") : null; }
             } catch (java.sql.SQLException e) { throw new RuntimeException(e); }
         });
     }

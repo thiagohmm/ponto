@@ -63,11 +63,11 @@ function boardFixture(): KanbanBoard {
       { id: 3, name: "Feito", position: 2, crea },
     ],
     cards: [
-      { id: 1, columnId: 1, title: "Tarefa um", body: "", done: "", due: "", position: 0, revision: 1, crea, upd: "2026-12-02T09:00:00", blocked: false, blocks: [] },
-      { id: 2, columnId: 2, title: "Tarefa dois", body: "", done: "", due: "", position: 0, revision: 1, crea, upd: "2026-12-02T08:00:00", blocked: true, blocks: [
+      { id: 1, columnId: 1, title: "Tarefa um", body: "", done: "", due: "", project: "", position: 0, revision: 1, crea, upd: "2026-12-02T09:00:00", blocked: false, blocks: [] },
+      { id: 2, columnId: 2, title: "Tarefa dois", body: "", done: "", due: "", project: "", position: 0, revision: 1, crea, upd: "2026-12-02T08:00:00", blocked: true, blocks: [
         { id: 1, cardId: 2, kind: "dependencia", kindLabel: "Dependência", reason: "aguardando API", crea: "2026-12-02T08:00:00", cleared: "" },
       ] },
-      { id: 3, columnId: 3, title: "Tarefa três", body: "", done: "2026-12-01", due: "", position: 0, revision: 1, crea, upd: "2026-12-02T07:00:00", blocked: false, blocks: [] },
+      { id: 3, columnId: 3, title: "Tarefa três", body: "", done: "2026-12-01", due: "", project: "", position: 0, revision: 1, crea, upd: "2026-12-02T07:00:00", blocked: false, blocks: [] },
     ],
   };
 }

@@ -25,6 +25,9 @@ export function KanbanPage() {
   const [draftBody, setDraftBody] = useState("");
   const [draftDone, setDraftDone] = useState("");
   const [draftDue, setDraftDue] = useState("");
+  const [draftProject, setDraftProject] = useState("");
+  const [projectFilter, setProjectFilter] = useState<string | null>(null);
+  const [groupByProject, setGroupByProject] = useState(false);
   const [renameId, setRenameId] = useState<number | null>(null);
   const [renameValue, setRenameValue] = useState("");
   const [blockKind, setBlockKind] = useState<string>(KANBAN_BLOCK_KINDS[0].id);
@@ -63,20 +66,58 @@ export function KanbanPage() {
     }
   }, [loc.search, board]);
 
+  // Distinct non-empty projects across all cards, sorted for the filter chips.
+  const projects = useMemo(() => {
+    const set = new Set<string>();
+    for (const c of board.cards) if (c.project) set.add(c.project);
+    return [...set].sort((a, b) => a.localeCompare(b, "pt-BR"));
+  }, [board.cards]);
+
+  const hasUnprojected = useMemo(
+    () => board.cards.some((c) => !c.project),
+    [board.cards],
+  );
+
+  // If the selected filter no longer matches any card, fall back to "todos".
+  useEffect(() => {
+    if (projectFilter == null) return;
+    const stillThere = projectFilter === "" ? hasUnprojected : projects.includes(projectFilter);
+    if (!stillThere) setProjectFilter(null);
+  }, [projects, hasUnprojected, projectFilter]);
+
+  const filteredCards = useMemo(() => {
+    if (projectFilter == null) return board.cards;
+    return board.cards.filter((c) => (c.project ?? "") === projectFilter);
+  }, [board.cards, projectFilter]);
+
   const cardsByColumn = useMemo(() => {
     const map = new Map<number, KanbanCard[]>();
-    for (const c of board.cards) {
+    for (const c of filteredCards) {
       let list = map.get(c.columnId);
       if (!list) { list = []; map.set(c.columnId, list); }
       list.push(c);
     }
     for (const list of map.values()) list.sort((a, b) => a.position - b.position || a.id - b.id);
     return map;
-  }, [board.cards]);
+  }, [filteredCards]);
 
   function cardsOf(columnId: number) {
     return cardsByColumn.get(columnId) ?? [];
   }
+
+  // Sections for "por projeto" mode: one per project with cards (after the
+  // active filter), plus "Sem projeto" last when there are unprojected cards.
+  const sections = useMemo(() => {
+    const set = new Set<string>();
+    let none = false;
+    for (const c of filteredCards) {
+      if (c.project) set.add(c.project);
+      else none = true;
+    }
+    const list = [...set].sort((a, b) => a.localeCompare(b, "pt-BR"));
+    if (none) list.push("");
+    return list;
+  }, [filteredCards]);
 
   async function addColumn() {
     setBusy(true);
@@ -112,7 +153,7 @@ export function KanbanPage() {
       setErr("coluna padrão não pode ser apagada");
       return;
     }
-    const count = cardsOf(col.id).length;
+    const count = board.cards.filter((c) => c.columnId === col.id).length;
     const ok = await confirm({
       title: "Apagar coluna?",
       message: count
@@ -171,6 +212,7 @@ export function KanbanPage() {
     setDraftBody(card.body);
     setDraftDone(card.done ?? "");
     setDraftDue(card.due ?? "");
+    setDraftProject(card.project ?? "");
     setBlockKind(KANBAN_BLOCK_KINDS[0].id);
     setBlockReason("");
     setTicketChoice("");
@@ -207,6 +249,7 @@ export function KanbanPage() {
         body: draftBody,
         done: draftDone,
         due: draftDue,
+        project: draftProject,
         revision: editing.revision,
       });
       setEditing(next);
@@ -214,6 +257,7 @@ export function KanbanPage() {
       setDraftBody(next.body);
       setDraftDone(next.done ?? "");
       setDraftDue(next.due ?? "");
+      setDraftProject(next.project ?? "");
       setBoard((cur) => ({ ...cur, cards: cur.cards.map((c) => (c.id === next.id ? next : c)) }));
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) {
@@ -228,6 +272,7 @@ export function KanbanPage() {
             setDraftBody(fresh.body);
             setDraftDone(fresh.done ?? "");
             setDraftDue(fresh.due ?? "");
+            setDraftProject(fresh.project ?? "");
           }
         } catch { /* ignore */ }
       } else {
@@ -451,7 +496,7 @@ export function KanbanPage() {
     }
   }
 
-  async function dropCard(e: DragEvent, columnId: number, position: number) {
+  async function dropCard(e: DragEvent, columnId: number, rendered: KanbanCard[], position: number) {
     e.preventDefault();
     setDropOn(null);
     const raw = e.dataTransfer.getData("text/plain");
@@ -464,10 +509,28 @@ export function KanbanPage() {
       setErr("cartão bloqueado não pode ir para Feito");
       return;
     }
-    if (card.columnId === columnId && card.position === position) return;
-    // When dropping after itself in the same column, adjust like list reorders.
-    let pos = position;
-    if (card.columnId === columnId && card.position < position) pos = Math.max(0, position - 1);
+    // `position` is an index in the rendered list (filter/grouping may hide
+    // cards); map it to a position in the full column before moving.
+    const anchor = rendered[position];
+    const full = board.cards
+      .filter((c) => c.columnId === columnId && c.id !== cardId)
+      .sort((a, b) => a.position - b.position || a.id - b.id);
+    let pos: number;
+    if (anchor) {
+      if (anchor.id === cardId) return; // dropping before itself
+      const idx = full.findIndex((c) => c.id === anchor.id);
+      pos = idx < 0 ? full.length : idx;
+    } else {
+      // End of the rendered list: land after its last card when visible.
+      const last = rendered[rendered.length - 1];
+      if (last && last.id !== cardId) {
+        const idx = full.findIndex((c) => c.id === last.id);
+        pos = idx < 0 ? full.length : idx + 1;
+      } else {
+        pos = full.length;
+      }
+    }
+    if (card.columnId === columnId && card.position === pos) return;
 
     const prev = board;
     setBoard((cur) => {
@@ -497,130 +560,175 @@ export function KanbanPage() {
     }
   }
 
+  function renderColumn(col: KanbanColumn, cards: KanbanCard[], colIndex: number, dropPrefix: string, dragCol: boolean) {
+    const colDone = doneColumn(col.name);
+    return (
+      <div key={dropPrefix + col.id} className="kanban-column-slot">
+        {dragCol && (
+          <div
+            className={"kanban-column-drop" + (dropOn === "col-before:" + colIndex ? " on" : "")}
+            onDragOver={(e) => allowColumnDrop(e, "col-before:" + colIndex)}
+            onDrop={(e) => dropColumn(e, colIndex)}
+          />
+        )}
+        <section
+          className={"kanban-column" + (dropOn === "col:" + dropPrefix + col.id ? " drop" : "")}
+          onDragOver={(e) => {
+            if (draggingColumn.current != null) allowColumnDrop(e, "col-before:" + colIndex);
+            else allowDrop(e, "col:" + dropPrefix + col.id, col.id);
+          }}
+          onDragLeave={() => setDropOn(null)}
+          onDrop={(e) => {
+            const raw = e.dataTransfer.getData("text/plain");
+            if (raw.startsWith("column:")) dropColumn(e, colIndex);
+            else dropCard(e, col.id, cards, cards.length);
+          }}
+        >
+          <header className="kanban-column-head">
+            {renameId === col.id ? (
+              <input
+                className="kanban-rename"
+                value={renameValue}
+                autoFocus
+                onChange={(e) => setRenameValue(e.target.value)}
+                onBlur={() => saveRename(col)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+                  if (e.key === "Escape") setRenameId(null);
+                }}
+              />
+            ) : (
+              <button
+                type="button"
+                className="kanban-column-title"
+                draggable={dragCol}
+                onDragStart={dragCol ? (e) => dragColumnPayload(e, col.id) : undefined}
+                onDragEnd={() => {
+                  setDropOn(null);
+                  dragged.current = false;
+                  draggingColumn.current = null;
+                }}
+                onClick={() => {
+                  if (dragged.current) {
+                    dragged.current = false;
+                    return;
+                  }
+                  setRenameId(col.id);
+                  setRenameValue(col.name);
+                }}
+                title={dragCol ? "Arrastar para reordenar · clicar para renomear" : "Clicar para renomear"}
+              >
+                {col.name}
+                <small>{cards.length}</small>
+              </button>
+            )}
+            <div className="kanban-column-actions">
+              <button type="button" className="btn" disabled={busy} onClick={() => addCard(col.id)}>+ Cartão</button>
+              {!protectedColumn(col.name) && (
+                <button type="button" className="btn danger" disabled={busy} onClick={() => removeColumn(col)}>Apagar</button>
+              )}
+            </div>
+          </header>
+          <div className="kanban-cards">
+            {cards.map((card, index) => (
+              <div key={card.id} className="kanban-slot">
+                <div
+                  className={"kanban-drop" + (dropOn === "before:" + dropPrefix + col.id + ":" + index ? " on" : "")}
+                  onDragOver={(e) => { e.stopPropagation(); allowDrop(e, "before:" + dropPrefix + col.id + ":" + index, col.id); }}
+                  onDrop={(e) => { e.stopPropagation(); dropCard(e, col.id, cards, index); }}
+                />
+                <article
+                  className={"kanban-card" + (editing?.id === card.id ? " active" : "") + (card.blocked ? " blocked" : "")}
+                  draggable
+                  onDragStart={(e) => dragPayload(e, card.id)}
+                  onDragEnd={() => { setDropOn(null); dragged.current = false; dragging.current = null; }}
+                  onClick={() => { if (!dragged.current) openEdit(card); dragged.current = false; }}
+                >
+                  <strong>{card.title || "Sem título"}</strong>
+                  {card.body.trim() ? <p>{card.body.trim().slice(0, 120)}</p> : null}
+                  {card.blocked && card.blocks.filter((b) => !b.cleared).map((b) => {
+                    const reason = b.reason.trim();
+                    return (
+                      <p key={b.id} className="kanban-block">
+                        {b.kindLabel}: {reason.slice(0, 120)}{reason.length > 120 ? "…" : ""}
+                      </p>
+                    );
+                  })}
+                  {card.project && <span className="kanban-project">{card.project}</span>}
+                  {card.due && !colDone && (
+                    <span className={"kanban-due" + (card.due < todayIso ? " overdue" : "")}>
+                      {card.due < todayIso ? "Venceu " + fmtBr(card.due) : "Vence " + fmtBr(card.due)}
+                    </span>
+                  )}
+                </article>
+              </div>
+            ))}
+            <div
+              className={"kanban-drop end" + (dropOn === "end:" + dropPrefix + col.id ? " on" : "")}
+              onDragOver={(e) => { e.stopPropagation(); allowDrop(e, "end:" + dropPrefix + col.id, col.id); }}
+              onDrop={(e) => { e.stopPropagation(); dropCard(e, col.id, cards, cards.length); }}
+            />
+          </div>
+        </section>
+      </div>
+    );
+  }
+
   return (
     <div className="kanban">
       {err && <p className="err">{err}</p>}
       <div className="kanban-toolbar">
         <button type="button" className="btn primary" disabled={busy} onClick={addColumn}>+ Coluna</button>
+        <span className="push" />
+        <div className="kanban-view" role="tablist" aria-label="modo de exibição do quadro">
+          <button type="button" role="tab" aria-selected={!groupByProject}
+            className={"chip" + (!groupByProject ? " sel" : "")}
+            onClick={() => setGroupByProject(false)}>Por coluna</button>
+          <button type="button" role="tab" aria-selected={groupByProject}
+            className={"chip" + (groupByProject ? " sel" : "")}
+            onClick={() => setGroupByProject(true)}>Por projeto</button>
+        </div>
       </div>
-      <div className="kanban-board">
-        {board.columns.map((col, colIndex) => {
-          const cards = cardsOf(col.id);
-          const colDone = doneColumn(col.name);
-          return (
-            <div key={col.id} className="kanban-column-slot">
-              <div
-                className={"kanban-column-drop" + (dropOn === "col-before:" + colIndex ? " on" : "")}
-                onDragOver={(e) => allowColumnDrop(e, "col-before:" + colIndex)}
-                onDrop={(e) => dropColumn(e, colIndex)}
-              />
-              <section
-                className={"kanban-column" + (dropOn === "col:" + col.id ? " drop" : "")}
-                onDragOver={(e) => {
-                  if (draggingColumn.current != null) allowColumnDrop(e, "col-before:" + colIndex);
-                  else allowDrop(e, "col:" + col.id, col.id);
-                }}
-                onDragLeave={() => setDropOn(null)}
-                onDrop={(e) => {
-                  const raw = e.dataTransfer.getData("text/plain");
-                  if (raw.startsWith("column:")) dropColumn(e, colIndex);
-                  else dropCard(e, col.id, cards.length);
-                }}
-              >
-                <header className="kanban-column-head">
-                  {renameId === col.id ? (
-                    <input
-                      className="kanban-rename"
-                      value={renameValue}
-                      autoFocus
-                      onChange={(e) => setRenameValue(e.target.value)}
-                      onBlur={() => saveRename(col)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") (e.target as HTMLInputElement).blur();
-                        if (e.key === "Escape") setRenameId(null);
-                      }}
-                    />
-                  ) : (
-                    <button
-                      type="button"
-                      className="kanban-column-title"
-                      draggable
-                      onDragStart={(e) => dragColumnPayload(e, col.id)}
-                      onDragEnd={() => {
-                        setDropOn(null);
-                        dragged.current = false;
-                        draggingColumn.current = null;
-                      }}
-                      onClick={() => {
-                        if (dragged.current) {
-                          dragged.current = false;
-                          return;
-                        }
-                        setRenameId(col.id);
-                        setRenameValue(col.name);
-                      }}
-                      title="Arrastar para reordenar · clicar para renomear"
-                    >
-                      {col.name}
-                      <small>{cards.length}</small>
-                    </button>
-                  )}
-                  <div className="kanban-column-actions">
-                    <button type="button" className="btn" disabled={busy} onClick={() => addCard(col.id)}>+ Cartão</button>
-                    {!protectedColumn(col.name) && (
-                      <button type="button" className="btn danger" disabled={busy} onClick={() => removeColumn(col)}>Apagar</button>
-                    )}
-                  </div>
-                </header>
-                <div className="kanban-cards">
-                  {cards.map((card, index) => (
-                    <div key={card.id} className="kanban-slot">
-                      <div
-                        className={"kanban-drop" + (dropOn === "before:" + col.id + ":" + index ? " on" : "")}
-                        onDragOver={(e) => { e.stopPropagation(); allowDrop(e, "before:" + col.id + ":" + index, col.id); }}
-                        onDrop={(e) => { e.stopPropagation(); dropCard(e, col.id, index); }}
-                      />
-                      <article
-                        className={"kanban-card" + (editing?.id === card.id ? " active" : "") + (card.blocked ? " blocked" : "")}
-                        draggable
-                        onDragStart={(e) => dragPayload(e, card.id)}
-                        onDragEnd={() => { setDropOn(null); dragged.current = false; dragging.current = null; }}
-                        onClick={() => { if (!dragged.current) openEdit(card); dragged.current = false; }}
-                      >
-                        <strong>{card.title || "Sem título"}</strong>
-                        {card.body.trim() ? <p>{card.body.trim().slice(0, 120)}</p> : null}
-                        {card.blocked && card.blocks.filter((b) => !b.cleared).map((b) => {
-                          const reason = b.reason.trim();
-                          return (
-                            <p key={b.id} className="kanban-block">
-                              {b.kindLabel}: {reason.slice(0, 120)}{reason.length > 120 ? "…" : ""}
-                            </p>
-                          );
-                        })}
-                        {card.due && !colDone && (
-                          <span className={"kanban-due" + (card.due < todayIso ? " overdue" : "")}>
-                            {card.due < todayIso ? "Venceu " + fmtBr(card.due) : "Vence " + fmtBr(card.due)}
-                          </span>
-                        )}
-                      </article>
-                    </div>
-                  ))}
-                  <div
-                    className={"kanban-drop end" + (dropOn === "end:" + col.id ? " on" : "")}
-                    onDragOver={(e) => { e.stopPropagation(); allowDrop(e, "end:" + col.id, col.id); }}
-                    onDrop={(e) => { e.stopPropagation(); dropCard(e, col.id, cards.length); }}
-                  />
-                </div>
-              </section>
-            </div>
-          );
-        })}
-        <div
-          className={"kanban-column-drop end" + (dropOn === "col-end" ? " on" : "")}
-          onDragOver={(e) => allowColumnDrop(e, "col-end")}
-          onDrop={(e) => dropColumn(e, board.columns.length)}
-        />
-      </div>
+      {(projects.length > 0 || hasUnprojected) && (
+        <div className="kanban-chips" role="tablist" aria-label="filtrar por projeto">
+          <button type="button" role="tab" aria-selected={projectFilter == null}
+            className={"chip" + (projectFilter == null ? " sel" : "")}
+            onClick={() => setProjectFilter(null)}>todos</button>
+          {projects.map((p) => (
+            <button key={p} type="button" role="tab" aria-selected={projectFilter === p}
+              className={"chip" + (projectFilter === p ? " sel" : "")}
+              onClick={() => setProjectFilter(p)}>{p}</button>
+          ))}
+          {hasUnprojected && (
+            <button type="button" role="tab" aria-selected={projectFilter === ""}
+              className={"chip" + (projectFilter === "" ? " sel" : "")}
+              onClick={() => setProjectFilter("")}>sem projeto</button>
+          )}
+        </div>
+      )}
+      {groupByProject ? (
+        <div className="kanban-projects">
+          {sections.map((proj) => (
+            <section key={proj || "sem"} className="kanban-project-section" aria-label={proj || "sem projeto"}>
+              <h3 className="kanban-project-title">{proj || "Sem projeto"}</h3>
+              <div className="kanban-board">
+                {board.columns.map((col, colIndex) =>
+                  renderColumn(col, cardsOf(col.id).filter((c) => (c.project ?? "") === proj), colIndex, (proj || "sem") + ":", false),
+                )}
+              </div>
+            </section>
+          ))}
+        </div>
+      ) : (
+        <div className="kanban-board">
+          {board.columns.map((col, colIndex) => renderColumn(col, cardsOf(col.id), colIndex, "", true))}
+          <div
+            className={"kanban-column-drop end" + (dropOn === "col-end" ? " on" : "")}
+            onDragOver={(e) => allowColumnDrop(e, "col-end")}
+            onDrop={(e) => dropColumn(e, board.columns.length)}
+          />
+        </div>
+      )}
 
       {editing && (
         <div className="overlay" role="presentation" onClick={() => setEditing(null)}>
@@ -641,6 +749,10 @@ export function KanbanPage() {
             <label className="field">
               Vencimento
               <input type="date" value={draftDue} onChange={(e) => setDraftDue(e.target.value)} />
+            </label>
+            <label className="field">
+              Projeto
+              <input value={draftProject} onChange={(e) => setDraftProject(e.target.value)} placeholder="Opcional, ex.: raptor" maxLength={60} />
             </label>
             <KanbanAttachments cardId={editing.id} busy={busy} onError={setErr} />
             <BlockPanel

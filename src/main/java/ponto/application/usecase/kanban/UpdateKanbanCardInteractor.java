@@ -19,9 +19,10 @@ public final class UpdateKanbanCardInteractor implements UpdateKanbanCardUseCase
     }
 
     @Override
-    public KanbanCard execute(int id, String title, String body, String done, String due, int revision) {
-        String validated = KanbanCard.checkDue(due);
-        KanbanCard c = repo.updateCard(id, title, body, done, validated, revision);
+    public KanbanCard execute(int id, String title, String body, String done, String due, String project, int revision) {
+        String validatedDue = KanbanCard.checkDue(due);
+        String validatedProject = KanbanCard.checkProject(project);
+        KanbanCard c = repo.updateCard(id, title, body, done, validatedDue, validatedProject, revision);
         cache.invalidate(companyId.getAsInt(), CacheDomain.KANBAN, CacheDomain.DIARIO, CacheDomain.TICKETS);
         return c;
     }

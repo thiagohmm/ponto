@@ -194,7 +194,7 @@ export const api = {
     req<{ ok: boolean }>("/kanban/columns/" + id, { method: "DELETE" }),
   createKanbanCard: (body: { title: string; body?: string; columnId: number }) =>
     req<KanbanCard>("/kanban/cards", { method: "POST", body: JSON.stringify(body) }),
-  updateKanbanCard: (id: number, body: { title: string; body: string; done: string; due: string; revision: number }) =>
+  updateKanbanCard: (id: number, body: { title: string; body: string; done: string; due: string; project: string; revision: number }) =>
     req<KanbanCard>("/kanban/cards/" + id, { method: "PUT", body: JSON.stringify(body) }),
   moveKanbanCard: (id: number, body: { columnId: number; position: number }) =>
     req<KanbanCard>("/kanban/cards/" + id + "/move", { method: "PUT", body: JSON.stringify(body) }),
